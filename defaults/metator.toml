@@ -23,7 +23,11 @@ outer_gap = 8.0
 #         as Return, Space, Left, Page_Up, comma, minus.
 # action: close-window, focus-left, focus-right, focus-up, focus-down,
 #         move-column-left, move-column-right, toggle-mode, toggle-floating,
-#         switch-workspace-up, switch-workspace-down, spawn
+#         switch-workspace-up, switch-workspace-down,
+#         consume-into-column-left, consume-into-column-right,
+#         expel-from-column, grow-column, shrink-column,
+#         move-window-to-workspace-up, move-window-to-workspace-down,
+#         focus-output-left, focus-output-right, spawn
 # command: only for "spawn": the program and its arguments.
 
 [[bindings]]
@@ -69,6 +73,42 @@ action = "switch-workspace-up"
 [[bindings]]
 chord = "Super+Page_Down"
 action = "switch-workspace-down"
+
+[[bindings]]
+chord = "Super+bracketleft"
+action = "consume-into-column-left"
+
+[[bindings]]
+chord = "Super+bracketright"
+action = "consume-into-column-right"
+
+[[bindings]]
+chord = "Super+period"
+action = "expel-from-column"
+
+[[bindings]]
+chord = "Super+equal"
+action = "grow-column"
+
+[[bindings]]
+chord = "Super+minus"
+action = "shrink-column"
+
+[[bindings]]
+chord = "Super+Shift+Page_Up"
+action = "move-window-to-workspace-up"
+
+[[bindings]]
+chord = "Super+Shift+Page_Down"
+action = "move-window-to-workspace-down"
+
+[[bindings]]
+chord = "Super+Ctrl+Left"
+action = "focus-output-left"
+
+[[bindings]]
+chord = "Super+Ctrl+Right"
+action = "focus-output-right"
 
 [[bindings]]
 chord = "Super+Return"

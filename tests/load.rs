@@ -69,6 +69,73 @@ fn good_metator() {
 }
 
 #[test]
+fn the_new_column_workspace_and_output_actions_load() {
+    let c = load_file::<MetatorConfig>(&file("good-metator-new-actions.toml")).unwrap();
+    let got: Vec<&Action> = c.bindings.iter().map(|b| &b.action).collect();
+    assert_eq!(
+        got,
+        [
+            &Action::ConsumeIntoColumnLeft,
+            &Action::ConsumeIntoColumnRight,
+            &Action::ExpelFromColumn,
+            &Action::GrowColumn,
+            &Action::ShrinkColumn,
+            &Action::MoveWindowToWorkspaceUp,
+            &Action::MoveWindowToWorkspaceDown,
+            &Action::FocusOutputLeft,
+            &Action::FocusOutputRight,
+        ]
+    );
+}
+
+#[test]
+fn the_default_bindings_are_all_distinct_and_cover_every_action() {
+    let d = MetatorConfig::default();
+    let mut chords: Vec<String> = d.bindings.iter().map(|b| b.chord.to_string()).collect();
+    chords.sort();
+    chords.dedup();
+    assert_eq!(chords.len(), d.bindings.len());
+    let text = toml::to_string(&d).unwrap();
+    for name in [
+        "consume-into-column-left", "consume-into-column-right", "expel-from-column",
+        "grow-column", "shrink-column", "move-window-to-workspace-up",
+        "move-window-to-workspace-down", "focus-output-left", "focus-output-right",
+    ] {
+        assert!(text.contains(&format!("\"{name}\"")), "{name} has a default binding");
+    }
+}
+
+#[test]
+fn keysyms() {
+    let sym = |s: &str| s.parse::<Chord>().unwrap().keysym();
+    for (key, want) in [
+        ("a", 0x61), ("Q", 0x71), ("z", 0x7a), ("0", 0x30), ("9", 0x39),
+        ("Return", 0xff0d), ("Escape", 0xff1b), ("Tab", 0xff09), ("space", 0x20),
+        ("BackSpace", 0xff08), ("Delete", 0xffff), ("Insert", 0xff63),
+        ("Left", 0xff51), ("Up", 0xff52), ("Right", 0xff53), ("Down", 0xff54),
+        ("Page_Up", 0xff55), ("Page_Down", 0xff56), ("Home", 0xff50), ("End", 0xff57),
+        ("F1", 0xffbe), ("f12", 0xffc9), ("F24", 0xffd5),
+        ("comma", 0x2c), ("period", 0x2e), ("minus", 0x2d), ("equal", 0x3d),
+        ("plus", 0x2b), ("slash", 0x2f), ("backslash", 0x5c), ("semicolon", 0x3b),
+        ("apostrophe", 0x27), ("grave", 0x60), ("bracketleft", 0x5b), ("bracketright", 0x5d),
+        ("Print", 0xff61), ("XF86AudioMute", 0x1008ff12), ("XF86MonBrightnessUp", 0x1008ff02),
+    ] {
+        assert_eq!(sym(&format!("Super+{key}")), want, "{key}");
+    }
+    // Modifiers do not change the keysym.
+    assert_eq!(sym("Super+Shift+q"), sym("q"));
+    // A hand-built chord with an unknown key has no symbol.
+    let bogus = Chord { modifiers: Modifiers::NONE, key: "Banana".into() };
+    assert_eq!(bogus.keysym(), 0);
+}
+
+#[test]
+fn modifier_accessors() {
+    let m = "Super+Alt+x".parse::<Chord>().unwrap().modifiers;
+    assert!(m.has_super() && m.has_alt() && !m.has_ctrl() && !m.has_shift());
+}
+
+#[test]
 fn chords() {
     let c: Chord = "Super+Shift+Return".parse().unwrap();
     assert_eq!(c.to_string(), "Super+Shift+Return");
@@ -89,6 +156,7 @@ fn bad_files_report_the_line() {
     expect::<MetatorConfig>("bad-metator-modifier.toml", 8, "unknown modifier \"Hyper\"");
     expect::<MetatorConfig>("bad-metator-key.toml", 4, "unknown key name \"Banana\"");
     expect::<MetatorConfig>("bad-metator-action.toml", 5, "unknown variant `explode`");
+    expect::<MetatorConfig>("bad-metator-action-near-miss.toml", 5, "unknown variant `consume-column-left`");
     expect::<MetatorConfig>("bad-metator-spawn-no-command.toml", 8, "needs a non-empty command");
     expect::<MetatorConfig>("bad-metator-duplicate.toml", 12, "bound more than once");
     expect::<MetatorConfig>("bad-metator-width.toml", 4, "between 0.1 and 1");

@@ -85,13 +85,13 @@ action = "spawn"
 command = ["foot"]       # only for spawn
 ```
 
-Actions: `close-window`, `focus-left|right|up|down`, `move-column-left|right`, `toggle-mode`, `toggle-floating`, `switch-workspace-up|down`, `spawn`.
+Actions: `close-window`, `focus-left|right|up|down`, `move-column-left|right`, `toggle-mode`, `toggle-floating`, `switch-workspace-up|down`, `consume-into-column-left|right`, `expel-from-column`, `grow-column`, `shrink-column`, `move-window-to-workspace-up|down`, `focus-output-left|right`, `spawn`.
 
 Decisions:
 
 - **Bindings are structured tables**, not strings: `chord` and `action` (a name) plus the arguments of that action as further keys. In code, `Action` is an enum whose variants carry their arguments, so new actions and arguments are added without changing the shape.
 - **A `[[bindings]]` list in a file replaces the default list** as a whole; it is not merged per chord. A chord may be bound only once.
-- Chords are case-insensitive, modifier order does not matter; they are stored in a canonical form (`Super+Shift+Return`). Key names are XKB-style (`Return`, `Page_Up`, `comma`) plus letters, digits and `F1` to `F24`.
+- Chords are case-insensitive, modifier order does not matter; they are stored in a canonical form (`Super+Shift+Return`). Key names are XKB-style (`Return`, `Page_Up`, `comma`) plus letters, digits and `F1` to `F24`. The names live in one table in `schema/metator.rs`, which the parser validates against and which also gives each key its xkb keysym as a plain number: `Chord::keysym()` (letters are their lower-case code point, `Return` is 0xff0d, `F1` is 0xffbe, and so on). `Modifiers` has `has_super`, `has_ctrl`, `has_alt` and `has_shift`. Consumers map these to their own protocol (masks, bitfields) and do not keep key tables of their own; there is no dependency on xkbcommon.
 - The watcher watches the directory (so rename-into-place saves are seen), creates it if missing, reads after 100 ms of quiet, and delivers `Updated` only when the value changed or the file became valid again after an error. The first event after start is the initial state.
 - Older versions are migrated in memory when read; rewriting files on disk (`migrate` subcommand, backups) is not built yet.
 

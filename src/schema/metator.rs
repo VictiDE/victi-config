@@ -67,6 +67,18 @@ impl Modifiers {
     pub const fn is_empty(self) -> bool {
         self.0 == 0
     }
+    pub const fn has_super(self) -> bool {
+        self.contains(Modifiers::SUPER)
+    }
+    pub const fn has_ctrl(self) -> bool {
+        self.contains(Modifiers::CTRL)
+    }
+    pub const fn has_alt(self) -> bool {
+        self.contains(Modifiers::ALT)
+    }
+    pub const fn has_shift(self) -> bool {
+        self.contains(Modifiers::SHIFT)
+    }
 }
 
 const MODIFIER_NAMES: [(&str, Modifiers); 4] = [
@@ -76,16 +88,53 @@ const MODIFIER_NAMES: [(&str, Modifiers); 4] = [
     ("Shift", Modifiers::SHIFT),
 ];
 
-/// Key names accepted in a chord (XKB keysym names, case-insensitive here).
-/// Single letters and digits are accepted as well.
-const KEY_NAMES: &[&str] = &[
-    "Return", "Escape", "Tab", "Space", "BackSpace", "Delete", "Insert", "Home", "End",
-    "Page_Up", "Page_Down", "Left", "Right", "Up", "Down", "Print", "comma", "period",
-    "minus", "equal", "plus", "slash", "backslash", "semicolon", "apostrophe", "grave",
-    "bracketleft", "bracketright", "XF86AudioRaiseVolume", "XF86AudioLowerVolume",
-    "XF86AudioMute", "XF86AudioPlay", "XF86AudioNext", "XF86AudioPrev",
-    "XF86MonBrightnessUp", "XF86MonBrightnessDown",
+/// Named keys accepted in a chord, with their xkb keysym values
+/// (`XKB_KEY_*` in `xkbcommon-keysyms.h`). This is the one table of key
+/// names: the chord parser validates against it and [`Chord::keysym`] reads
+/// it. Names are matched case-insensitively. Letters, digits and F1 to F24
+/// are not listed; they follow from their code.
+const KEYS: &[(&str, u32)] = &[
+    ("Return", 0xff0d),
+    ("Escape", 0xff1b),
+    ("Tab", 0xff09),
+    ("Space", 0x0020),
+    ("BackSpace", 0xff08),
+    ("Delete", 0xffff),
+    ("Insert", 0xff63),
+    ("Home", 0xff50),
+    ("End", 0xff57),
+    ("Page_Up", 0xff55),
+    ("Page_Down", 0xff56),
+    ("Left", 0xff51),
+    ("Right", 0xff53),
+    ("Up", 0xff52),
+    ("Down", 0xff54),
+    ("Print", 0xff61),
+    ("comma", 0x002c),
+    ("period", 0x002e),
+    ("minus", 0x002d),
+    ("equal", 0x003d),
+    ("plus", 0x002b),
+    ("slash", 0x002f),
+    ("backslash", 0x005c),
+    ("semicolon", 0x003b),
+    ("apostrophe", 0x0027),
+    ("grave", 0x0060),
+    ("bracketleft", 0x005b),
+    ("bracketright", 0x005d),
+    ("XF86AudioRaiseVolume", 0x1008_ff13),
+    ("XF86AudioLowerVolume", 0x1008_ff11),
+    ("XF86AudioMute", 0x1008_ff12),
+    ("XF86AudioPlay", 0x1008_ff14),
+    ("XF86AudioNext", 0x1008_ff17),
+    ("XF86AudioPrev", 0x1008_ff16),
+    ("XF86MonBrightnessUp", 0x1008_ff02),
+    ("XF86MonBrightnessDown", 0x1008_ff03),
 ];
+
+/// The keysym of the first function key, `XKB_KEY_F1`. F1 to F35 are
+/// consecutive.
+const KEYSYM_F1: u32 = 0xffbe;
 
 /// A key chord: modifiers plus one key, written like `Super+Shift+Return`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -107,10 +156,27 @@ impl Chord {
         {
             return Some(format!("F{n}"));
         }
-        KEY_NAMES
-            .iter()
-            .find(|k| k.eq_ignore_ascii_case(name))
-            .map(|k| (*k).to_owned())
+        KEYS.iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(k, _)| (*k).to_owned())
+    }
+
+    /// The xkb keysym of the key, as a plain number (`XKB_KEY_*`).
+    ///
+    /// Letters give the lower-case keysym (`Q` is 0x71) and digits their
+    /// code point; `Shift` is a modifier of the chord, not part of the key.
+    /// A `Chord` built by hand with a key name the parser would reject gives
+    /// 0, `XKB_KEY_NoSymbol`.
+    pub fn keysym(&self) -> u32 {
+        let key = self.key.as_str();
+        let mut chars = key.chars();
+        if let (Some(c), None) = (chars.next(), chars.next()) {
+            return if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() as u32 } else { 0 };
+        }
+        if let Some(n) = key.strip_prefix('F').and_then(|n| n.parse::<u32>().ok()) {
+            return if (1..=24).contains(&n) { KEYSYM_F1 + n - 1 } else { 0 };
+        }
+        KEYS.iter().find(|(k, _)| *k == key).map_or(0, |(_, sym)| *sym)
     }
 }
 
@@ -184,6 +250,15 @@ pub enum Action {
     ToggleFloating,
     SwitchWorkspaceUp,
     SwitchWorkspaceDown,
+    ConsumeIntoColumnLeft,
+    ConsumeIntoColumnRight,
+    ExpelFromColumn,
+    GrowColumn,
+    ShrinkColumn,
+    MoveWindowToWorkspaceUp,
+    MoveWindowToWorkspaceDown,
+    FocusOutputLeft,
+    FocusOutputRight,
     /// Run a program: the first element is the program, the rest its arguments.
     Spawn { command: Vec<String> },
 }
@@ -203,6 +278,15 @@ enum ActionName {
     ToggleFloating,
     SwitchWorkspaceUp,
     SwitchWorkspaceDown,
+    ConsumeIntoColumnLeft,
+    ConsumeIntoColumnRight,
+    ExpelFromColumn,
+    GrowColumn,
+    ShrinkColumn,
+    MoveWindowToWorkspaceUp,
+    MoveWindowToWorkspaceDown,
+    FocusOutputLeft,
+    FocusOutputRight,
     Spawn,
 }
 
@@ -252,6 +336,15 @@ impl TryFrom<RawBinding> for Binding {
             (N::ToggleFloating, None) => Action::ToggleFloating,
             (N::SwitchWorkspaceUp, None) => Action::SwitchWorkspaceUp,
             (N::SwitchWorkspaceDown, None) => Action::SwitchWorkspaceDown,
+            (N::ConsumeIntoColumnLeft, None) => Action::ConsumeIntoColumnLeft,
+            (N::ConsumeIntoColumnRight, None) => Action::ConsumeIntoColumnRight,
+            (N::ExpelFromColumn, None) => Action::ExpelFromColumn,
+            (N::GrowColumn, None) => Action::GrowColumn,
+            (N::ShrinkColumn, None) => Action::ShrinkColumn,
+            (N::MoveWindowToWorkspaceUp, None) => Action::MoveWindowToWorkspaceUp,
+            (N::MoveWindowToWorkspaceDown, None) => Action::MoveWindowToWorkspaceDown,
+            (N::FocusOutputLeft, None) => Action::FocusOutputLeft,
+            (N::FocusOutputRight, None) => Action::FocusOutputRight,
         };
         Ok(Binding { chord, action })
     }
@@ -272,6 +365,15 @@ impl From<&Binding> for RawBinding {
             Action::ToggleFloating => (N::ToggleFloating, None),
             Action::SwitchWorkspaceUp => (N::SwitchWorkspaceUp, None),
             Action::SwitchWorkspaceDown => (N::SwitchWorkspaceDown, None),
+            Action::ConsumeIntoColumnLeft => (N::ConsumeIntoColumnLeft, None),
+            Action::ConsumeIntoColumnRight => (N::ConsumeIntoColumnRight, None),
+            Action::ExpelFromColumn => (N::ExpelFromColumn, None),
+            Action::GrowColumn => (N::GrowColumn, None),
+            Action::ShrinkColumn => (N::ShrinkColumn, None),
+            Action::MoveWindowToWorkspaceUp => (N::MoveWindowToWorkspaceUp, None),
+            Action::MoveWindowToWorkspaceDown => (N::MoveWindowToWorkspaceDown, None),
+            Action::FocusOutputLeft => (N::FocusOutputLeft, None),
+            Action::FocusOutputRight => (N::FocusOutputRight, None),
             Action::Spawn { command } => (N::Spawn, Some(command.clone())),
         };
         RawBinding {
@@ -385,6 +487,15 @@ impl Default for MetatorConfig {
                 Binding::new("Super+F", ToggleFloating),
                 Binding::new("Super+Page_Up", SwitchWorkspaceUp),
                 Binding::new("Super+Page_Down", SwitchWorkspaceDown),
+                Binding::new("Super+bracketleft", ConsumeIntoColumnLeft),
+                Binding::new("Super+bracketright", ConsumeIntoColumnRight),
+                Binding::new("Super+period", ExpelFromColumn),
+                Binding::new("Super+equal", GrowColumn),
+                Binding::new("Super+minus", ShrinkColumn),
+                Binding::new("Super+Shift+Page_Up", MoveWindowToWorkspaceUp),
+                Binding::new("Super+Shift+Page_Down", MoveWindowToWorkspaceDown),
+                Binding::new("Super+Ctrl+Left", FocusOutputLeft),
+                Binding::new("Super+Ctrl+Right", FocusOutputRight),
                 Binding::new(
                     "Super+Return",
                     Spawn {

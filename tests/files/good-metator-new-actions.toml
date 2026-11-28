@@ -1,0 +1,37 @@
+version = 1
+
+[[bindings]]
+chord = "Super+Ctrl+H"
+action = "consume-into-column-left"
+
+[[bindings]]
+chord = "Super+Ctrl+L"
+action = "consume-into-column-right"
+
+[[bindings]]
+chord = "Super+Ctrl+E"
+action = "expel-from-column"
+
+[[bindings]]
+chord = "Alt+equal"
+action = "grow-column"
+
+[[bindings]]
+chord = "Alt+minus"
+action = "shrink-column"
+
+[[bindings]]
+chord = "Super+Ctrl+Up"
+action = "move-window-to-workspace-up"
+
+[[bindings]]
+chord = "Super+Ctrl+Down"
+action = "move-window-to-workspace-down"
+
+[[bindings]]
+chord = "Alt+Left"
+action = "focus-output-left"
+
+[[bindings]]
+chord = "Alt+Right"
+action = "focus-output-right"
