@@ -1,0 +1,9 @@
+version = 1
+
+[[bindings]]
+chord = "Super+Q"
+action = "close-window"
+
+[[bindings]]
+chord = "Super+T"
+action = "spawn"

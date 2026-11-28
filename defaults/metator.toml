@@ -1,0 +1,76 @@
+# metator.toml: the window manager.
+# Every key is optional; what is missing takes the value shown here.
+# Unknown keys are an error, so a typo is noticed.
+
+version = 1
+
+# The arrangement at start: "tiling" or "stacking".
+mode = "tiling"
+
+# The scrolling-columns layout.
+[columns]
+# Width of a new column as a fraction of the usable width (0.1 to 1.0).
+default_width = 0.5
+# Space between columns and between windows in a column, in logical pixels.
+gap = 8.0
+# Space between the layout and the screen edge, in logical pixels.
+outer_gap = 8.0
+
+# Key bindings. If you write any [[bindings]], they replace this whole list.
+#
+# chord:  modifiers joined with "+", then one key. Modifiers: Super, Ctrl, Alt,
+#         Shift. Keys: a letter or digit, F1 to F24, or an XKB-style name such
+#         as Return, Space, Left, Page_Up, comma, minus.
+# action: close-window, focus-left, focus-right, focus-up, focus-down,
+#         move-column-left, move-column-right, toggle-mode, toggle-floating,
+#         switch-workspace-up, switch-workspace-down, spawn
+# command: only for "spawn": the program and its arguments.
+
+[[bindings]]
+chord = "Super+Q"
+action = "close-window"
+
+[[bindings]]
+chord = "Super+Left"
+action = "focus-left"
+
+[[bindings]]
+chord = "Super+Right"
+action = "focus-right"
+
+[[bindings]]
+chord = "Super+Up"
+action = "focus-up"
+
+[[bindings]]
+chord = "Super+Down"
+action = "focus-down"
+
+[[bindings]]
+chord = "Super+Shift+Left"
+action = "move-column-left"
+
+[[bindings]]
+chord = "Super+Shift+Right"
+action = "move-column-right"
+
+[[bindings]]
+chord = "Super+Space"
+action = "toggle-mode"
+
+[[bindings]]
+chord = "Super+F"
+action = "toggle-floating"
+
+[[bindings]]
+chord = "Super+Page_Up"
+action = "switch-workspace-up"
+
+[[bindings]]
+chord = "Super+Page_Down"
+action = "switch-workspace-down"
+
+[[bindings]]
+chord = "Super+Return"
+action = "spawn"
+command = ["foot"]

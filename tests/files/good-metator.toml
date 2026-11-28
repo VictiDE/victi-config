@@ -1,0 +1,15 @@
+version = 1
+mode = "stacking"
+
+[columns]
+default_width = 0.66
+gap = 4
+
+[[bindings]]
+chord = "super+shift+return"
+action = "spawn"
+command = ["foot", "-e", "fish"]
+
+[[bindings]]
+chord = "Super+W"
+action = "close-window"

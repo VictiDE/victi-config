@@ -1,0 +1,69 @@
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use victi_config::{ConfigError, ConfigFile, MetatorConfig, SharedConfig, config_dir, load_file};
+
+const USAGE: &str = "usage:
+  victi-config check [FILE...]   validate files (default: the files in the config directory)
+  victi-config defaults <name>   print a default file; name is victi or metator";
+
+fn check_one(path: &Path) -> Result<(), ConfigError> {
+    // The file is recognised by its name: `victi.toml`, `metator.toml`, or
+    // anything containing "victi" / "metator" (e.g. `bad-metator-key.toml`).
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    if name.contains("metator") {
+        load_file::<MetatorConfig>(path).map(drop)
+    } else if name.contains("victi") {
+        load_file::<SharedConfig>(path).map(drop)
+    } else {
+        Err(ConfigError::unknown_file(path))
+    }
+}
+
+fn main() -> ExitCode {
+    let mut args = std::env::args().skip(1);
+    match args.next().as_deref() {
+        Some("check") => {
+            let mut files: Vec<PathBuf> = args.map(PathBuf::from).collect();
+            if files.is_empty() {
+                let Some(dir) = config_dir() else {
+                    eprintln!("cannot find the config directory (HOME is not set)");
+                    return ExitCode::from(2);
+                };
+                files = [SharedConfig::FILE_NAME, MetatorConfig::FILE_NAME]
+                    .iter()
+                    .map(|n| dir.join(n))
+                    .collect();
+            }
+            let mut failed = false;
+            for f in &files {
+                match check_one(f) {
+                    Ok(()) => println!("{}: ok", f.display()),
+                    Err(e) => {
+                        eprintln!("{e}");
+                        failed = true;
+                    }
+                }
+            }
+            if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS }
+        }
+        Some("defaults") => match args.next().as_deref() {
+            Some("victi" | "victi.toml") => {
+                print!("{}", SharedConfig::DEFAULTS_TOML);
+                ExitCode::SUCCESS
+            }
+            Some("metator" | "metator.toml") => {
+                print!("{}", MetatorConfig::DEFAULTS_TOML);
+                ExitCode::SUCCESS
+            }
+            _ => {
+                eprintln!("{USAGE}");
+                ExitCode::from(2)
+            }
+        },
+        _ => {
+            eprintln!("{USAGE}");
+            ExitCode::from(2)
+        }
+    }
+}

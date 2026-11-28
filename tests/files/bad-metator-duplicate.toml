@@ -1,0 +1,13 @@
+version = 1
+
+[[bindings]]
+chord = "Super+Q"
+action = "close-window"
+
+[[bindings]]
+chord = "shift+super+x"
+action = "focus-left"
+
+[[bindings]]
+chord = "Shift+Super+X"
+action = "focus-right"

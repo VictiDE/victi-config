@@ -1,0 +1,121 @@
+//! Reading, validating and layering a file over the defaults.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+
+use crate::error::{ConfigError, ErrorKind};
+use crate::schema::metator::MetatorConfig;
+use crate::schema::shared::SharedConfig;
+use crate::{CURRENT_VERSION, migrate};
+
+/// A configuration file: its name in the config directory and its defaults.
+pub trait ConfigFile: DeserializeOwned + Default + Clone + PartialEq + Send + 'static {
+    /// File name inside the config directory.
+    const FILE_NAME: &'static str;
+    /// The shipped default file, with comments.
+    const DEFAULTS_TOML: &'static str;
+
+    /// Where to report an error whose message names a place in the file but
+    /// whose span is coarser (a byte offset in `source`).
+    fn locate(_source: &str, _message: &str) -> Option<usize> {
+        None
+    }
+
+    /// Cross-field checks; `Err((message, byte offset in source))`.
+    fn validate(&self, _source: &str) -> Result<(), (String, usize)> {
+        Ok(())
+    }
+}
+
+impl ConfigFile for SharedConfig {
+    const FILE_NAME: &'static str = "victi.toml";
+    const DEFAULTS_TOML: &'static str = include_str!("../defaults/victi.toml");
+}
+
+impl ConfigFile for MetatorConfig {
+    const FILE_NAME: &'static str = "metator.toml";
+    const DEFAULTS_TOML: &'static str = include_str!("../defaults/metator.toml");
+
+    fn validate(&self, source: &str) -> Result<(), (String, usize)> {
+        MetatorConfig::validate(self, source)
+    }
+
+    fn locate(source: &str, message: &str) -> Option<usize> {
+        MetatorConfig::locate(source, message)
+    }
+}
+
+/// `$XDG_CONFIG_HOME/victi`, or `~/.config/victi`.
+pub fn config_dir() -> Option<PathBuf> {
+    let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let base = var("XDG_CONFIG_HOME")
+        .filter(|p| p.is_absolute())
+        .or_else(|| var("HOME").map(|h| h.join(".config")))?;
+    Some(base.join("victi"))
+}
+
+/// Reads `<dir>/<T::FILE_NAME>`. A missing file means defaults.
+pub fn load_dir<T: ConfigFile>(dir: &Path) -> Result<T, ConfigError> {
+    load_file(&dir.join(T::FILE_NAME))
+}
+
+/// Reads and validates one file. A missing file means defaults.
+pub fn load_file<T: ConfigFile>(path: &Path) -> Result<T, ConfigError> {
+    match fs::read_to_string(path) {
+        Ok(source) => load_str(path, &source),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(T::default()),
+        Err(e) => Err(ConfigError::new(path, ErrorKind::Io, e.to_string())),
+    }
+}
+
+#[derive(Deserialize)]
+struct Probe {
+    version: Option<toml::Spanned<i64>>,
+}
+
+/// Validates `source` (named `path` in errors) and layers it over the defaults.
+pub fn load_str<T: ConfigFile>(path: &Path, source: &str) -> Result<T, ConfigError> {
+    if let Err(e) = source.parse::<toml::Table>() {
+        let mut err = ConfigError::from_toml(path, source, &e);
+        err.kind = ErrorKind::Syntax;
+        return Err(err);
+    }
+    let probe: Probe =
+        toml::from_str(source).map_err(|e| ConfigError::from_toml(path, source, &e))?;
+
+    let migrated;
+    let mut source = source;
+    if let Some(v) = probe.version {
+        let found = *v.as_ref();
+        let at = |kind, msg: String| ConfigError::at_offset(path, source, v.span().start, kind, msg);
+        if found > i64::from(CURRENT_VERSION) {
+            return Err(at(
+                ErrorKind::UnsupportedVersion { found, supported: CURRENT_VERSION },
+                format!(
+                    "this file is version {found}, but only versions up to {CURRENT_VERSION} are supported; update VictiDE"
+                ),
+            ));
+        }
+        if found < i64::from(CURRENT_VERSION) {
+            migrated = migrate::migrate_source(source, found)
+                .map_err(|m| at(ErrorKind::Migration, m))?;
+            source = &migrated;
+        }
+    }
+
+    let value: T = toml::from_str(source).map_err(|e| {
+        let mut err = ConfigError::from_toml(path, source, &e);
+        if let Some(offset) = T::locate(source, &err.message) {
+            err = ConfigError::at_offset(path, source, offset, err.kind, err.message);
+        }
+        err
+    })?;
+    value.validate(source).map_err(|(message, offset)| {
+        ConfigError::at_offset(path, source, offset, ErrorKind::Invalid, message)
+    })?;
+    Ok(value)
+}

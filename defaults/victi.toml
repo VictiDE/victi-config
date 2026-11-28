@@ -1,0 +1,19 @@
+# victi.toml: appearance shared by every part of VictiDE.
+# Every key is optional; what is missing takes the value shown here.
+# Unknown keys are an error, so a typo is noticed.
+
+version = 1
+
+[appearance]
+# "light" or "dark".
+scheme = "dark"
+# Accent colour as "#rrggbb".
+accent = "#5b8def"
+# Font family name.
+font = "Inter"
+# Font size in points (6 to 96).
+font_size = 11.0
+# Turn animations down to the minimum.
+reduced_motion = false
+# Opaque materials and stronger contrast.
+high_contrast = false

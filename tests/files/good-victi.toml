@@ -1,0 +1,8 @@
+version = 1
+
+[appearance]
+scheme = "light"
+accent = "#ff8800"
+font = "Cantarell"
+font_size = 13
+reduced_motion = true
