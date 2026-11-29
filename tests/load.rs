@@ -108,6 +108,7 @@ fn the_default_bindings_are_all_distinct_and_cover_every_action() {
         "move-window-to-workspace-down", "focus-output-left", "focus-output-right",
         "toggle-maximize", "toggle-fullscreen", "move-window-to-output-left",
         "move-window-to-output-right", "focus-workspace",
+        "switcher-next", "switcher-previous", "toggle-overview",
     ] {
         assert!(text.contains(&format!("\"{name}\"")), "{name} has a default binding");
     }

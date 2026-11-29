@@ -85,7 +85,7 @@ action = "spawn"
 command = ["foot"]       # only for spawn
 ```
 
-Actions: `close-window`, `focus-left|right|up|down`, `move-column-left|right`, `toggle-mode`, `toggle-floating`, `switch-workspace-up|down`, `consume-into-column-left|right`, `expel-from-column`, `grow-column`, `shrink-column`, `move-window-to-workspace-up|down`, `focus-output-left|right`, `toggle-maximize`, `toggle-fullscreen`, `move-window-to-output-left|right`, `focus-workspace`, `spawn`. `spawn` takes `command = [...]` and `focus-workspace` takes `workspace = N` (from 1); no other action takes an argument, and an argument on the wrong action is an error.
+Actions: `close-window`, `focus-left|right|up|down`, `move-column-left|right`, `toggle-mode`, `toggle-floating`, `switch-workspace-up|down`, `consume-into-column-left|right`, `expel-from-column`, `grow-column`, `shrink-column`, `move-window-to-workspace-up|down`, `focus-output-left|right`, `toggle-maximize`, `toggle-fullscreen`, `move-window-to-output-left|right`, `switcher-next`, `switcher-previous`, `toggle-overview`, `focus-workspace`, `spawn`. `spawn` takes `command = [...]` and `focus-workspace` takes `workspace = N` (from 1); no other action takes an argument, and an argument on the wrong action is an error.
 
 Decisions:
 
@@ -173,6 +173,7 @@ frame = false                        # true: a frame even if the window prefers 
 
 - **Buttons** are typed: `FrameButtons { left, right }`, two `Vec<FrameButton>` in order from left to right, with `FrameButton::{Close, Maximize, Minimize}` (`name()` is the name in the file, `FrameButton::ALL` the list). Either side may be empty (`"close:"`, `":"` for no buttons); a button may appear once on both sides together; names are lower case; spaces round a name are allowed. A value without `:`, with two, with an unknown name, a repeated one or an empty one (`":close,"`) is an error at the `buttons` line. `FrameButtons` serialises as the canonical string (`"close:minimize,maximize"`, no spaces) and `contains(button)` says whether either side has it.
 - **Who gets a frame.** Without a rule, the window's own preference decides (metator frames a window that does not say it would rather draw its own decorations). Every matching `[[frames.rules]]` applies in the order written and the last one decides, so `frame` is required (a rule without it would do nothing). As for `[[rules]]`, the consumer does the matching and the merge (`frames.rules` is the list as written) and compiles the regular expressions; a rule without a matcher is an error at its `[[frames.rules]]` line. `TiledFrame` is the type of `tiled`.
+- **The switcher and the overview** are bindable actions that came with the frames: `switcher-next` (`Action::SwitcherNext`) opens the window switcher, or moves its selection on while it is open, and `switcher-previous` (`Action::SwitcherPrevious`) moves it back; metator picks the selected window when the chord's modifiers are released. `toggle-overview` (`Action::ToggleOverview`) shows or leaves the overview of the focused output's windows. None takes an argument. Default bindings: `Alt+Tab` switcher-next, `Alt+Shift+Tab` switcher-previous, `Super+Tab` toggle-overview.
 
 ## `limen.toml`
 

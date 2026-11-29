@@ -1,4 +1,5 @@
-//! `[frames]` and `[[frames.rules]]` in `metator.toml`.
+//! `[frames]` and `[[frames.rules]]` in `metator.toml`, and the switcher and
+//! overview actions added with them.
 
 use std::path::{Path, PathBuf};
 
@@ -365,5 +366,81 @@ fn bad_files_report_the_line() {
         "bad-metator-frames-title-height.toml",
         5,
         "title_height must be between 16 and 96, found 120",
+    );
+}
+
+// ------------------------------------------------ switcher and overview ---
+
+#[test]
+fn the_switcher_and_overview_actions_load() {
+    let c = load_file::<MetatorConfig>(&file("good-metator-switcher.toml")).unwrap();
+    let got: Vec<(String, &Action)> = c
+        .bindings
+        .iter()
+        .map(|b| (b.chord.to_string(), &b.action))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("Alt+Tab".to_owned(), &Action::SwitcherNext),
+            ("Alt+Shift+Tab".to_owned(), &Action::SwitcherPrevious),
+            ("Super+grave".to_owned(), &Action::ToggleOverview),
+        ]
+    );
+    let text = toml::to_string(&c).unwrap();
+    for name in ["switcher-next", "switcher-previous", "toggle-overview"] {
+        assert!(text.contains(&format!("action = \"{name}\"")), "{text}");
+    }
+    assert_eq!(good(&text), c);
+}
+
+#[test]
+fn the_default_bindings_have_the_switcher_and_overview() {
+    let d = MetatorConfig::default();
+    let chord = |s: &str| s.parse::<Chord>().unwrap();
+    assert_eq!(d.action_for(&chord("Alt+Tab")), Some(&Action::SwitcherNext));
+    assert_eq!(
+        d.action_for(&chord("Alt+Shift+Tab")),
+        Some(&Action::SwitcherPrevious)
+    );
+    assert_eq!(
+        d.action_for(&chord("Super+Tab")),
+        Some(&Action::ToggleOverview)
+    );
+    let tab = chord("Alt+Tab");
+    assert_eq!(tab.keysym(), 0xff09);
+    assert!(tab.modifiers.has_alt() && !tab.modifiers.has_shift() && !tab.modifiers.has_super());
+    assert!(
+        MetatorConfig::DEFAULTS_TOML
+            .contains("chord = \"Alt+Shift+Tab\"\naction = \"switcher-previous\"")
+    );
+}
+
+#[test]
+fn the_switcher_and_overview_take_no_argument() {
+    bad(
+        "[[bindings]]\nchord = \"Alt+Tab\"\naction = \"switcher-next\"\ncommand = [\"foot\"]\n",
+        2,
+        "only action \"spawn\" takes a command",
+    );
+    bad(
+        "[[bindings]]\nchord = \"Super+Tab\"\naction = \"toggle-overview\"\nworkspace = 2\n",
+        2,
+        "only action \"focus-workspace\" takes a workspace",
+    );
+    bad(
+        "[[bindings]]\nchord = \"Alt+Tab\"\naction = \"switcher\"\n",
+        3,
+        "unknown variant `switcher`",
+    );
+    bad(
+        "[[bindings]]\nchord = \"Alt+Tab\"\naction = \"switcher_next\"\n",
+        3,
+        "unknown variant `switcher_next`",
+    );
+    bad(
+        "[[bindings]]\nchord = \"Alt+Tab\"\naction = \"switcher-next\"\n[[bindings]]\nchord = \"alt+tab\"\naction = \"switcher-previous\"\n",
+        5,
+        "chord \"Alt+Tab\" is bound more than once",
     );
 }

@@ -29,7 +29,8 @@ outer_gap = 8.0
 #         move-window-to-workspace-up, move-window-to-workspace-down,
 #         focus-output-left, focus-output-right, toggle-maximize,
 #         toggle-fullscreen, move-window-to-output-left,
-#         move-window-to-output-right, focus-workspace, spawn
+#         move-window-to-output-right, switcher-next, switcher-previous,
+#         toggle-overview, focus-workspace, spawn
 # command: only for "spawn": the program and its arguments.
 # workspace: only for "focus-workspace": the workspace number, from 1.
 
@@ -128,6 +129,20 @@ action = "move-window-to-output-left"
 [[bindings]]
 chord = "Super+Ctrl+Shift+Right"
 action = "move-window-to-output-right"
+
+# The window switcher: while the modifiers are held, pressing the key again
+# moves on, and releasing them picks the window. Then the overview.
+[[bindings]]
+chord = "Alt+Tab"
+action = "switcher-next"
+
+[[bindings]]
+chord = "Alt+Shift+Tab"
+action = "switcher-previous"
+
+[[bindings]]
+chord = "Super+Tab"
+action = "toggle-overview"
 
 [[bindings]]
 chord = "Super+1"

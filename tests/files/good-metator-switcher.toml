@@ -1,0 +1,13 @@
+version = 1
+
+[[bindings]]
+chord = "Alt+Tab"
+action = "switcher-next"
+
+[[bindings]]
+chord = "alt+shift+tab"
+action = "switcher-previous"
+
+[[bindings]]
+chord = "Super+grave"
+action = "toggle-overview"

@@ -105,7 +105,14 @@ fn check_the_frames() {
 fn the_metator_defaults_show_the_frames() {
     let out = run(&["defaults", "metator"]);
     let text = String::from_utf8_lossy(&out.stdout);
-    for part in ["[frames]", "tiled = \"border\"", "buttons = \":minimize,maximize,close\"", "# [[frames.rules]]"] {
+    for part in [
+        "[frames]",
+        "tiled = \"border\"",
+        "buttons = \":minimize,maximize,close\"",
+        "# [[frames.rules]]",
+        "action = \"switcher-next\"",
+        "action = \"toggle-overview\"",
+    ] {
         assert!(text.contains(part), "{part}");
     }
 }

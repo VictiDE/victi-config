@@ -266,6 +266,13 @@ pub enum Action {
     ToggleFullscreen,
     MoveWindowToOutputLeft,
     MoveWindowToOutputRight,
+    /// Open the window switcher, or move its selection to the next window
+    /// while it is open.
+    SwitcherNext,
+    /// Like `SwitcherNext`, towards the previous window.
+    SwitcherPrevious,
+    /// Show or leave the overview of the windows on the focused output.
+    ToggleOverview,
     /// Show workspace `workspace` (counting from 1) on the focused output.
     FocusWorkspace { workspace: u32 },
     /// Run a program: the first element is the program, the rest its arguments.
@@ -300,6 +307,9 @@ enum ActionName {
     ToggleFullscreen,
     MoveWindowToOutputLeft,
     MoveWindowToOutputRight,
+    SwitcherNext,
+    SwitcherPrevious,
+    ToggleOverview,
     FocusWorkspace,
     Spawn,
 }
@@ -384,6 +394,9 @@ impl TryFrom<RawBinding> for Binding {
             (N::ToggleFullscreen, None) => Action::ToggleFullscreen,
             (N::MoveWindowToOutputLeft, None) => Action::MoveWindowToOutputLeft,
             (N::MoveWindowToOutputRight, None) => Action::MoveWindowToOutputRight,
+            (N::SwitcherNext, None) => Action::SwitcherNext,
+            (N::SwitcherPrevious, None) => Action::SwitcherPrevious,
+            (N::ToggleOverview, None) => Action::ToggleOverview,
         };
         Ok(Binding { chord, action })
     }
@@ -417,6 +430,9 @@ impl From<&Binding> for RawBinding {
             Action::ToggleFullscreen => (N::ToggleFullscreen, None, None),
             Action::MoveWindowToOutputLeft => (N::MoveWindowToOutputLeft, None, None),
             Action::MoveWindowToOutputRight => (N::MoveWindowToOutputRight, None, None),
+            Action::SwitcherNext => (N::SwitcherNext, None, None),
+            Action::SwitcherPrevious => (N::SwitcherPrevious, None, None),
+            Action::ToggleOverview => (N::ToggleOverview, None, None),
             Action::FocusWorkspace { workspace } => (N::FocusWorkspace, None, Some(*workspace)),
             Action::Spawn { command } => (N::Spawn, Some(command.clone()), None),
         };
@@ -722,6 +738,9 @@ impl Default for MetatorConfig {
                 Binding::new("Super+Shift+F", ToggleFullscreen),
                 Binding::new("Super+Ctrl+Shift+Left", MoveWindowToOutputLeft),
                 Binding::new("Super+Ctrl+Shift+Right", MoveWindowToOutputRight),
+                Binding::new("Alt+Tab", SwitcherNext),
+                Binding::new("Alt+Shift+Tab", SwitcherPrevious),
+                Binding::new("Super+Tab", ToggleOverview),
                 Binding::new("Super+1", FocusWorkspace { workspace: 1 }),
                 Binding::new("Super+2", FocusWorkspace { workspace: 2 }),
                 Binding::new("Super+3", FocusWorkspace { workspace: 3 }),
