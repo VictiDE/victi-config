@@ -144,6 +144,7 @@ opacity = 0.95
 - **A rule needs a matcher.** A `[[rules]]` entry with neither `app_id` nor `title` is an error at its header; write `app_id = "*"` to match every window. A rule with matchers and nothing to do is allowed. Rules apply once, when the window opens; all matching rules apply in the order written and a later one overrides what an earlier one set (the consumer does the merge, `rules` is the list as written).
 - **Errors** carry the file, line and column of the value, like everywhere else; a duplicated pointer chord is reported at the second one, a rule without a matcher at its `[[rules]]` line.
 - **Default key bindings** for the actions added with these tables: `Super+M` toggle-maximize, `Super+Shift+F` toggle-fullscreen, `Super+Ctrl+Shift+Left|Right` move-window-to-output-left|right (next to `Super+Ctrl+Left|Right` for focus-output), `Super+1` to `Super+9` focus-workspace 1 to 9.
+- **Default bindings for the shell and the lock** (`spawn`, the programs found on the PATH metator was started with, which the session sets to its own first): `Super+D` `victi-shell msg launcher toggle`, `Super+L` `victi-lock`, `Super+N` `victi-shell msg notifications centre`, `Super+B` `victi-shell msg bar focus`. A `[[bindings]]` list in a file replaces them with the rest.
 
 ## Frames in `metator.toml`
 
@@ -231,13 +232,14 @@ The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `lau
 | `position` | `"top"` or `"bottom"` | `"top"` |
 | `height` | logical pixels, 16 to 256 | 40 (the height of `bar.scn`) |
 | `outputs` | `"all"` or a non-empty list of connector names | `"all"` |
-| `modules_left`, `modules_center`, `modules_right` | lists of `workspaces`, `title`, `clock`, `tray`, `battery`, `network`, `volume`; a module may appear once in all three | `[]`, `["clock"]`, `[]` |
+| `modules_left`, `modules_center`, `modules_right` | lists of `workspaces`, `title`, `clock`, `tray`, `battery`, `network`, `volume`; a module may appear once in all three | `["workspaces", "title"]`, `["clock"]`, `["tray", "network", "volume", "battery"]` |
 | `[bar.clock]` `format` | strftime string; `%` must start a known conversion | `"%H:%M"` |
-| `show_date` | bool | false |
+| `show_date` | bool | true |
 | `[notifications]` `enabled` | bool | true |
 | `position` | `"top-left"`, `"top-right"`, `"bottom-left"`, `"bottom-right"` | `"top-right"` |
 | `timeout_ms` | 0 to 600000; 0 keeps the popup until dismissed | 5000 |
 | `max_visible` | 1 to 20 | 5 |
+| `do_not_disturb` | bool: start with do not disturb on (critical popups still show); the shell's switch changes it for the running session only | false |
 | `[launcher]` `enabled` | bool | true |
 | `terminal` | the program and its arguments, a list | `["foot"]` |
 | `[lock]` `idle_after` | seconds without input before the screen locks, 0 to 86400; 0 never | 300 |
@@ -245,7 +247,7 @@ The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `lau
 | `lock_before_sleep` | bool: lock before the system suspends or hibernates | true |
 | `[components]` | `name = { enabled = true, scene = "path" }`; names are letters, digits, `-` and `_`; `scene` is required, `enabled` defaults to true | empty |
 
-Modules: the bar in `victi-shell/bar/` shows the clock only today, so that is the default; the other names are accepted so a file written for the bars to come is valid. A file that sets a side keeps the defaults of the sides it does not set, so moving `clock` to `modules_left` also needs `modules_center = []`; the error says so. The scene path of a component is not checked here; the supervisor resolves it.
+Modules: the default is the whole bar of `victi-shell/bar/` (`workspaces` and `title` left, `clock` in the middle, `tray`, `network`, `volume` and `battery` right); a module whose data source is missing takes no room, so the list is safe on any machine. A file that sets a side keeps the defaults of the sides it does not set, so moving `clock` to `modules_left` also needs `modules_center = []`, and putting `tray` on the left also needs `modules_right` set; the error says so. The scene path of a component is not checked here; the supervisor resolves it.
 
 `[lock]` is `LockConfig { idle_after, pam_service, lock_before_sleep }`; `idle_timeout()` gives `idle_after` as an `Option<Duration>`, `None` for 0. This crate only defines the keys: the launcher (idle and sleep) and `victi-lock` (PAM) read them. Whether the PAM service file exists is not checked here, since the file is read on the machine that locks.
 
