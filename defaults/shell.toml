@@ -13,17 +13,18 @@ height = 40
 # "all", or a list of output names: ["DP-1", "eDP-1"].
 outputs = "all"
 # What each side shows, in order. Known modules: workspaces, title, clock,
-# tray, battery, network, volume. A module may appear once. The bar built so
-# far has the clock only; the others are accepted for the bars to come.
-modules_left = []
+# tray, battery, network, volume. A module may appear once. A module whose
+# data source is missing (no battery, no sound server, no tray items, no
+# window manager) takes no room, so this list is safe on any machine.
+modules_left = ["workspaces", "title"]
 modules_center = ["clock"]
-modules_right = []
+modules_right = ["tray", "network", "volume", "battery"]
 
 [bar.clock]
 # A strftime string.
 format = "%H:%M"
 # Show the date next to the time.
-show_date = false
+show_date = true
 
 [notifications]
 enabled = true
@@ -33,6 +34,10 @@ position = "top-right"
 timeout_ms = 5000
 # Popups shown at once (1 to 20); the rest wait.
 max_visible = 5
+# Start with do not disturb on: popups are held (critical ones are not) and
+# collect in the notification centre. The shell's switch changes it for the
+# running session only.
+do_not_disturb = false
 
 [launcher]
 enabled = true

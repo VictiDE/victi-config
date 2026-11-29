@@ -21,8 +21,7 @@ pub enum BarPosition {
     Bottom,
 }
 
-/// The modules the bar can show. The bar built today has `clock`; the others
-/// are accepted so a file written for a later bar is valid.
+/// The modules the bar can show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BarModule {
     Workspaces,
@@ -204,7 +203,7 @@ pub struct ClockConfig {
 
 impl Default for ClockConfig {
     fn default() -> Self {
-        ClockConfig { format: "%H:%M".to_owned(), show_date: false }
+        ClockConfig { format: "%H:%M".to_owned(), show_date: true }
     }
 }
 
@@ -231,9 +230,14 @@ impl Default for BarConfig {
             position: BarPosition::Top,
             height: 40,
             outputs: BarOutputs::All,
-            modules_left: Vec::new(),
+            modules_left: vec![BarModule::Workspaces, BarModule::Title],
             modules_center: vec![BarModule::Clock],
-            modules_right: Vec::new(),
+            modules_right: vec![
+                BarModule::Tray,
+                BarModule::Network,
+                BarModule::Volume,
+                BarModule::Battery,
+            ],
             clock: ClockConfig::default(),
         }
     }
@@ -272,6 +276,10 @@ pub struct NotificationsConfig {
     /// Popups shown at once, 1 to 20; the rest wait.
     #[serde(deserialize_with = "max_visible")]
     pub max_visible: u32,
+    /// Hold every popup but critical ones (they still reach the notification
+    /// centre). This is the state at start; the shell's switch changes it for
+    /// the running session only.
+    pub do_not_disturb: bool,
 }
 
 impl Default for NotificationsConfig {
@@ -281,6 +289,7 @@ impl Default for NotificationsConfig {
             position: Corner::TopRight,
             timeout_ms: 5000,
             max_visible: 5,
+            do_not_disturb: false,
         }
     }
 }

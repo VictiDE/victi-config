@@ -194,6 +194,28 @@ chord = "Super+Return"
 action = "spawn"
 command = ["foot"]
 
+# The shell and the lock. metator starts these with its own PATH, so the
+# session puts its victi-shell and victi-lock first on it.
+[[bindings]]
+chord = "Super+D"
+action = "spawn"
+command = ["victi-shell", "msg", "launcher", "toggle"]
+
+[[bindings]]
+chord = "Super+L"
+action = "spawn"
+command = ["victi-lock"]
+
+[[bindings]]
+chord = "Super+N"
+action = "spawn"
+command = ["victi-shell", "msg", "notifications", "centre"]
+
+[[bindings]]
+chord = "Super+B"
+action = "spawn"
+command = ["victi-shell", "msg", "bar", "focus"]
+
 # Focus.
 [focus]
 # Focus the window under the pointer (it is not raised).

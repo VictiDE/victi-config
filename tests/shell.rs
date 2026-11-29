@@ -35,12 +35,15 @@ fn defaults() {
     assert!(c.bar.enabled);
     assert_eq!((c.bar.position, c.bar.height), (BarPosition::Top, 40));
     assert_eq!(c.bar.outputs, BarOutputs::All);
-    assert!(c.bar.modules_left.is_empty() && c.bar.modules_right.is_empty());
-    assert_eq!(c.bar.modules_center, [BarModule::Clock], "the bar built today has the clock");
-    assert_eq!((c.bar.clock.format.as_str(), c.bar.clock.show_date), ("%H:%M", false));
+    use BarModule::*;
+    assert_eq!(c.bar.modules_left, [Workspaces, Title]);
+    assert_eq!(c.bar.modules_center, [Clock]);
+    assert_eq!(c.bar.modules_right, [Tray, Network, Volume, Battery]);
+    assert_eq!((c.bar.clock.format.as_str(), c.bar.clock.show_date), ("%H:%M", true));
     assert!(c.notifications.enabled);
     assert_eq!(c.notifications.position, Corner::TopRight);
     assert_eq!((c.notifications.timeout_ms, c.notifications.max_visible), (5000, 5));
+    assert!(!c.notifications.do_not_disturb);
     assert!(c.launcher.enabled);
     assert_eq!(c.launcher.terminal, ["foot"]);
     assert_eq!(
@@ -148,7 +151,7 @@ fn bar_rules() {
 #[test]
 fn bar_modules() {
     for m in ["workspaces", "title", "clock", "tray", "battery", "network", "volume"] {
-        let c = good(&format!("[bar]\nmodules_center = []\nmodules_left = [\"{m}\"]"));
+        let c = good(&format!("[bar]\nmodules_center = []\nmodules_right = []\nmodules_left = [\"{m}\"]"));
         assert_eq!(c.bar.modules_left[0].to_string(), m);
         assert_eq!(m.parse::<BarModule>().unwrap().name(), m);
     }
@@ -284,4 +287,22 @@ fn pam_service_rules() {
     bad(&format!("[lock]\npam_service = \"{long}\""), 2, "pam_service is the name of a file");
     good(&format!("[lock]\npam_service = \"{}\"", "a".repeat(255)));
     bad("[lock]\npam_service = 3", 2, "invalid type");
+}
+
+#[test]
+fn do_not_disturb_is_a_notifications_key() {
+    assert!(good("[notifications]\ndo_not_disturb = true\n").notifications.do_not_disturb);
+    assert!(!good("[notifications]\ntimeout_ms = 0\n").notifications.do_not_disturb);
+    assert!(load("[notifications]\ndo_not_disturb = \"yes\"\n").is_err());
+    assert!(load("[notifications]\ndo-not-disturb = true\n").is_err());
+}
+
+#[test]
+fn a_module_moved_to_another_side_needs_that_side_set_too() {
+    // The default bar has `tray` on the right: the file keeps it there.
+    let e = load("[bar]\nmodules_left = [\"tray\"]\n").unwrap_err();
+    assert!(e.message.contains("also in a side this file does not set"), "{e}");
+    let c = good("[bar]\nmodules_left = [\"tray\"]\nmodules_right = []\n");
+    assert_eq!(c.bar.modules_left, [BarModule::Tray]);
+    assert_eq!(c.bar.modules_center, [BarModule::Clock]);
 }

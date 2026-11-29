@@ -206,3 +206,20 @@ fn serialised_values_round_trip() {
     let text = toml::to_string(&s).unwrap();
     assert_eq!(load_str::<SharedConfig>(Path::new("s.toml"), &text).unwrap(), s);
 }
+
+#[test]
+fn the_default_bindings_include_the_shell_and_the_lock() {
+    let d = MetatorConfig::default();
+    let spawn = |chord: &str| -> Vec<String> {
+        let chord: Chord = chord.parse().unwrap();
+        match &d.bindings.iter().find(|b| b.chord == chord).unwrap().action {
+            Action::Spawn { command } => command.clone(),
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(spawn("Super+D"), ["victi-shell", "msg", "launcher", "toggle"]);
+    assert_eq!(spawn("Super+L"), ["victi-lock"]);
+    assert_eq!(spawn("Super+N"), ["victi-shell", "msg", "notifications", "centre"]);
+    assert_eq!(spawn("Super+B"), ["victi-shell", "msg", "bar", "focus"]);
+    assert_eq!(spawn("Super+Return"), ["foot"]);
+}

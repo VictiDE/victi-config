@@ -706,6 +706,10 @@ fn chord_offsets<C: FromStr + PartialEq>(source: &str, chord: &C) -> Vec<usize> 
     out
 }
 
+fn words(w: &[&str]) -> Vec<String> {
+    w.iter().map(|s| (*s).to_owned()).collect()
+}
+
 impl Default for MetatorConfig {
     fn default() -> Self {
         use Action::*;
@@ -756,6 +760,15 @@ impl Default for MetatorConfig {
                         command: vec!["foot".to_owned()],
                     },
                 ),
+                // The shell and the lock: the programs are looked up on the
+                // PATH metator was started with (the session's own first).
+                Binding::new("Super+D", Spawn { command: words(&["victi-shell", "msg", "launcher", "toggle"]) }),
+                Binding::new("Super+L", Spawn { command: words(&["victi-lock"]) }),
+                Binding::new(
+                    "Super+N",
+                    Spawn { command: words(&["victi-shell", "msg", "notifications", "centre"]) },
+                ),
+                Binding::new("Super+B", Spawn { command: words(&["victi-shell", "msg", "bar", "focus"]) }),
             ],
             focus: FocusConfig::default(),
             pointer_bindings: vec![

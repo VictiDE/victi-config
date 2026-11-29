@@ -129,3 +129,22 @@ fn the_shell_defaults_show_the_lock() {
     let stderr = String::from_utf8_lossy(&bad.stderr);
     assert!(stderr.contains("bad-shell-lock-pam-service.toml:5:"), "{stderr}");
 }
+
+#[test]
+fn the_defaults_show_the_whole_session() {
+    let shell = run(&["defaults", "shell"]);
+    let text = String::from_utf8_lossy(&shell.stdout);
+    for part in [
+        "modules_left = [\"workspaces\", \"title\"]",
+        "modules_right = [\"tray\", \"network\", \"volume\", \"battery\"]",
+        "show_date = true",
+        "do_not_disturb = false",
+    ] {
+        assert!(text.contains(part), "{part}");
+    }
+    let metator = run(&["defaults", "metator"]);
+    let text = String::from_utf8_lossy(&metator.stdout);
+    for part in ["Super+D", "Super+L", "Super+N", "Super+B", "\"victi-lock\""] {
+        assert!(text.contains(part), "{part}");
+    }
+}
