@@ -247,7 +247,11 @@ impl FromStr for OutputMode {
                 Some(hz)
             }
         };
-        Ok(OutputMode { width: dim(w, "width")?, height: dim(h, "height")?, refresh })
+        Ok(OutputMode {
+            width: dim(w, "width")?,
+            height: dim(h, "height")?,
+            refresh,
+        })
     }
 }
 
@@ -309,17 +313,24 @@ impl Transform {
 
     /// The name used in the file.
     pub fn name(self) -> &'static str {
-        Self::NAMES.iter().find(|(_, t)| *t == self).map_or("normal", |(n, _)| n)
+        Self::NAMES
+            .iter()
+            .find(|(_, t)| *t == self)
+            .map_or("normal", |(n, _)| n)
     }
 }
 
 impl FromStr for Transform {
     type Err = String;
     fn from_str(s: &str) -> Result<Self, String> {
-        Self::NAMES.iter().find(|(n, _)| *n == s).map(|(_, t)| *t).ok_or_else(|| {
-            let names: Vec<&str> = Self::NAMES.iter().map(|(n, _)| *n).collect();
-            format!("unknown transform \"{s}\" (expected one of: {})", names.join(", "))
-        })
+        Self::NAMES
+            .iter()
+            .find(|(n, _)| *n == s)
+            .map(|(_, t)| *t)
+            .ok_or_else(|| {
+                let names: Vec<&str> = Self::NAMES.iter().map(|(n, _)| *n).collect();
+                format!("unknown transform \"{s}\" (expected one of: {})", names.join(", "))
+            })
     }
 }
 
@@ -341,7 +352,9 @@ impl<'de> Deserialize<'de> for Transform {
                 v.parse().map_err(E::custom)
             }
             fn visit_i64<E: de::Error>(self, v: i64) -> Result<Transform, E> {
-                Err(E::custom(format!("a transform is written as a string: transform = \"{v}\"")))
+                Err(E::custom(format!(
+                    "a transform is written as a string: transform = \"{v}\""
+                )))
             }
         }
         d.deserialize_any(V)
@@ -462,7 +475,10 @@ pub struct CursorConfig {
 
 impl Default for CursorConfig {
     fn default() -> Self {
-        CursorConfig { theme: "default".to_owned(), size: 24 }
+        CursorConfig {
+            theme: "default".to_owned(),
+            size: 24,
+        }
     }
 }
 
@@ -492,7 +508,11 @@ pub struct MotionConfig {
 
 impl Default for MotionConfig {
     fn default() -> Self {
-        MotionConfig { enabled: true, spring_stiffness: 800.0, damping_ratio: 1.0 }
+        MotionConfig {
+            enabled: true,
+            spring_stiffness: 800.0,
+            damping_ratio: 1.0,
+        }
     }
 }
 
@@ -500,7 +520,10 @@ impl MotionConfig {
     /// The motion to use given the shared accessibility setting: with
     /// `appearance.reduced_motion` on, animation is off whatever `enabled` says.
     pub fn resolve(&self, appearance: &Appearance) -> MotionConfig {
-        MotionConfig { enabled: self.enabled && !appearance.reduced_motion, ..*self }
+        MotionConfig {
+            enabled: self.enabled && !appearance.reduced_motion,
+            ..*self
+        }
     }
 }
 
@@ -551,7 +574,10 @@ pub struct XwaylandConfig {
 
 impl Default for XwaylandConfig {
     fn default() -> Self {
-        XwaylandConfig { enabled: true, command: "xwayland-satellite".to_owned() }
+        XwaylandConfig {
+            enabled: true,
+            command: "xwayland-satellite".to_owned(),
+        }
     }
 }
 
@@ -590,13 +616,7 @@ impl Default for LimenConfig {
 impl LimenConfig {
     /// The first `[[output]]` entry that applies to an output with these
     /// properties (see [`OutputConfig::matches`]).
-    pub fn output_for(
-        &self,
-        name: &str,
-        make: &str,
-        model: &str,
-        serial: &str,
-    ) -> Option<&OutputConfig> {
+    pub fn output_for(&self, name: &str, make: &str, model: &str, serial: &str) -> Option<&OutputConfig> {
         self.outputs.iter().find(|o| o.matches(name, make, model, serial))
     }
 

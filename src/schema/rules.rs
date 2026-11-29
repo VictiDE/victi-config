@@ -95,10 +95,17 @@ impl Serialize for WindowSize {
 impl<'de> Deserialize<'de> for WindowSize {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let v = Vec::<i64>::deserialize(d)?;
-        let bad = || de::Error::custom(format!("size must be two positive numbers, [width, height], found {v:?}"));
+        let bad = || {
+            de::Error::custom(format!(
+                "size must be two positive numbers, [width, height], found {v:?}"
+            ))
+        };
         match v[..] {
             [w, h] if (1..=i64::from(i32::MAX)).contains(&w) && (1..=i64::from(i32::MAX)).contains(&h) => {
-                Ok(WindowSize { width: w as u32, height: h as u32 })
+                Ok(WindowSize {
+                    width: w as u32,
+                    height: h as u32,
+                })
             }
             _ => Err(bad()),
         }
@@ -144,9 +151,9 @@ impl<'de> Deserialize<'de> for RulePosition {
             }
             fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<RulePosition, A::Error> {
                 let mut next = |what: &str| -> Result<i32, A::Error> {
-                    let v: i64 = seq
-                        .next_element()?
-                        .ok_or_else(|| de::Error::custom(format!("position needs two numbers, [x, y]; {what} is missing")))?;
+                    let v: i64 = seq.next_element()?.ok_or_else(|| {
+                        de::Error::custom(format!("position needs two numbers, [x, y]; {what} is missing"))
+                    })?;
                     i32::try_from(v).map_err(|_| de::Error::custom(format!("position {what} is out of range: {v}")))
                 };
                 let x = next("x")?;

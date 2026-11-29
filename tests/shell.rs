@@ -76,7 +76,12 @@ fn good_file_layers_over_defaults() {
     assert_eq!(c.bar.modules_center, [BarModule::Clock]);
     assert_eq!(
         c.bar.modules_right,
-        [BarModule::Tray, BarModule::Network, BarModule::Volume, BarModule::Battery]
+        [
+            BarModule::Tray,
+            BarModule::Network,
+            BarModule::Volume,
+            BarModule::Battery
+        ]
     );
     assert_eq!(c.bar.clock.format, "%a %-d %b  %H:%M");
     assert!(c.bar.clock.show_date);
@@ -104,7 +109,10 @@ fn bad_files_report_the_line() {
     assert!(e.to_string().contains("bad-shell-module.toml:4:"), "{e}");
     let e = load_file::<ShellConfig>(&file("bad-shell-module-twice.toml")).unwrap_err();
     assert_eq!(e.line, Some(5));
-    assert!(e.message.contains("bar module \"clock\" is listed more than once"), "{e}");
+    assert!(
+        e.message.contains("bar module \"clock\" is listed more than once"),
+        "{e}"
+    );
     let e = load_file::<ShellConfig>(&file("bad-shell-clock-format.toml")).unwrap_err();
     assert_eq!(e.line, Some(4));
     assert!(e.message.contains("unknown conversion \"%Q\""), "{e}");
@@ -113,7 +121,10 @@ fn bad_files_report_the_line() {
     assert!(e.message.contains("missing field `scene`"), "{e}");
     let e = load_file::<ShellConfig>(&file("bad-shell-lock-pam-service.toml")).unwrap_err();
     assert_eq!(e.line, Some(5));
-    assert!(e.message.contains("pam_service is the name of a file in /etc/pam.d"), "{e}");
+    assert!(
+        e.message.contains("pam_service is the name of a file in /etc/pam.d"),
+        "{e}"
+    );
     assert!(e.to_string().contains("bad-shell-lock-pam-service.toml:5:"), "{e}");
 }
 
@@ -125,7 +136,11 @@ fn unknown_keys_are_errors_in_every_table() {
     bad("[notifications]\ncorner = \"top-left\"", 2, "unknown field `corner`");
     bad("[launcher]\nterm = [\"x\"]", 2, "unknown field `term`");
     bad("[lock]\nidle-after = 60", 2, "unknown field `idle-after`");
-    bad("[components]\nw = { scene = \"a\", extra = 1 }", 2, "unknown field `extra`");
+    bad(
+        "[components]\nw = { scene = \"a\", extra = 1 }",
+        2,
+        "unknown field `extra`",
+    );
 }
 
 #[test]
@@ -140,8 +155,15 @@ fn bar_rules() {
     bad("[bar]\nheight = 40.5", 2, "invalid type");
 
     assert_eq!(good("[bar]\noutputs = \"all\"").bar.outputs, BarOutputs::All);
-    assert_eq!(good("[bar]\noutputs = [\"DP-1\"]").bar.outputs, BarOutputs::Named(vec!["DP-1".into()]));
-    bad("[bar]\noutputs = \"DP-1\"", 2, "outputs must be \"all\" or a list of output names, found \"DP-1\"");
+    assert_eq!(
+        good("[bar]\noutputs = [\"DP-1\"]").bar.outputs,
+        BarOutputs::Named(vec!["DP-1".into()])
+    );
+    bad(
+        "[bar]\noutputs = \"DP-1\"",
+        2,
+        "outputs must be \"all\" or a list of output names, found \"DP-1\"",
+    );
     bad("[bar]\noutputs = []", 2, "outputs must not be an empty list");
     bad("[bar]\noutputs = [\"\"]", 2, "empty name");
     bad("[bar]\noutputs = [1]", 2, "invalid type");
@@ -151,23 +173,37 @@ fn bar_rules() {
 #[test]
 fn bar_modules() {
     for m in ["workspaces", "title", "clock", "tray", "battery", "network", "volume"] {
-        let c = good(&format!("[bar]\nmodules_center = []\nmodules_right = []\nmodules_left = [\"{m}\"]"));
+        let c = good(&format!(
+            "[bar]\nmodules_center = []\nmodules_right = []\nmodules_left = [\"{m}\"]"
+        ));
         assert_eq!(c.bar.modules_left[0].to_string(), m);
         assert_eq!(m.parse::<BarModule>().unwrap().name(), m);
     }
     assert_eq!(BarModule::ALL.len(), 7);
     let e = "[bar]\nmodules_center = [\"clock\", \"Clock\"]";
-    bad(e, 2, "unknown bar module \"Clock\" (known: workspaces, title, clock, tray, battery, network, volume)");
+    bad(
+        e,
+        2,
+        "unknown bar module \"Clock\" (known: workspaces, title, clock, tray, battery, network, volume)",
+    );
     bad("[bar]\nmodules_right = [\"\"]", 2, "unknown bar module \"\"");
     bad("[bar]\nmodules_left = \"clock\"", 2, "invalid type");
     bad("[bar]\nmodules_left = [3]", 2, "invalid type");
     // A side the file leaves out keeps its default, so a module moved there
     // from the default side is reported with a hint.
-    bad("[bar]\nmodules_left = [\"clock\"]", 2, "also in a side this file does not set");
+    bad(
+        "[bar]\nmodules_left = [\"clock\"]",
+        2,
+        "also in a side this file does not set",
+    );
     // An empty side is fine.
     assert!(good("[bar]\nmodules_center = []").bar.modules_center.is_empty());
     // Once only, across all three sides.
-    bad("[bar]\nmodules_left = [\"tray\", \"tray\"]", 2, "bar module \"tray\" is listed more than once");
+    bad(
+        "[bar]\nmodules_left = [\"tray\", \"tray\"]",
+        2,
+        "bar module \"tray\" is listed more than once",
+    );
     bad(
         "[bar]\nmodules_right = [\"volume\"]\n\nmodules_left = [\"title\", \"volume\"]",
         4,
@@ -177,7 +213,18 @@ fn bar_modules() {
 
 #[test]
 fn clock_format() {
-    for f in ["%H:%M", "%H:%M:%S", "%a %e %b", "%-d/%m/%Y", "%I:%M %p", "100%%", "plain", "%_H", "%:z", "%F %T"] {
+    for f in [
+        "%H:%M",
+        "%H:%M:%S",
+        "%a %e %b",
+        "%-d/%m/%Y",
+        "%I:%M %p",
+        "100%%",
+        "plain",
+        "%_H",
+        "%:z",
+        "%F %T",
+    ] {
         assert_eq!(good(&format!("[bar.clock]\nformat = \"{f}\"")).bar.clock.format, f);
     }
     bad("[bar.clock]\nformat = \"\"", 2, "format must not be empty");
@@ -192,27 +239,57 @@ fn clock_format() {
 #[test]
 fn notification_rules() {
     for (s, c) in [
-        ("top-left", Corner::TopLeft), ("top-right", Corner::TopRight),
-        ("bottom-left", Corner::BottomLeft), ("bottom-right", Corner::BottomRight),
+        ("top-left", Corner::TopLeft),
+        ("top-right", Corner::TopRight),
+        ("bottom-left", Corner::BottomLeft),
+        ("bottom-right", Corner::BottomRight),
     ] {
-        assert_eq!(good(&format!("[notifications]\nposition = \"{s}\"")).notifications.position, c);
+        assert_eq!(
+            good(&format!("[notifications]\nposition = \"{s}\""))
+                .notifications
+                .position,
+            c
+        );
     }
     bad("[notifications]\nposition = \"center\"", 2, "unknown variant `center`");
-    bad("[notifications]\nposition = \"top_left\"", 2, "unknown variant `top_left`");
+    bad(
+        "[notifications]\nposition = \"top_left\"",
+        2,
+        "unknown variant `top_left`",
+    );
     good("[notifications]\ntimeout_ms = 0");
     good("[notifications]\ntimeout_ms = 600000");
-    bad("[notifications]\ntimeout_ms = -1", 2, "timeout_ms must be between 0 and 600000, found -1");
-    bad("[notifications]\ntimeout_ms = 600001", 2, "timeout_ms must be between 0 and 600000");
+    bad(
+        "[notifications]\ntimeout_ms = -1",
+        2,
+        "timeout_ms must be between 0 and 600000, found -1",
+    );
+    bad(
+        "[notifications]\ntimeout_ms = 600001",
+        2,
+        "timeout_ms must be between 0 and 600000",
+    );
     good("[notifications]\nmax_visible = 1");
     good("[notifications]\nmax_visible = 20");
-    bad("[notifications]\nmax_visible = 0", 2, "max_visible must be between 1 and 20, found 0");
-    bad("[notifications]\nmax_visible = 21", 2, "max_visible must be between 1 and 20");
+    bad(
+        "[notifications]\nmax_visible = 0",
+        2,
+        "max_visible must be between 1 and 20, found 0",
+    );
+    bad(
+        "[notifications]\nmax_visible = 21",
+        2,
+        "max_visible must be between 1 and 20",
+    );
     bad("[notifications]\nenabled = \"on\"", 2, "invalid type");
 }
 
 #[test]
 fn launcher_rules() {
-    assert_eq!(good("[launcher]\nterminal = [\"alacritty\", \"-e\"]").launcher.terminal, ["alacritty", "-e"]);
+    assert_eq!(
+        good("[launcher]\nterminal = [\"alacritty\", \"-e\"]").launcher.terminal,
+        ["alacritty", "-e"]
+    );
     bad("[launcher]\nterminal = []", 2, "terminal needs a non-empty command");
     bad("[launcher]\nterminal = [\"\"]", 2, "terminal needs a non-empty command");
     bad("[launcher]\nterminal = \"foot\"", 2, "invalid type");
@@ -225,12 +302,24 @@ fn component_rules() {
     let c = good("[components]\nmy-widget_2 = { scene = \"a.scn\" }");
     assert_eq!(c.components["my-widget_2"].scene, "a.scn");
     assert_eq!(c.components.keys().next().unwrap().as_str(), "my-widget_2");
-    bad("[components]\n\"bad name\" = { scene = \"a\" }", 2, "a component name has letters, digits");
-    bad("[components]\n\"\" = { scene = \"a\" }", 2, "a component name has letters");
+    bad(
+        "[components]\n\"bad name\" = { scene = \"a\" }",
+        2,
+        "a component name has letters, digits",
+    );
+    bad(
+        "[components]\n\"\" = { scene = \"a\" }",
+        2,
+        "a component name has letters",
+    );
     bad("[components]\nw = { enabled = true }", 2, "missing field `scene`");
     bad("[components]\nw = { scene = \"\" }", 2, "scene must not be empty");
     bad("[components]\nw = { scene = 3 }", 2, "invalid type");
-    bad("[components]\nw = { enabled = \"yes\", scene = \"a\" }", 2, "invalid type");
+    bad(
+        "[components]\nw = { enabled = \"yes\", scene = \"a\" }",
+        2,
+        "invalid type",
+    );
     bad("[components]\nw = \"a.scn\"", 2, "invalid type");
 }
 
@@ -261,8 +350,16 @@ fn lock_rules() {
 
     good("[lock]\nidle_after = 0");
     good("[lock]\nidle_after = 86400");
-    bad("[lock]\nidle_after = -1", 2, "idle_after must be between 0 and 86400, found -1");
-    bad("[lock]\nidle_after = 86401", 2, "idle_after must be between 0 and 86400, found 86401");
+    bad(
+        "[lock]\nidle_after = -1",
+        2,
+        "idle_after must be between 0 and 86400, found -1",
+    );
+    bad(
+        "[lock]\nidle_after = 86401",
+        2,
+        "idle_after must be between 0 and 86400, found 86401",
+    );
     bad("[lock]\nidle_after = 1.5", 2, "invalid type");
     bad("[lock]\nidle_after = \"5m\"", 2, "invalid type");
 
@@ -271,12 +368,28 @@ fn lock_rules() {
 
 #[test]
 fn pam_service_rules() {
-    for s in ["victi-lock", "login", "system-local-login", "vlock", "my_lock.2", "sddm-greeter"] {
+    for s in [
+        "victi-lock",
+        "login",
+        "system-local-login",
+        "vlock",
+        "my_lock.2",
+        "sddm-greeter",
+    ] {
         assert_eq!(good(&format!("[lock]\npam_service = \"{s}\"")).lock.pam_service, s);
     }
     bad("[lock]\npam_service = \"\"", 2, "pam_service must not be empty");
     bad("[lock]\npam_service = \"  \"", 2, "pam_service must not be empty");
-    for s in ["/etc/pam.d/login", "../login", ".hidden", "..", "victi lock", "victi\\tlock", "lock/x", "lockä"] {
+    for s in [
+        "/etc/pam.d/login",
+        "../login",
+        ".hidden",
+        "..",
+        "victi lock",
+        "victi\\tlock",
+        "lock/x",
+        "lockä",
+    ] {
         bad(
             &format!("[lock]\npam_service = \"{s}\""),
             2,
@@ -284,14 +397,22 @@ fn pam_service_rules() {
         );
     }
     let long = "a".repeat(256);
-    bad(&format!("[lock]\npam_service = \"{long}\""), 2, "pam_service is the name of a file");
+    bad(
+        &format!("[lock]\npam_service = \"{long}\""),
+        2,
+        "pam_service is the name of a file",
+    );
     good(&format!("[lock]\npam_service = \"{}\"", "a".repeat(255)));
     bad("[lock]\npam_service = 3", 2, "invalid type");
 }
 
 #[test]
 fn do_not_disturb_is_a_notifications_key() {
-    assert!(good("[notifications]\ndo_not_disturb = true\n").notifications.do_not_disturb);
+    assert!(
+        good("[notifications]\ndo_not_disturb = true\n")
+            .notifications
+            .do_not_disturb
+    );
     assert!(!good("[notifications]\ntimeout_ms = 0\n").notifications.do_not_disturb);
     assert!(load("[notifications]\ndo_not_disturb = \"yes\"\n").is_err());
     assert!(load("[notifications]\ndo-not-disturb = true\n").is_err());

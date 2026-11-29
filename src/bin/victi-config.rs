@@ -2,8 +2,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use victi_config::{
-    ConfigError, ConfigFile, LimenConfig, MetatorConfig, SharedConfig, ShellConfig, config_dir,
-    load_file,
+    ConfigError, ConfigFile, LimenConfig, MetatorConfig, SharedConfig, ShellConfig, config_dir, load_file,
 };
 
 const USAGE: &str = "usage:

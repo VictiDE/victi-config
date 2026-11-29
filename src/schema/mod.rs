@@ -27,12 +27,7 @@ pub(crate) fn default_version() -> u32 {
 }
 
 /// A float (or integer) within `[min, max]`.
-pub(crate) fn ranged<'de, D: Deserializer<'de>>(
-    d: D,
-    what: &str,
-    min: f64,
-    max: f64,
-) -> Result<f64, D::Error> {
+pub(crate) fn ranged<'de, D: Deserializer<'de>>(d: D, what: &str, min: f64, max: f64) -> Result<f64, D::Error> {
     let v = f64::deserialize(d)?;
     if v.is_finite() && (min..=max).contains(&v) {
         Ok(v)
@@ -44,12 +39,7 @@ pub(crate) fn ranged<'de, D: Deserializer<'de>>(
 }
 
 /// An integer within `[min, max]`.
-pub(crate) fn ranged_int<'de, D: Deserializer<'de>>(
-    d: D,
-    what: &str,
-    min: u32,
-    max: u32,
-) -> Result<u32, D::Error> {
+pub(crate) fn ranged_int<'de, D: Deserializer<'de>>(d: D, what: &str, min: u32, max: u32) -> Result<u32, D::Error> {
     let v = i64::deserialize(d)?;
     match u32::try_from(v) {
         Ok(n) if (min..=max).contains(&n) => Ok(n),
@@ -81,10 +71,7 @@ pub(crate) fn non_empty<'de, D: Deserializer<'de>>(d: D, what: &str) -> Result<S
 }
 
 /// Like [`non_empty`], for an optional key.
-pub(crate) fn non_empty_opt<'de, D: Deserializer<'de>>(
-    d: D,
-    what: &str,
-) -> Result<Option<String>, D::Error> {
+pub(crate) fn non_empty_opt<'de, D: Deserializer<'de>>(d: D, what: &str) -> Result<Option<String>, D::Error> {
     non_empty(d, what).map(Some)
 }
 

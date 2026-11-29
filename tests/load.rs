@@ -24,8 +24,7 @@ fn expect<T: ConfigFile>(name: &str, line: usize, text: &str) {
 fn defaults_files_equal_defaults_in_code() {
     let s: SharedConfig = load_str(Path::new("victi.toml"), SharedConfig::DEFAULTS_TOML).unwrap();
     assert_eq!(s, SharedConfig::default());
-    let m: MetatorConfig =
-        load_str(Path::new("metator.toml"), MetatorConfig::DEFAULTS_TOML).unwrap();
+    let m: MetatorConfig = load_str(Path::new("metator.toml"), MetatorConfig::DEFAULTS_TOML).unwrap();
     assert_eq!(m, MetatorConfig::default());
     let l: LimenConfig = load_str(Path::new("limen.toml"), LimenConfig::DEFAULTS_TOML).unwrap();
     assert_eq!(l, LimenConfig::default());
@@ -70,7 +69,9 @@ fn good_metator() {
     let chord: Chord = "Shift+Super+Return".parse().unwrap();
     assert_eq!(
         c.action_for(&chord),
-        Some(&Action::Spawn { command: vec!["foot".into(), "-e".into(), "fish".into()] })
+        Some(&Action::Spawn {
+            command: vec!["foot".into(), "-e".into(), "fish".into()]
+        })
     );
 }
 
@@ -103,12 +104,23 @@ fn the_default_bindings_are_all_distinct_and_cover_every_action() {
     assert_eq!(chords.len(), d.bindings.len());
     let text = toml::to_string(&d).unwrap();
     for name in [
-        "consume-into-column-left", "consume-into-column-right", "expel-from-column",
-        "grow-column", "shrink-column", "move-window-to-workspace-up",
-        "move-window-to-workspace-down", "focus-output-left", "focus-output-right",
-        "toggle-maximize", "toggle-fullscreen", "move-window-to-output-left",
-        "move-window-to-output-right", "focus-workspace",
-        "switcher-next", "switcher-previous", "toggle-overview",
+        "consume-into-column-left",
+        "consume-into-column-right",
+        "expel-from-column",
+        "grow-column",
+        "shrink-column",
+        "move-window-to-workspace-up",
+        "move-window-to-workspace-down",
+        "focus-output-left",
+        "focus-output-right",
+        "toggle-maximize",
+        "toggle-fullscreen",
+        "move-window-to-output-left",
+        "move-window-to-output-right",
+        "focus-workspace",
+        "switcher-next",
+        "switcher-previous",
+        "toggle-overview",
     ] {
         assert!(text.contains(&format!("\"{name}\"")), "{name} has a default binding");
     }
@@ -118,23 +130,54 @@ fn the_default_bindings_are_all_distinct_and_cover_every_action() {
 fn keysyms() {
     let sym = |s: &str| s.parse::<Chord>().unwrap().keysym();
     for (key, want) in [
-        ("a", 0x61), ("Q", 0x71), ("z", 0x7a), ("0", 0x30), ("9", 0x39),
-        ("Return", 0xff0d), ("Escape", 0xff1b), ("Tab", 0xff09), ("space", 0x20),
-        ("BackSpace", 0xff08), ("Delete", 0xffff), ("Insert", 0xff63),
-        ("Left", 0xff51), ("Up", 0xff52), ("Right", 0xff53), ("Down", 0xff54),
-        ("Page_Up", 0xff55), ("Page_Down", 0xff56), ("Home", 0xff50), ("End", 0xff57),
-        ("F1", 0xffbe), ("f12", 0xffc9), ("F24", 0xffd5),
-        ("comma", 0x2c), ("period", 0x2e), ("minus", 0x2d), ("equal", 0x3d),
-        ("plus", 0x2b), ("slash", 0x2f), ("backslash", 0x5c), ("semicolon", 0x3b),
-        ("apostrophe", 0x27), ("grave", 0x60), ("bracketleft", 0x5b), ("bracketright", 0x5d),
-        ("Print", 0xff61), ("XF86AudioMute", 0x1008ff12), ("XF86MonBrightnessUp", 0x1008ff02),
+        ("a", 0x61),
+        ("Q", 0x71),
+        ("z", 0x7a),
+        ("0", 0x30),
+        ("9", 0x39),
+        ("Return", 0xff0d),
+        ("Escape", 0xff1b),
+        ("Tab", 0xff09),
+        ("space", 0x20),
+        ("BackSpace", 0xff08),
+        ("Delete", 0xffff),
+        ("Insert", 0xff63),
+        ("Left", 0xff51),
+        ("Up", 0xff52),
+        ("Right", 0xff53),
+        ("Down", 0xff54),
+        ("Page_Up", 0xff55),
+        ("Page_Down", 0xff56),
+        ("Home", 0xff50),
+        ("End", 0xff57),
+        ("F1", 0xffbe),
+        ("f12", 0xffc9),
+        ("F24", 0xffd5),
+        ("comma", 0x2c),
+        ("period", 0x2e),
+        ("minus", 0x2d),
+        ("equal", 0x3d),
+        ("plus", 0x2b),
+        ("slash", 0x2f),
+        ("backslash", 0x5c),
+        ("semicolon", 0x3b),
+        ("apostrophe", 0x27),
+        ("grave", 0x60),
+        ("bracketleft", 0x5b),
+        ("bracketright", 0x5d),
+        ("Print", 0xff61),
+        ("XF86AudioMute", 0x1008ff12),
+        ("XF86MonBrightnessUp", 0x1008ff02),
     ] {
         assert_eq!(sym(&format!("Super+{key}")), want, "{key}");
     }
     // Modifiers do not change the keysym.
     assert_eq!(sym("Super+Shift+q"), sym("q"));
     // A hand-built chord with an unknown key has no symbol.
-    let bogus = Chord { modifiers: Modifiers::NONE, key: "Banana".into() };
+    let bogus = Chord {
+        modifiers: Modifiers::NONE,
+        key: "Banana".into(),
+    };
     assert_eq!(bogus.keysym(), 0);
 }
 
@@ -150,7 +193,15 @@ fn chords() {
     assert_eq!(c.to_string(), "Super+Shift+Return");
     assert_eq!("ctrl+alt+f5".parse::<Chord>().unwrap().to_string(), "Ctrl+Alt+F5");
     assert_eq!("F11".parse::<Chord>().unwrap().modifiers, Modifiers::NONE);
-    for bad in ["", "Super+", "Super+Super+Q", "Meta+Q", "Super+F0", "Super+F25", "Super+Qq"] {
+    for bad in [
+        "",
+        "Super+",
+        "Super+Super+Q",
+        "Meta+Q",
+        "Super+F0",
+        "Super+F25",
+        "Super+Qq",
+    ] {
         assert!(bad.parse::<Chord>().is_err(), "{bad}");
     }
 }
@@ -165,7 +216,11 @@ fn bad_files_report_the_line() {
     expect::<MetatorConfig>("bad-metator-modifier.toml", 8, "unknown modifier \"Hyper\"");
     expect::<MetatorConfig>("bad-metator-key.toml", 4, "unknown key name \"Banana\"");
     expect::<MetatorConfig>("bad-metator-action.toml", 5, "unknown variant `explode`");
-    expect::<MetatorConfig>("bad-metator-action-near-miss.toml", 5, "unknown variant `consume-column-left`");
+    expect::<MetatorConfig>(
+        "bad-metator-action-near-miss.toml",
+        5,
+        "unknown variant `consume-column-left`",
+    );
     expect::<MetatorConfig>("bad-metator-spawn-no-command.toml", 8, "needs a non-empty command");
     expect::<MetatorConfig>("bad-metator-duplicate.toml", 12, "bound more than once");
     expect::<MetatorConfig>("bad-metator-width.toml", 4, "between 0.1 and 1");

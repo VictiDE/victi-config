@@ -174,7 +174,11 @@ impl Chord {
         let key = self.key.as_str();
         let mut chars = key.chars();
         if let (Some(c), None) = (chars.next(), chars.next()) {
-            return if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() as u32 } else { 0 };
+            return if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase() as u32
+            } else {
+                0
+            };
         }
         if let Some(n) = key.strip_prefix('F').and_then(|n| n.parse::<u32>().ok()) {
             return if (1..=24).contains(&n) { KEYSYM_F1 + n - 1 } else { 0 };
@@ -197,9 +201,7 @@ impl FromStr for Chord {
                 .iter()
                 .find(|(n, _)| n.eq_ignore_ascii_case(m))
                 .ok_or_else(|| {
-                    format!(
-                        "unknown modifier \"{m}\" in chord \"{s}\", expected one of Super, Ctrl, Alt, Shift"
-                    )
+                    format!("unknown modifier \"{m}\" in chord \"{s}\", expected one of Super, Ctrl, Alt, Shift")
                 })?;
             if modifiers.contains(*bit) {
                 return Err(format!("modifier \"{m}\" is repeated in chord \"{s}\""));
@@ -274,9 +276,13 @@ pub enum Action {
     /// Show or leave the overview of the windows on the focused output.
     ToggleOverview,
     /// Show workspace `workspace` (counting from 1) on the focused output.
-    FocusWorkspace { workspace: u32 },
+    FocusWorkspace {
+        workspace: u32,
+    },
     /// Run a program: the first element is the program, the rest its arguments.
-    Spawn { command: Vec<String> },
+    Spawn {
+        command: Vec<String>,
+    },
 }
 
 /// The `action` names as they appear in the file.
@@ -343,9 +349,7 @@ impl TryFrom<RawBinding> for Binding {
         use ActionName as N;
         let chord = r.chord;
         if r.command.is_some() && r.action != N::Spawn {
-            return Err(format!(
-                "binding \"{chord}\": only action \"spawn\" takes a command"
-            ));
+            return Err(format!("binding \"{chord}\": only action \"spawn\" takes a command"));
         }
         if r.workspace.is_some() && r.action != N::FocusWorkspace {
             return Err(format!(
@@ -353,9 +357,7 @@ impl TryFrom<RawBinding> for Binding {
             ));
         }
         let action = match (r.action, r.command) {
-            (N::Spawn, Some(command)) if !command.is_empty() && !command[0].is_empty() => {
-                Action::Spawn { command }
-            }
+            (N::Spawn, Some(command)) if !command.is_empty() && !command[0].is_empty() => Action::Spawn { command },
             (N::Spawn, _) => {
                 return Err(format!(
                     "binding \"{chord}\": action \"spawn\" needs a non-empty command = [\"program\", \"arg\", ...]"
@@ -634,7 +636,10 @@ pub struct MetatorConfig {
 impl MetatorConfig {
     /// The action of the pointer binding for `chord`, if any.
     pub fn pointer_action_for(&self, chord: &PointerChord) -> Option<PointerAction> {
-        self.pointer_bindings.iter().find(|b| &b.chord == chord).map(|b| b.action)
+        self.pointer_bindings
+            .iter()
+            .find(|b| &b.chord == chord)
+            .map(|b| b.action)
     }
 
     /// The action bound to `chord`, if any.
@@ -655,10 +660,7 @@ impl MetatorConfig {
         for (i, b) in self.bindings.iter().enumerate() {
             let earlier = self.bindings[..i].iter().filter(|o| o.chord == b.chord).count();
             if earlier > 0 {
-                let offset = chord_offsets(source, &b.chord)
-                    .get(earlier)
-                    .copied()
-                    .unwrap_or(0);
+                let offset = chord_offsets(source, &b.chord).get(earlier).copied().unwrap_or(0);
                 return Err((format!("chord \"{}\" is bound more than once", b.chord), offset));
             }
         }
@@ -666,10 +668,7 @@ impl MetatorConfig {
             let earlier = self.pointer_bindings[..i].iter().filter(|o| o.chord == b.chord).count();
             if earlier > 0 {
                 let offset = chord_offsets(source, &b.chord).get(earlier).copied().unwrap_or(0);
-                return Err((
-                    format!("pointer chord \"{}\" is bound more than once", b.chord),
-                    offset,
-                ));
+                return Err((format!("pointer chord \"{}\" is bound more than once", b.chord), offset));
             }
         }
         let headers = super::line_offsets(source, "[[rules]]");
@@ -762,13 +761,30 @@ impl Default for MetatorConfig {
                 ),
                 // The shell and the lock: the programs are looked up on the
                 // PATH metator was started with (the session's own first).
-                Binding::new("Super+D", Spawn { command: words(&["victi-shell", "msg", "launcher", "toggle"]) }),
-                Binding::new("Super+L", Spawn { command: words(&["victi-lock"]) }),
+                Binding::new(
+                    "Super+D",
+                    Spawn {
+                        command: words(&["victi-shell", "msg", "launcher", "toggle"]),
+                    },
+                ),
+                Binding::new(
+                    "Super+L",
+                    Spawn {
+                        command: words(&["victi-lock"]),
+                    },
+                ),
                 Binding::new(
                     "Super+N",
-                    Spawn { command: words(&["victi-shell", "msg", "notifications", "centre"]) },
+                    Spawn {
+                        command: words(&["victi-shell", "msg", "notifications", "centre"]),
+                    },
                 ),
-                Binding::new("Super+B", Spawn { command: words(&["victi-shell", "msg", "bar", "focus"]) }),
+                Binding::new(
+                    "Super+B",
+                    Spawn {
+                        command: words(&["victi-shell", "msg", "bar", "focus"]),
+                    },
+                ),
             ],
             focus: FocusConfig::default(),
             pointer_bindings: vec![

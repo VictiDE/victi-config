@@ -104,8 +104,7 @@ pub fn load_str<T: ConfigFile>(path: &Path, source: &str) -> Result<T, ConfigErr
         err.kind = ErrorKind::Syntax;
         return Err(err);
     }
-    let probe: Probe =
-        toml::from_str(source).map_err(|e| ConfigError::from_toml(path, source, &e))?;
+    let probe: Probe = toml::from_str(source).map_err(|e| ConfigError::from_toml(path, source, &e))?;
 
     let migrated;
     let mut source = source;
@@ -114,15 +113,17 @@ pub fn load_str<T: ConfigFile>(path: &Path, source: &str) -> Result<T, ConfigErr
         let at = |kind, msg: String| ConfigError::at_offset(path, source, v.span().start, kind, msg);
         if found > i64::from(CURRENT_VERSION) {
             return Err(at(
-                ErrorKind::UnsupportedVersion { found, supported: CURRENT_VERSION },
+                ErrorKind::UnsupportedVersion {
+                    found,
+                    supported: CURRENT_VERSION,
+                },
                 format!(
                     "this file is version {found}, but only versions up to {CURRENT_VERSION} are supported; update VictiDE"
                 ),
             ));
         }
         if found < i64::from(CURRENT_VERSION) {
-            migrated = migrate::migrate_source(source, found)
-                .map_err(|m| at(ErrorKind::Migration, m))?;
+            migrated = migrate::migrate_source(source, found).map_err(|m| at(ErrorKind::Migration, m))?;
             source = &migrated;
         }
     }
@@ -134,8 +135,8 @@ pub fn load_str<T: ConfigFile>(path: &Path, source: &str) -> Result<T, ConfigErr
         }
         err
     })?;
-    value.validate(source).map_err(|(message, offset)| {
-        ConfigError::at_offset(path, source, offset, ErrorKind::Invalid, message)
-    })?;
+    value
+        .validate(source)
+        .map_err(|(message, offset)| ConfigError::at_offset(path, source, offset, ErrorKind::Invalid, message))?;
     Ok(value)
 }

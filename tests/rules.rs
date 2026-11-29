@@ -35,12 +35,24 @@ fn rule(body: &str) -> Rule {
 fn defaults() {
     let c = MetatorConfig::default();
     assert!(c.rules.is_empty());
-    assert_eq!(c.focus, FocusConfig { follows_mouse: false, on_activation: Activation::Smart });
+    assert_eq!(
+        c.focus,
+        FocusConfig {
+            follows_mouse: false,
+            on_activation: Activation::Smart
+        }
+    );
     assert_eq!(
         c.pointer_bindings,
         [
-            PointerBinding { chord: "Super+MouseLeft".parse().unwrap(), action: PointerAction::MoveWindow },
-            PointerBinding { chord: "Super+MouseRight".parse().unwrap(), action: PointerAction::ResizeWindow },
+            PointerBinding {
+                chord: "Super+MouseLeft".parse().unwrap(),
+                action: PointerAction::MoveWindow
+            },
+            PointerBinding {
+                chord: "Super+MouseRight".parse().unwrap(),
+                action: PointerAction::ResizeWindow
+            },
         ]
     );
     assert_eq!(
@@ -68,7 +80,13 @@ fn a_full_file_round_trips() {
 #[test]
 fn good_file() {
     let c = load_file::<MetatorConfig>(&file("good-metator-rules.toml")).unwrap();
-    assert_eq!(c.focus, FocusConfig { follows_mouse: true, on_activation: Activation::Urgent });
+    assert_eq!(
+        c.focus,
+        FocusConfig {
+            follows_mouse: true,
+            on_activation: Activation::Urgent
+        }
+    );
     let pointer: Vec<String> = c.pointer_bindings.iter().map(|b| b.chord.to_string()).collect();
     assert_eq!(pointer, ["Alt+MouseLeft", "Alt+Shift+MouseRight", "MouseForward"]);
     assert_eq!(c.rules.len(), 3);
@@ -76,12 +94,21 @@ fn good_file() {
     assert_eq!(r.app_id, Some(Pattern::Glob("org.gnome.*".into())));
     assert_eq!(r.title, Some(Pattern::Regex("Preferences$".into())));
     assert_eq!(r.floating, Some(true));
-    assert_eq!(r.size, Some(WindowSize { width: 800, height: 600 }));
+    assert_eq!(
+        r.size,
+        Some(WindowSize {
+            width: 800,
+            height: 600
+        })
+    );
     assert_eq!(r.position, Some(RulePosition::Centre));
     assert_eq!(r.workspace, Some(2));
     assert_eq!(r.output.as_deref(), Some("DP-1"));
     assert_eq!(r.column_width, Some(0.33));
-    assert_eq!((r.fullscreen, r.maximized, r.focus), (Some(false), Some(false), Some(true)));
+    assert_eq!(
+        (r.fullscreen, r.maximized, r.focus),
+        (Some(false), Some(false), Some(true))
+    );
     assert_eq!(r.opacity, Some(0.95));
     assert_eq!(c.rules[1].position, Some(RulePosition::At { x: 20, y: -10 }));
     assert_eq!(c.rules[1].app_id, None);
@@ -93,7 +120,10 @@ fn good_file() {
 fn rules_keep_their_order() {
     let c = good("[[rules]]\napp_id = \"a\"\n[[rules]]\napp_id = \"b\"\n[[rules]]\ntitle = \"c\"\n");
     let ids: Vec<_> = c.rules.iter().map(|r| r.app_id.clone()).collect();
-    assert_eq!(ids, [Some(Pattern::Glob("a".into())), Some(Pattern::Glob("b".into())), None]);
+    assert_eq!(
+        ids,
+        [Some(Pattern::Glob("a".into())), Some(Pattern::Glob("b".into())), None]
+    );
 }
 
 #[test]
@@ -130,8 +160,16 @@ fn bad_patterns_are_reported_at_their_line() {
 fn every_rule_key_has_a_range() {
     assert_eq!(rule("column_width = 0.1").column_width, Some(0.1));
     assert_eq!(rule("column_width = 1").column_width, Some(1.0));
-    bad("[[rules]]\ntitle = \"x\"\ncolumn_width = 0.05\n", 3, "between 0.1 and 1");
-    bad("[[rules]]\ntitle = \"x\"\ncolumn_width = 1.01\n", 3, "between 0.1 and 1");
+    bad(
+        "[[rules]]\ntitle = \"x\"\ncolumn_width = 0.05\n",
+        3,
+        "between 0.1 and 1",
+    );
+    bad(
+        "[[rules]]\ntitle = \"x\"\ncolumn_width = 1.01\n",
+        3,
+        "between 0.1 and 1",
+    );
     bad("[[rules]]\ntitle = \"x\"\ncolumn_width = \"half\"\n", 3, "");
 
     assert_eq!(rule("opacity = 0").opacity, Some(0.0));
@@ -144,39 +182,83 @@ fn every_rule_key_has_a_range() {
     bad("[[rules]]\ntitle = \"x\"\nworkspace = -2\n", 3, "counts from 1");
     bad("[[rules]]\ntitle = \"x\"\nworkspace = 1.5\n", 3, "");
 
-    bad("[[rules]]\ntitle = \"x\"\noutput = \"\"\n", 3, "output must not be empty");
+    bad(
+        "[[rules]]\ntitle = \"x\"\noutput = \"\"\n",
+        3,
+        "output must not be empty",
+    );
 }
 
 #[test]
 fn size_and_position() {
     assert_eq!(rule("size = [1, 1]").size, Some(WindowSize { width: 1, height: 1 }));
-    for v in ["[0, 10]", "[10, 0]", "[-5, 10]", "[800]", "[1, 2, 3]", "[]", "\"big\"", "[1.5, 2]", "[3000000000, 4]"] {
+    for v in [
+        "[0, 10]",
+        "[10, 0]",
+        "[-5, 10]",
+        "[800]",
+        "[1, 2, 3]",
+        "[]",
+        "\"big\"",
+        "[1.5, 2]",
+        "[3000000000, 4]",
+    ] {
         bad(&format!("[[rules]]\ntitle = \"x\"\nsize = {v}\n"), 3, "");
     }
     bad("[[rules]]\ntitle = \"x\"\nsize = [0, 10]\n", 3, "two positive numbers");
 
     assert_eq!(rule("position = \"centre\"").position, Some(RulePosition::Centre));
-    assert_eq!(rule("position = \"center\"").position, Some(RulePosition::Centre), "metator accepts both spellings");
-    assert_eq!(rule("position = [0, 0]").position, Some(RulePosition::At { x: 0, y: 0 }));
-    assert_eq!(rule("position = [-4, 99]").position, Some(RulePosition::At { x: -4, y: 99 }));
-    bad("[[rules]]\ntitle = \"x\"\nposition = \"left\"\n", 3, "expected \"centre\" or [x, y]");
+    assert_eq!(
+        rule("position = \"center\"").position,
+        Some(RulePosition::Centre),
+        "metator accepts both spellings"
+    );
+    assert_eq!(
+        rule("position = [0, 0]").position,
+        Some(RulePosition::At { x: 0, y: 0 })
+    );
+    assert_eq!(
+        rule("position = [-4, 99]").position,
+        Some(RulePosition::At { x: -4, y: 99 })
+    );
+    bad(
+        "[[rules]]\ntitle = \"x\"\nposition = \"left\"\n",
+        3,
+        "expected \"centre\" or [x, y]",
+    );
     bad("[[rules]]\ntitle = \"x\"\nposition = [1]\n", 3, "two numbers");
     bad("[[rules]]\ntitle = \"x\"\nposition = [1, 2, 3]\n", 3, "two numbers");
-    bad("[[rules]]\ntitle = \"x\"\nposition = [1, 3000000000]\n", 3, "out of range");
+    bad(
+        "[[rules]]\ntitle = \"x\"\nposition = [1, 3000000000]\n",
+        3,
+        "out of range",
+    );
     bad("[[rules]]\ntitle = \"x\"\nposition = 5\n", 3, "");
 }
 
 #[test]
 fn a_rule_needs_a_matcher() {
-    bad("[[rules]]\nfloating = true\n", 1, "needs at least one of app_id or title");
-    bad("[[rules]]\napp_id = \"a\"\n\n[[rules]]\nopacity = 0.5\n", 4, "needs at least one");
+    bad(
+        "[[rules]]\nfloating = true\n",
+        1,
+        "needs at least one of app_id or title",
+    );
+    bad(
+        "[[rules]]\napp_id = \"a\"\n\n[[rules]]\nopacity = 0.5\n",
+        4,
+        "needs at least one",
+    );
     good("[[rules]]\ntitle = \"a\"\n");
     good("[[rules]]\napp_id = \"*\"\nopacity = 0.5\n");
 }
 
 #[test]
 fn unknown_rule_keys_are_errors() {
-    bad("[[rules]]\napp_id = \"a\"\ncolumn-width = 0.5\n", 3, "unknown field `column-width`");
+    bad(
+        "[[rules]]\napp_id = \"a\"\ncolumn-width = 0.5\n",
+        3,
+        "unknown field `column-width`",
+    );
     bad("[[rules]]\napp_id = \"a\"\nfloat = true\n", 3, "unknown field `float`");
     bad("[rules]\napp_id = \"a\"\n", 1, "");
 }
@@ -184,7 +266,11 @@ fn unknown_rule_keys_are_errors() {
 #[test]
 fn focus_options() {
     assert_eq!(good("").focus, FocusConfig::default());
-    for (v, want) in [("focus", Activation::Focus), ("smart", Activation::Smart), ("urgent", Activation::Urgent)] {
+    for (v, want) in [
+        ("focus", Activation::Focus),
+        ("smart", Activation::Smart),
+        ("urgent", Activation::Urgent),
+    ] {
         let c = good(&format!("[focus]\non_activation = \"{v}\"\n"));
         assert_eq!(c.focus.on_activation, want);
         assert!(!c.focus.follows_mouse);
@@ -202,8 +288,24 @@ fn pointer_chords() {
     assert_eq!(c.button, PointerButton::Left);
     assert!(c.modifiers.has_super() && c.modifiers.has_shift() && !c.modifiers.has_alt());
     assert_eq!("MouseRight".parse::<PointerChord>().unwrap().modifiers, Modifiers::NONE);
-    assert_eq!("Alt+Ctrl+Shift+Super+MouseBack".parse::<PointerChord>().unwrap().to_string(), "Super+Ctrl+Alt+Shift+MouseBack");
-    for bad in ["", "Super+", "Super+Left", "Super+Q", "Hyper+MouseLeft", "Super+Super+MouseLeft", "Mouse", "MouseLeft+Super", "Super+MouseLeft+MouseRight"] {
+    assert_eq!(
+        "Alt+Ctrl+Shift+Super+MouseBack"
+            .parse::<PointerChord>()
+            .unwrap()
+            .to_string(),
+        "Super+Ctrl+Alt+Shift+MouseBack"
+    );
+    for bad in [
+        "",
+        "Super+",
+        "Super+Left",
+        "Super+Q",
+        "Hyper+MouseLeft",
+        "Super+Super+MouseLeft",
+        "Mouse",
+        "MouseLeft+Super",
+        "Super+MouseLeft+MouseRight",
+    ] {
         assert!(bad.parse::<PointerChord>().is_err(), "{bad}");
     }
     // Key chords and pointer chords are different things.
@@ -236,13 +338,41 @@ fn pointer_bindings_replace_the_defaults() {
 
 #[test]
 fn bad_pointer_bindings() {
-    bad("[[pointer_bindings]]\nchord = \"Super+Left\"\naction = \"move-window\"\n", 2, "unknown button \"Left\"");
-    bad("[[pointer_bindings]]\nchord = \"Hyper+MouseLeft\"\naction = \"move-window\"\n", 2, "unknown modifier \"Hyper\"");
-    bad("[[pointer_bindings]]\nchord = \"Super+Super+MouseLeft\"\naction = \"move-window\"\n", 2, "repeated");
-    bad("[[pointer_bindings]]\nchord = \"Super+MouseLeft\"\naction = \"drag\"\n", 3, "unknown variant `drag`");
-    bad("[[pointer_bindings]]\nchord = \"Super+MouseLeft\"\n", 1, "missing field `action`");
-    bad("[[pointer_bindings]]\nchord = \"Super+MouseLeft\"\naction = \"move-window\"\nbutton = 1\n", 4, "unknown field `button`");
-    bad("[[pointer-bindings]]\nchord = \"Super+MouseLeft\"\naction = \"move-window\"\n", 1, "unknown field `pointer-bindings`");
+    bad(
+        "[[pointer_bindings]]\nchord = \"Super+Left\"\naction = \"move-window\"\n",
+        2,
+        "unknown button \"Left\"",
+    );
+    bad(
+        "[[pointer_bindings]]\nchord = \"Hyper+MouseLeft\"\naction = \"move-window\"\n",
+        2,
+        "unknown modifier \"Hyper\"",
+    );
+    bad(
+        "[[pointer_bindings]]\nchord = \"Super+Super+MouseLeft\"\naction = \"move-window\"\n",
+        2,
+        "repeated",
+    );
+    bad(
+        "[[pointer_bindings]]\nchord = \"Super+MouseLeft\"\naction = \"drag\"\n",
+        3,
+        "unknown variant `drag`",
+    );
+    bad(
+        "[[pointer_bindings]]\nchord = \"Super+MouseLeft\"\n",
+        1,
+        "missing field `action`",
+    );
+    bad(
+        "[[pointer_bindings]]\nchord = \"Super+MouseLeft\"\naction = \"move-window\"\nbutton = 1\n",
+        4,
+        "unknown field `button`",
+    );
+    bad(
+        "[[pointer-bindings]]\nchord = \"Super+MouseLeft\"\naction = \"move-window\"\n",
+        1,
+        "unknown field `pointer-bindings`",
+    );
 }
 
 #[test]
@@ -250,9 +380,13 @@ fn a_pointer_chord_may_be_bound_once() {
     let src = "[[pointer_bindings]]\nchord = \"Super+MouseLeft\"\naction = \"move-window\"\n\n[[pointer_bindings]]\nchord = \"Super+MouseRight\"\naction = \"move-window\"\n\n[[pointer_bindings]]\nchord = \"super+mouseleft\"\naction = \"resize-window\"\n";
     bad(src, 10, "pointer chord \"Super+MouseLeft\" is bound more than once");
     // The same chord with another modifier set, or another button, is a different binding.
-    good("[[pointer_bindings]]\nchord = \"Super+MouseLeft\"\naction = \"move-window\"\n[[pointer_bindings]]\nchord = \"Super+Shift+MouseLeft\"\naction = \"resize-window\"\n");
+    good(
+        "[[pointer_bindings]]\nchord = \"Super+MouseLeft\"\naction = \"move-window\"\n[[pointer_bindings]]\nchord = \"Super+Shift+MouseLeft\"\naction = \"resize-window\"\n",
+    );
     // A key chord and a pointer chord never clash.
-    good("[[bindings]]\nchord = \"Super+Q\"\naction = \"close-window\"\n[[pointer_bindings]]\nchord = \"Super+MouseLeft\"\naction = \"move-window\"\n");
+    good(
+        "[[bindings]]\nchord = \"Super+Q\"\naction = \"close-window\"\n[[pointer_bindings]]\nchord = \"Super+MouseLeft\"\naction = \"move-window\"\n",
+    );
 }
 
 #[test]
@@ -274,13 +408,24 @@ fn the_new_actions_load() {
 #[test]
 fn focus_workspace_takes_a_number_from_one() {
     let b = |extra: &str| format!("[[bindings]]\nchord = \"Super+1\"\naction = \"focus-workspace\"\n{extra}\n");
-    assert_eq!(good(&b("workspace = 12")).bindings[0].action, Action::FocusWorkspace { workspace: 12 });
+    assert_eq!(
+        good(&b("workspace = 12")).bindings[0].action,
+        Action::FocusWorkspace { workspace: 12 }
+    );
     bad(&b("workspace = 0"), 4, "counts from 1");
     bad(&b("workspace = \"2\""), 4, "");
     bad(&b(""), 2, "needs workspace = N");
     // Only focus-workspace takes a workspace, and only spawn a command.
-    bad("[[bindings]]\nchord = \"Super+1\"\naction = \"toggle-maximize\"\nworkspace = 2\n", 2, "only action \"focus-workspace\" takes a workspace");
-    bad("[[bindings]]\nchord = \"Super+1\"\naction = \"focus-workspace\"\nworkspace = 2\ncommand = [\"foot\"]\n", 2, "only action \"spawn\" takes a command");
+    bad(
+        "[[bindings]]\nchord = \"Super+1\"\naction = \"toggle-maximize\"\nworkspace = 2\n",
+        2,
+        "only action \"focus-workspace\" takes a workspace",
+    );
+    bad(
+        "[[bindings]]\nchord = \"Super+1\"\naction = \"focus-workspace\"\nworkspace = 2\ncommand = [\"foot\"]\n",
+        2,
+        "only action \"spawn\" takes a command",
+    );
 }
 
 #[test]
@@ -289,8 +434,14 @@ fn the_default_bindings_cover_the_new_actions() {
     let chord = |s: &str| s.parse::<Chord>().unwrap();
     assert_eq!(d.action_for(&chord("Super+M")), Some(&Action::ToggleMaximize));
     assert_eq!(d.action_for(&chord("Super+Shift+F")), Some(&Action::ToggleFullscreen));
-    assert_eq!(d.action_for(&chord("Super+Ctrl+Shift+Left")), Some(&Action::MoveWindowToOutputLeft));
-    assert_eq!(d.action_for(&chord("Super+Ctrl+Shift+Right")), Some(&Action::MoveWindowToOutputRight));
+    assert_eq!(
+        d.action_for(&chord("Super+Ctrl+Shift+Left")),
+        Some(&Action::MoveWindowToOutputLeft)
+    );
+    assert_eq!(
+        d.action_for(&chord("Super+Ctrl+Shift+Right")),
+        Some(&Action::MoveWindowToOutputRight)
+    );
     for n in 1..=9u32 {
         assert_eq!(
             d.action_for(&chord(&format!("Super+{n}"))),
@@ -312,7 +463,11 @@ fn bad_files_report_the_line() {
         assert!(err.message.contains(text), "{name}: {err}");
         assert!(err.to_string().contains(&format!("{name}:{line}:")), "{err}");
     };
-    e("bad-metator-rule-no-matcher.toml", 7, "needs at least one of app_id or title");
+    e(
+        "bad-metator-rule-no-matcher.toml",
+        7,
+        "needs at least one of app_id or title",
+    );
     e("bad-metator-rule-regex.toml", 4, "is empty");
     e("bad-metator-rule-typo.toml", 5, "unknown field `column-width`");
     e("bad-metator-rule-opacity.toml", 5, "between 0 and 1");

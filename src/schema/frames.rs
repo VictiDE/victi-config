@@ -32,11 +32,7 @@ pub enum FrameButton {
 
 impl FrameButton {
     /// Every button, in the order they are documented.
-    pub const ALL: [FrameButton; 3] = [
-        FrameButton::Close,
-        FrameButton::Maximize,
-        FrameButton::Minimize,
-    ];
+    pub const ALL: [FrameButton; 3] = [FrameButton::Close, FrameButton::Maximize, FrameButton::Minimize];
 
     /// The name used in the file.
     pub const fn name(self) -> &'static str {
@@ -51,13 +47,10 @@ impl FrameButton {
 impl FromStr for FrameButton {
     type Err = String;
     fn from_str(s: &str) -> Result<Self, String> {
-        FrameButton::ALL
-            .into_iter()
-            .find(|b| b.name() == s)
-            .ok_or_else(|| {
-                let known: Vec<&str> = FrameButton::ALL.iter().map(|b| b.name()).collect();
-                format!("unknown frame button \"{s}\" (known: {})", known.join(", "))
-            })
+        FrameButton::ALL.into_iter().find(|b| b.name() == s).ok_or_else(|| {
+            let known: Vec<&str> = FrameButton::ALL.iter().map(|b| b.name()).collect();
+            format!("unknown frame button \"{s}\" (known: {})", known.join(", "))
+        })
     }
 }
 
@@ -96,9 +89,7 @@ impl FromStr for FrameButtons {
             ));
         };
         if right.contains(':') {
-            return Err(format!(
-                "buttons \"{s}\" has more than one \":\" (expected LEFT:RIGHT)"
-            ));
+            return Err(format!("buttons \"{s}\" has more than one \":\" (expected LEFT:RIGHT)"));
         }
         let mut seen: Vec<FrameButton> = Vec::new();
         let mut side = |list: &str| -> Result<Vec<FrameButton>, String> {
@@ -108,9 +99,7 @@ impl FromStr for FrameButtons {
             }
             for name in list.split(',').map(str::trim) {
                 if name.is_empty() {
-                    return Err(format!(
-                        "buttons \"{s}\" has an empty name (a comma too many)"
-                    ));
+                    return Err(format!("buttons \"{s}\" has an empty name (a comma too many)"));
                 }
                 let b: FrameButton = name.parse()?;
                 if seen.contains(&b) {
@@ -131,8 +120,7 @@ impl FromStr for FrameButtons {
 
 impl fmt::Display for FrameButtons {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let join =
-            |list: &[FrameButton]| list.iter().map(|b| b.name()).collect::<Vec<_>>().join(",");
+        let join = |list: &[FrameButton]| list.iter().map(|b| b.name()).collect::<Vec<_>>().join(",");
         write!(f, "{}:{}", join(&self.left), join(&self.right))
     }
 }
@@ -194,11 +182,7 @@ impl Default for FramesConfig {
             title_height: 32,
             buttons: FrameButtons {
                 left: Vec::new(),
-                right: vec![
-                    FrameButton::Minimize,
-                    FrameButton::Maximize,
-                    FrameButton::Close,
-                ],
+                right: vec![FrameButton::Minimize, FrameButton::Maximize, FrameButton::Close],
             },
             rules: Vec::new(),
         }

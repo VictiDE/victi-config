@@ -46,7 +46,13 @@ fn defaults() {
     assert!(c.motion.enabled);
     assert_eq!(c.motion.spring_stiffness, 800.0);
     assert_eq!(c.motion.damping_ratio, 1.0);
-    assert_eq!(c.render, RenderConfig { gpu: None, max_blur_radius: None });
+    assert_eq!(
+        c.render,
+        RenderConfig {
+            gpu: None,
+            max_blur_radius: None
+        }
+    );
     assert!(c.xwayland.enabled);
     assert_eq!(c.xwayland.command, "xwayland-satellite");
     let o = OutputConfig::default();
@@ -70,23 +76,46 @@ fn good_file_layers_over_defaults() {
     assert_eq!((k.repeat_delay, k.repeat_rate, k.numlock), (300, 40, true));
     assert_eq!(k.model, "", "unset key keeps its default");
     let p = &c.input.pointer;
-    assert_eq!((p.accel_speed, p.accel_profile, p.left_handed, p.scroll_factor), (-0.25, AccelProfile::Flat, true, 2.0));
+    assert_eq!(
+        (p.accel_speed, p.accel_profile, p.left_handed, p.scroll_factor),
+        (-0.25, AccelProfile::Flat, true, 2.0)
+    );
     let t = &c.input.touchpad;
     assert!(!t.natural_scroll && !t.tap_drag && t.tap && t.disable_while_typing);
-    assert_eq!((t.click_method, t.scroll_method), (ClickMethod::Clickfinger, ScrollMethod::Edge));
+    assert_eq!(
+        (t.click_method, t.scroll_method),
+        (ClickMethod::Clickfinger, ScrollMethod::Edge)
+    );
     assert_eq!(c.outputs.len(), 2);
     let a = &c.outputs[0];
     assert_eq!(a.name.as_deref(), Some("DP-1"));
-    assert_eq!(a.mode, Some(OutputMode { width: 2560, height: 1440, refresh: Some(144.0) }));
+    assert_eq!(
+        a.mode,
+        Some(OutputMode {
+            width: 2560,
+            height: 1440,
+            refresh: Some(144.0)
+        })
+    );
     assert_eq!((a.scale, a.vrr, a.enabled), (1.25, Vrr::Fullscreen, true));
     assert_eq!(a.position, Some(Position { x: 0, y: 0 }));
     let b = &c.outputs[1];
     assert_eq!(b.name, None);
-    assert_eq!(b.mode, Some(OutputMode { width: 3840, height: 2160, refresh: None }));
+    assert_eq!(
+        b.mode,
+        Some(OutputMode {
+            width: 3840,
+            height: 2160,
+            refresh: None
+        })
+    );
     assert_eq!((b.transform, b.enabled), (Transform::Flipped90, false));
     assert_eq!(b.position, Some(Position { x: 2560, y: -200 }));
     assert_eq!((c.cursor.theme.as_str(), c.cursor.size), ("Adwaita", 32));
-    assert_eq!((c.motion.spring_stiffness, c.motion.damping_ratio, c.motion.enabled), (1200.0, 0.8, true));
+    assert_eq!(
+        (c.motion.spring_stiffness, c.motion.damping_ratio, c.motion.enabled),
+        (1200.0, 0.8, true)
+    );
     assert!(c.render.software());
     assert_eq!(c.render.max_blur_radius, Some(24));
     assert!(!c.xwayland.enabled);
@@ -107,7 +136,10 @@ fn bad_files_report_the_line() {
     assert!(e.message.contains("2560x1440@144"), "{e}");
     let e = load_file::<LimenConfig>(&file("bad-limen-output-no-selector.toml")).unwrap_err();
     assert_eq!(e.line, Some(7));
-    assert!(e.message.contains("needs at least one of name, make, model or serial"), "{e}");
+    assert!(
+        e.message.contains("needs at least one of name, make, model or serial"),
+        "{e}"
+    );
 }
 
 #[test]
@@ -117,7 +149,11 @@ fn unknown_keys_are_errors_in_every_table() {
     bad("[input.pointer]\ntap = true", 2, "unknown field `tap`");
     bad("[input.touchpad]\nspeed = 1", 2, "unknown field `speed`");
     bad("[[output]]\nname = \"a\"\nrefresh = 60", 3, "unknown field `refresh`");
-    bad("[[output]]\nname = \"a\"\nposition = { x = 1, z = 2 }", 3, "unknown field `z`");
+    bad(
+        "[[output]]\nname = \"a\"\nposition = { x = 1, z = 2 }",
+        3,
+        "unknown field `z`",
+    );
     bad("[cursor]\nthemes = \"x\"", 2, "unknown field `themes`");
     bad("[motion]\nspeed = 1", 2, "unknown field `speed`");
     bad("[render]\ncpu = \"x\"", 2, "unknown field `cpu`");
@@ -128,11 +164,27 @@ fn unknown_keys_are_errors_in_every_table() {
 fn keyboard_rules() {
     good("[input.keyboard]\nrepeat_delay = 100\nrepeat_rate = 1");
     good("[input.keyboard]\nrepeat_delay = 5000\nrepeat_rate = 200");
-    bad("[input.keyboard]\nrepeat_delay = 99", 2, "repeat_delay must be between 100 and 5000, found 99");
-    bad("[input.keyboard]\nrepeat_delay = 5001", 2, "repeat_delay must be between 100 and 5000");
+    bad(
+        "[input.keyboard]\nrepeat_delay = 99",
+        2,
+        "repeat_delay must be between 100 and 5000, found 99",
+    );
+    bad(
+        "[input.keyboard]\nrepeat_delay = 5001",
+        2,
+        "repeat_delay must be between 100 and 5000",
+    );
     bad("[input.keyboard]\nrepeat_delay = -5", 2, "found -5");
-    bad("[input.keyboard]\nrepeat_rate = 0", 2, "repeat_rate must be between 1 and 200, found 0");
-    bad("[input.keyboard]\nrepeat_rate = 201", 2, "repeat_rate must be between 1 and 200");
+    bad(
+        "[input.keyboard]\nrepeat_rate = 0",
+        2,
+        "repeat_rate must be between 1 and 200, found 0",
+    );
+    bad(
+        "[input.keyboard]\nrepeat_rate = 201",
+        2,
+        "repeat_rate must be between 1 and 200",
+    );
     bad("[input.keyboard]\nrepeat_rate = 2.5", 2, "invalid type");
     bad("[input.keyboard]\nlayout = \"\"", 2, "layout must not be empty");
     bad("[input.keyboard]\nlayout = \"us de\"", 2, "layout must not contain");
@@ -149,45 +201,114 @@ fn pointer_and_touchpad_rules() {
         let t = |body: &str| format!("[input.{table}]\n{body}");
         good(&t("accel_speed = 1"));
         good(&t("accel_speed = -1.0"));
-        bad(&t("accel_speed = 1.01"), 2, "accel_speed must be between -1 and 1, found 1.01");
+        bad(
+            &t("accel_speed = 1.01"),
+            2,
+            "accel_speed must be between -1 and 1, found 1.01",
+        );
         bad(&t("accel_speed = -1.5"), 2, "accel_speed must be between -1 and 1");
         bad(&t("accel_speed = \"fast\""), 2, "invalid type");
         good(&t("accel_profile = \"flat\""));
         bad(&t("accel_profile = \"linear\""), 2, "unknown variant `linear`");
         good(&t("scroll_factor = 0.1"));
         good(&t("scroll_factor = 10"));
-        bad(&t("scroll_factor = 0.05"), 2, "scroll_factor must be between 0.1 and 10");
-        bad(&t("scroll_factor = 11"), 2, "scroll_factor must be between 0.1 and 10, found 11");
+        bad(
+            &t("scroll_factor = 0.05"),
+            2,
+            "scroll_factor must be between 0.1 and 10",
+        );
+        bad(
+            &t("scroll_factor = 11"),
+            2,
+            "scroll_factor must be between 0.1 and 10, found 11",
+        );
         bad(&t("natural_scroll = 1"), 2, "invalid type");
         bad(&t("left_handed = \"no\""), 2, "invalid type");
     }
     good("[input.touchpad]\ntap = false\ntap_drag = false\ndisable_while_typing = false");
     bad("[input.touchpad]\ntap = 2", 2, "invalid type");
-    assert_eq!(good("[input.touchpad]\nclick_method = \"clickfinger\"").input.touchpad.click_method, ClickMethod::Clickfinger);
-    bad("[input.touchpad]\nclick_method = \"button-areas\"", 2, "unknown variant `button-areas`");
-    bad("[input.touchpad]\nclick_method = \"areas\"", 2, "unknown variant `areas`");
-    assert_eq!(good("[input.touchpad]\nscroll_method = \"edge\"").input.touchpad.scroll_method, ScrollMethod::Edge);
-    bad("[input.touchpad]\nscroll_method = \"two-finger\"", 2, "unknown variant `two-finger`");
-    bad("[input.touchpad]\nscroll_method = \"on_button_down\"", 2, "unknown variant");
+    assert_eq!(
+        good("[input.touchpad]\nclick_method = \"clickfinger\"")
+            .input
+            .touchpad
+            .click_method,
+        ClickMethod::Clickfinger
+    );
+    bad(
+        "[input.touchpad]\nclick_method = \"button-areas\"",
+        2,
+        "unknown variant `button-areas`",
+    );
+    bad(
+        "[input.touchpad]\nclick_method = \"areas\"",
+        2,
+        "unknown variant `areas`",
+    );
+    assert_eq!(
+        good("[input.touchpad]\nscroll_method = \"edge\"")
+            .input
+            .touchpad
+            .scroll_method,
+        ScrollMethod::Edge
+    );
+    bad(
+        "[input.touchpad]\nscroll_method = \"two-finger\"",
+        2,
+        "unknown variant `two-finger`",
+    );
+    bad(
+        "[input.touchpad]\nscroll_method = \"on_button_down\"",
+        2,
+        "unknown variant",
+    );
 }
 
 #[test]
 fn output_mode_parsing() {
     let m = |s: &str| s.parse::<OutputMode>();
-    assert_eq!(m("2560x1440@144").unwrap(), OutputMode { width: 2560, height: 1440, refresh: Some(144.0) });
-    assert_eq!(m("1920x1080").unwrap(), OutputMode { width: 1920, height: 1080, refresh: None });
+    assert_eq!(
+        m("2560x1440@144").unwrap(),
+        OutputMode {
+            width: 2560,
+            height: 1440,
+            refresh: Some(144.0)
+        }
+    );
+    assert_eq!(
+        m("1920x1080").unwrap(),
+        OutputMode {
+            width: 1920,
+            height: 1080,
+            refresh: None
+        }
+    );
     assert_eq!(m("1920x1080@59.94").unwrap().refresh, Some(59.94));
     for s in ["2560x1440@144", "1920x1080", "1920x1080@59.94", "800x600@60"] {
         assert_eq!(m(s).unwrap().to_string(), s, "display round trip");
     }
     for s in [
-        "", "2560", "2560x", "x1440", "2560X1440", "2560x1440@", "2560x1440@fast", "2560x1440@-60",
-        "2560x1440@1.2.3", "2560 x 1440", "+2560x1440", "2560x1440@144Hz", "2560x1440@@60",
+        "",
+        "2560",
+        "2560x",
+        "x1440",
+        "2560X1440",
+        "2560x1440@",
+        "2560x1440@fast",
+        "2560x1440@-60",
+        "2560x1440@1.2.3",
+        "2560 x 1440",
+        "+2560x1440",
+        "2560x1440@144Hz",
+        "2560x1440@@60",
     ] {
         assert!(m(s).unwrap_err().contains("2560x1440@144"), "{s:?}");
     }
     assert!(m("0x1080").unwrap_err().contains("width must be between 1 and 65535"));
-    assert!(m("1920x70000").unwrap_err().contains("height must be between 1 and 65535"));
+    assert!(
+        m("1920x70000")
+            .unwrap_err()
+            .contains("height must be between 1 and 65535")
+    );
     assert!(m("1920x1080@0").unwrap_err().contains("refresh rate must be above 0"));
     assert!(m("1920x1080@1001").unwrap_err().contains("at most 1000"));
 }
@@ -205,20 +326,31 @@ fn output_rules() {
     bad(&o("mode = 1440"), 3, "invalid type");
     bad(&o("mode = \"0x0\""), 3, "mode width must be between 1 and 65535");
     bad(&o("position = { x = \"a\" }"), 3, "invalid type");
-    assert_eq!(good(&o("position = { x = 10 }")).outputs[0].position, Some(Position { x: 10, y: 0 }));
+    assert_eq!(
+        good(&o("position = { x = 10 }")).outputs[0].position,
+        Some(Position { x: 10, y: 0 })
+    );
     good(&o("enabled = false"));
     bad(&o("enabled = \"off\""), 3, "invalid type");
 
     // Every transform.
     for (s, t) in [
-        ("normal", Transform::Normal), ("90", Transform::Rotate90), ("180", Transform::Rotate180),
-        ("270", Transform::Rotate270), ("flipped", Transform::Flipped),
-        ("flipped-90", Transform::Flipped90), ("flipped-180", Transform::Flipped180),
+        ("normal", Transform::Normal),
+        ("90", Transform::Rotate90),
+        ("180", Transform::Rotate180),
+        ("270", Transform::Rotate270),
+        ("flipped", Transform::Flipped),
+        ("flipped-90", Transform::Flipped90),
+        ("flipped-180", Transform::Flipped180),
         ("flipped-270", Transform::Flipped270),
     ] {
         assert_eq!(good(&o(&format!("transform = \"{s}\""))).outputs[0].transform, t, "{s}");
     }
-    bad(&o("transform = \"45\""), 3, "unknown transform \"45\" (expected one of: normal, 90");
+    bad(
+        &o("transform = \"45\""),
+        3,
+        "unknown transform \"45\" (expected one of: normal, 90",
+    );
     bad(&o("transform = \"flipped-45\""), 3, "unknown transform");
     bad(&o("transform = 90"), 3, "transform = \"90\"");
 
@@ -231,12 +363,20 @@ fn output_rules() {
 
 #[test]
 fn output_selection() {
-    bad("[[output]]\nscale = 1", 1, "needs at least one of name, make, model or serial");
+    bad(
+        "[[output]]\nscale = 1",
+        1,
+        "needs at least one of name, make, model or serial",
+    );
     bad("[[output]]\nname = \"\"", 2, "name must not be empty");
     bad("[[output]]\nmake = \" \"", 2, "make must not be empty");
     bad("[[output]]\nmodel = \"\"", 2, "model must not be empty");
     bad("[[output]]\nserial = \"\"", 2, "serial must not be empty");
-    bad("[[output]]\nname = \"DP-1\"\n\n[[output]]\nname = \"DP-1\"", 4, "selects the same outputs as an earlier one");
+    bad(
+        "[[output]]\nname = \"DP-1\"\n\n[[output]]\nname = \"DP-1\"",
+        4,
+        "selects the same outputs as an earlier one",
+    );
     // Same name but different serial is not the same selector.
     good("[[output]]\nname = \"DP-1\"\n\n[[output]]\nname = \"DP-1\"\nserial = \"1\"");
 
@@ -245,7 +385,11 @@ fn output_selection() {
     );
     let scale = |n, ma, mo, se| c.output_for(n, ma, mo, se).map(|o| o.scale);
     assert_eq!(scale("DP-1", "Dell", "U", "9"), Some(2.0), "first match wins");
-    assert_eq!(scale("HDMI-A-1", "Dell", "U", "9"), Some(1.5), "make and model both must match");
+    assert_eq!(
+        scale("HDMI-A-1", "Dell", "U", "9"),
+        Some(1.5),
+        "make and model both must match"
+    );
     assert_eq!(scale("HDMI-A-1", "Dell", "X", "9"), Some(1.25));
     assert_eq!(scale("HDMI-A-1", "LG", "U", "9"), None);
     assert_eq!(scale("HDMI-A-1", "", "", ""), None);
@@ -266,15 +410,35 @@ fn cursor_rules() {
 fn motion_rules_and_reduced_motion_override() {
     good("[motion]\nspring_stiffness = 10\ndamping_ratio = 0.1");
     good("[motion]\nspring_stiffness = 10000\ndamping_ratio = 5");
-    bad("[motion]\nspring_stiffness = 9", 2, "spring_stiffness must be between 10 and 10000, found 9");
-    bad("[motion]\nspring_stiffness = 10001", 2, "spring_stiffness must be between 10 and 10000");
-    bad("[motion]\ndamping_ratio = 0.05", 2, "damping_ratio must be between 0.1 and 5, found 0.05");
-    bad("[motion]\ndamping_ratio = 5.1", 2, "damping_ratio must be between 0.1 and 5");
+    bad(
+        "[motion]\nspring_stiffness = 9",
+        2,
+        "spring_stiffness must be between 10 and 10000, found 9",
+    );
+    bad(
+        "[motion]\nspring_stiffness = 10001",
+        2,
+        "spring_stiffness must be between 10 and 10000",
+    );
+    bad(
+        "[motion]\ndamping_ratio = 0.05",
+        2,
+        "damping_ratio must be between 0.1 and 5, found 0.05",
+    );
+    bad(
+        "[motion]\ndamping_ratio = 5.1",
+        2,
+        "damping_ratio must be between 0.1 and 5",
+    );
     bad("[motion]\nenabled = 1", 2, "invalid type");
 
     let mut shared = Appearance::default();
     let m = good("[motion]\nspring_stiffness = 500");
-    assert_eq!(m.motion.resolve(&shared), m.motion, "no override while reduced_motion is off");
+    assert_eq!(
+        m.motion.resolve(&shared),
+        m.motion,
+        "no override while reduced_motion is off"
+    );
     shared.reduced_motion = true;
     let r = m.motion.resolve(&shared);
     assert!(!r.enabled, "reduced_motion switches motion off");
@@ -292,12 +456,23 @@ fn render_and_xwayland_rules() {
     bad("[render]\ngpu = \"\"", 2, "gpu must not be empty");
     good("[render]\nmax_blur_radius = 1");
     good("[render]\nmax_blur_radius = 256");
-    bad("[render]\nmax_blur_radius = 0", 2, "max_blur_radius must be between 1 and 256, found 0");
-    bad("[render]\nmax_blur_radius = 300", 2, "max_blur_radius must be between 1 and 256");
+    bad(
+        "[render]\nmax_blur_radius = 0",
+        2,
+        "max_blur_radius must be between 1 and 256, found 0",
+    );
+    bad(
+        "[render]\nmax_blur_radius = 300",
+        2,
+        "max_blur_radius must be between 1 and 256",
+    );
     bad("[render]\nmax_blur_radius = \"big\"", 2, "invalid type");
     bad("[xwayland]\ncommand = \"\"", 2, "command must not be empty");
     bad("[xwayland]\nenabled = \"yes\"", 2, "invalid type");
-    assert_eq!(good("[xwayland]\nenabled = false").xwayland.command, "xwayland-satellite");
+    assert_eq!(
+        good("[xwayland]\nenabled = false").xwayland.command,
+        "xwayland-satellite"
+    );
 }
 
 #[test]

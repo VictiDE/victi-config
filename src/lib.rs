@@ -17,19 +17,18 @@ pub use error::{ConfigError, ErrorKind};
 pub use load::{ConfigFile, config_dir, load_dir, load_file, load_str};
 pub use schema::frames::{FrameButton, FrameButtons, FrameRule, FramesConfig, TiledFrame};
 pub use schema::limen::{
-    AccelProfile, ClickMethod, CursorConfig, InputConfig, KeyboardConfig, LimenConfig, MotionConfig,
-    OutputConfig, OutputMode, PointerConfig, Position, RenderConfig, ScrollMethod, TouchpadConfig,
-    Transform, Vrr, XwaylandConfig,
+    AccelProfile, ClickMethod, CursorConfig, InputConfig, KeyboardConfig, LimenConfig, MotionConfig, OutputConfig,
+    OutputMode, PointerConfig, Position, RenderConfig, ScrollMethod, TouchpadConfig, Transform, Vrr, XwaylandConfig,
 };
 pub use schema::metator::{
-    Action, Activation, Binding, Chord, ColumnsConfig, FocusConfig, MetatorConfig, Modifiers,
-    Mode, PointerAction, PointerBinding, PointerButton, PointerChord,
+    Action, Activation, Binding, Chord, ColumnsConfig, FocusConfig, MetatorConfig, Mode, Modifiers, PointerAction,
+    PointerBinding, PointerButton, PointerChord,
 };
 pub use schema::rules::{Pattern, Rule, RulePosition, WindowSize};
 pub use schema::shared::{Appearance, Color, Scheme, SharedConfig};
 pub use schema::shell::{
-    BarConfig, BarModule, BarOutputs, BarPosition, ClockConfig, ComponentConfig, ComponentName,
-    Corner, LauncherConfig, LockConfig, NotificationsConfig, ShellConfig,
+    BarConfig, BarModule, BarOutputs, BarPosition, ClockConfig, ComponentConfig, ComponentName, Corner, LauncherConfig,
+    LockConfig, NotificationsConfig, ShellConfig,
 };
 pub use watch::{ConfigEvent, WatchHandle, watch, watch_channel, watch_with};
 

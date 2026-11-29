@@ -203,7 +203,10 @@ pub struct ClockConfig {
 
 impl Default for ClockConfig {
     fn default() -> Self {
-        ClockConfig { format: "%H:%M".to_owned(), show_date: true }
+        ClockConfig {
+            format: "%H:%M".to_owned(),
+            show_date: true,
+        }
     }
 }
 
@@ -315,7 +318,10 @@ pub struct LauncherConfig {
 
 impl Default for LauncherConfig {
     fn default() -> Self {
-        LauncherConfig { enabled: true, terminal: vec!["foot".to_owned()] }
+        LauncherConfig {
+            enabled: true,
+            terminal: vec!["foot".to_owned()],
+        }
     }
 }
 
@@ -330,9 +336,8 @@ fn check_pam_service(s: &str) -> Result<(), String> {
     if s.trim().is_empty() {
         return Err("pam_service must not be empty".to_owned());
     }
-    let plausible = !s.starts_with('.')
-        && s.len() <= 255
-        && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b));
+    let plausible =
+        !s.starts_with('.') && s.len() <= 255 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b));
     if plausible {
         Ok(())
     } else {
@@ -394,9 +399,7 @@ impl ComponentName {
 impl FromStr for ComponentName {
     type Err = String;
     fn from_str(s: &str) -> Result<Self, String> {
-        if !s.is_empty()
-            && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-        {
+        if !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
             Ok(ComponentName(s.to_owned()))
         } else {
             Err(format!(
@@ -482,7 +485,11 @@ impl ShellConfig {
     /// Checks that cannot be expressed per field. Returns the message and the
     /// byte offset in `source` to report it at.
     pub(crate) fn validate(&self, source: &str) -> Result<(), (String, usize)> {
-        let lists = [&self.bar.modules_left, &self.bar.modules_center, &self.bar.modules_right];
+        let lists = [
+            &self.bar.modules_left,
+            &self.bar.modules_center,
+            &self.bar.modules_right,
+        ];
         let mut seen: Vec<BarModule> = Vec::new();
         for m in lists.into_iter().flatten() {
             if seen.contains(m) {

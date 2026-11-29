@@ -2,11 +2,18 @@ use std::path::Path;
 use std::process::Command;
 
 fn run(args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_victi-config")).args(args).output().unwrap()
+    Command::new(env!("CARGO_BIN_EXE_victi-config"))
+        .args(args)
+        .output()
+        .unwrap()
 }
 
 fn files(n: &str) -> String {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/files").join(n).display().to_string()
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/files")
+        .join(n)
+        .display()
+        .to_string()
 }
 
 #[test]
@@ -40,7 +47,12 @@ fn check_the_limen_and_shell_files() {
 
 #[test]
 fn defaults_prints_the_limen_and_shell_files() {
-    for (name, text) in [("limen", "[input.keyboard]"), ("shell", "[bar.clock]"), ("limen.toml", "[xwayland]"), ("shell.toml", "[launcher]")] {
+    for (name, text) in [
+        ("limen", "[input.keyboard]"),
+        ("shell", "[bar.clock]"),
+        ("limen.toml", "[xwayland]"),
+        ("shell.toml", "[launcher]"),
+    ] {
         let out = run(&["defaults", name]);
         assert!(out.status.success(), "{name}");
         assert!(String::from_utf8_lossy(&out.stdout).contains(text), "{name}");
@@ -55,7 +67,11 @@ fn defaults_output_passes_check() {
         let path = dir.path().join(format!("{name}.toml"));
         std::fs::write(&path, &out.stdout).unwrap();
         let checked = run(&["check", &path.display().to_string()]);
-        assert!(checked.status.success(), "{name}: {}", String::from_utf8_lossy(&checked.stderr));
+        assert!(
+            checked.status.success(),
+            "{name}: {}",
+            String::from_utf8_lossy(&checked.stderr)
+        );
     }
 }
 
@@ -81,7 +97,13 @@ fn check_the_rules_and_pointer_bindings() {
 fn the_metator_defaults_show_the_new_tables() {
     let out = run(&["defaults", "metator"]);
     let text = String::from_utf8_lossy(&out.stdout);
-    for part in ["[focus]", "[[pointer_bindings]]", "# [[rules]]", "focus-workspace", "toggle-maximize"] {
+    for part in [
+        "[focus]",
+        "[[pointer_bindings]]",
+        "# [[rules]]",
+        "focus-workspace",
+        "toggle-maximize",
+    ] {
         assert!(text.contains(part), "{part}");
     }
 }
@@ -98,7 +120,10 @@ fn check_the_frames() {
     assert!(!bad.status.success());
     let stderr = String::from_utf8_lossy(&bad.stderr);
     assert!(stderr.contains("bad-metator-frames-buttons.toml:4:"), "{stderr}");
-    assert!(stderr.contains("bad-metator-frames-rule-no-matcher.toml:7:"), "{stderr}");
+    assert!(
+        stderr.contains("bad-metator-frames-rule-no-matcher.toml:7:"),
+        "{stderr}"
+    );
 }
 
 #[test]
@@ -121,7 +146,12 @@ fn the_metator_defaults_show_the_frames() {
 fn the_shell_defaults_show_the_lock() {
     let out = run(&["defaults", "shell"]);
     let text = String::from_utf8_lossy(&out.stdout);
-    for part in ["[lock]", "idle_after = 300", "pam_service = \"victi-lock\"", "lock_before_sleep = true"] {
+    for part in [
+        "[lock]",
+        "idle_after = 300",
+        "pam_service = \"victi-lock\"",
+        "lock_before_sleep = true",
+    ] {
         assert!(text.contains(part), "{part}");
     }
     let bad = run(&["check", &files("bad-shell-lock-pam-service.toml")]);

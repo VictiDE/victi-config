@@ -82,19 +82,17 @@ pub fn watch_with<T: ConfigFile>(
         .spawn(move || {
             let mut last_good: Option<T> = None;
             let mut in_error = false;
-            let mut reload = |callback: &mut dyn FnMut(ConfigEvent<T>)| {
-                match load_dir::<T>(&dir) {
-                    Ok(v) => {
-                        if in_error || last_good.as_ref() != Some(&v) {
-                            last_good = Some(v.clone());
-                            in_error = false;
-                            callback(ConfigEvent::Updated(v));
-                        }
+            let mut reload = |callback: &mut dyn FnMut(ConfigEvent<T>)| match load_dir::<T>(&dir) {
+                Ok(v) => {
+                    if in_error || last_good.as_ref() != Some(&v) {
+                        last_good = Some(v.clone());
+                        in_error = false;
+                        callback(ConfigEvent::Updated(v));
                     }
-                    Err(e) => {
-                        in_error = true;
-                        callback(ConfigEvent::Failed(e));
-                    }
+                }
+                Err(e) => {
+                    in_error = true;
+                    callback(ConfigEvent::Failed(e));
                 }
             };
             reload(&mut callback);
@@ -133,13 +131,15 @@ pub fn watch_with<T: ConfigFile>(
         })
         .map_err(|e| io(&e))?;
 
-    Ok(WatchHandle { stop: tx, thread: Some(thread), _watcher: watcher })
+    Ok(WatchHandle {
+        stop: tx,
+        thread: Some(thread),
+        _watcher: watcher,
+    })
 }
 
 /// Like [`watch`], delivering events through a channel.
-pub fn watch_channel<T: ConfigFile>(
-    dir: &Path,
-) -> Result<(WatchHandle, Receiver<ConfigEvent<T>>), ConfigError> {
+pub fn watch_channel<T: ConfigFile>(dir: &Path) -> Result<(WatchHandle, Receiver<ConfigEvent<T>>), ConfigError> {
     let (tx, rx) = mpsc::channel();
     let handle = watch(dir, move |ev| {
         let _ = tx.send(ev);
