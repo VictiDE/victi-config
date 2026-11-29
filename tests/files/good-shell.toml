@@ -1,0 +1,25 @@
+version = 1
+
+[bar]
+position = "bottom"
+height = 32
+outputs = ["DP-1", "eDP-1"]
+modules_left = ["workspaces", "title"]
+modules_center = ["clock"]
+modules_right = ["tray", "network", "volume", "battery"]
+
+[bar.clock]
+format = "%a %-d %b  %H:%M"
+show_date = true
+
+[notifications]
+position = "bottom-left"
+timeout_ms = 0
+max_visible = 3
+
+[launcher]
+terminal = ["foot", "--app-id", "launcher"]
+
+[components]
+widgets = { scene = "/usr/share/victi/widgets.scn" }
+osd = { enabled = false, scene = "osd.scn" }

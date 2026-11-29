@@ -26,3 +26,35 @@ fn defaults_prints_the_file() {
     assert!(String::from_utf8_lossy(&out.stdout).contains("[[bindings]]"));
     assert!(!run(&["defaults", "nope"]).status.success());
 }
+
+#[test]
+fn check_the_limen_and_shell_files() {
+    let ok = run(&["check", &files("good-limen.toml"), &files("good-shell.toml")]);
+    assert!(ok.status.success(), "{}", String::from_utf8_lossy(&ok.stderr));
+    let bad = run(&["check", &files("bad-limen-scale.toml"), &files("bad-shell-module.toml")]);
+    assert!(!bad.status.success());
+    let stderr = String::from_utf8_lossy(&bad.stderr);
+    assert!(stderr.contains("bad-limen-scale.toml:5:"), "{stderr}");
+    assert!(stderr.contains("bad-shell-module.toml:4:"), "{stderr}");
+}
+
+#[test]
+fn defaults_prints_the_limen_and_shell_files() {
+    for (name, text) in [("limen", "[input.keyboard]"), ("shell", "[bar.clock]"), ("limen.toml", "[xwayland]"), ("shell.toml", "[launcher]")] {
+        let out = run(&["defaults", name]);
+        assert!(out.status.success(), "{name}");
+        assert!(String::from_utf8_lossy(&out.stdout).contains(text), "{name}");
+    }
+}
+
+#[test]
+fn defaults_output_passes_check() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["victi", "metator", "limen", "shell"] {
+        let out = run(&["defaults", name]);
+        let path = dir.path().join(format!("{name}.toml"));
+        std::fs::write(&path, &out.stdout).unwrap();
+        let checked = run(&["check", &path.display().to_string()]);
+        assert!(checked.status.success(), "{name}: {}", String::from_utf8_lossy(&checked.stderr));
+    }
+}

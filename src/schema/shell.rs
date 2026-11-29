@@ -1,0 +1,443 @@
+//! `shell.toml`: what the shell shows (bar, notifications, launcher) and the
+//! extra scenes its supervisor starts.
+
+use std::borrow::Borrow;
+use std::collections::BTreeMap;
+use std::fmt;
+use std::str::FromStr;
+
+use serde::de::{self, SeqAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+// ------------------------------------------------------------------ bar ---
+
+/// Which edge the bar sits on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BarPosition {
+    #[default]
+    Top,
+    Bottom,
+}
+
+/// The modules the bar can show. The bar built today has `clock`; the others
+/// are accepted so a file written for a later bar is valid.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BarModule {
+    Workspaces,
+    Title,
+    Clock,
+    Tray,
+    Battery,
+    Network,
+    Volume,
+}
+
+impl BarModule {
+    /// Every module, in the order they are documented.
+    pub const ALL: [BarModule; 7] = [
+        BarModule::Workspaces,
+        BarModule::Title,
+        BarModule::Clock,
+        BarModule::Tray,
+        BarModule::Battery,
+        BarModule::Network,
+        BarModule::Volume,
+    ];
+
+    /// The name used in the file.
+    pub const fn name(self) -> &'static str {
+        match self {
+            BarModule::Workspaces => "workspaces",
+            BarModule::Title => "title",
+            BarModule::Clock => "clock",
+            BarModule::Tray => "tray",
+            BarModule::Battery => "battery",
+            BarModule::Network => "network",
+            BarModule::Volume => "volume",
+        }
+    }
+}
+
+impl FromStr for BarModule {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        BarModule::ALL.into_iter().find(|m| m.name() == s).ok_or_else(|| {
+            let known: Vec<&str> = BarModule::ALL.iter().map(|m| m.name()).collect();
+            format!("unknown bar module \"{s}\" (known: {})", known.join(", "))
+        })
+    }
+}
+
+impl fmt::Display for BarModule {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+impl Serialize for BarModule {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.name())
+    }
+}
+
+impl<'de> Deserialize<'de> for BarModule {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        String::deserialize(d)?.parse().map_err(de::Error::custom)
+    }
+}
+
+/// Which outputs get a bar: `"all"`, or a list of connector names.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum BarOutputs {
+    #[default]
+    All,
+    Named(Vec<String>),
+}
+
+impl BarOutputs {
+    /// Whether the output with this connector name gets a bar.
+    pub fn includes(&self, output: &str) -> bool {
+        match self {
+            BarOutputs::All => true,
+            BarOutputs::Named(names) => names.iter().any(|n| n == output),
+        }
+    }
+}
+
+impl Serialize for BarOutputs {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self {
+            BarOutputs::All => s.serialize_str("all"),
+            BarOutputs::Named(names) => names.serialize(s),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for BarOutputs {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = BarOutputs;
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("\"all\" or a list of output names")
+            }
+            fn visit_str<E: de::Error>(self, v: &str) -> Result<BarOutputs, E> {
+                if v == "all" {
+                    Ok(BarOutputs::All)
+                } else {
+                    Err(E::custom(format!(
+                        "outputs must be \"all\" or a list of output names, found \"{v}\""
+                    )))
+                }
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<BarOutputs, A::Error> {
+                let mut names: Vec<String> = Vec::new();
+                while let Some(n) = seq.next_element::<String>()? {
+                    if n.trim().is_empty() {
+                        return Err(de::Error::custom("outputs must not contain an empty name"));
+                    }
+                    names.push(n);
+                }
+                if names.is_empty() {
+                    return Err(de::Error::custom(
+                        "outputs must not be an empty list (use \"all\" for every output)",
+                    ));
+                }
+                Ok(BarOutputs::Named(names))
+            }
+        }
+        d.deserialize_any(V)
+    }
+}
+
+fn bar_height<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    super::ranged_int(d, "height", 16, 256)
+}
+
+/// The strftime conversions `format` may use (after `%` and optional flags).
+const STRFTIME: &str = "aAbBcCdDeFgGhHIjmMnpPrRStTuUVwWxXyYzZ%";
+
+/// Checks a strftime string: non-empty, and every `%` starts a known conversion.
+fn check_strftime(s: &str) -> Result<(), String> {
+    if s.is_empty() {
+        return Err("format must not be empty".to_owned());
+    }
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '%' {
+            continue;
+        }
+        let mut spelled = String::from("%");
+        if let Some(&flag) = chars.peek().filter(|f| "-_0^#:".contains(**f)) {
+            spelled.push(flag);
+            chars.next();
+        }
+        match chars.next() {
+            None => return Err(format!("format ends with a lone \"{spelled}\"")),
+            Some(k) if STRFTIME.contains(k) => {}
+            Some(k) => {
+                spelled.push(k);
+                return Err(format!("format has an unknown conversion \"{spelled}\""));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn clock_format<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    let v = String::deserialize(d)?;
+    check_strftime(&v).map(|()| v).map_err(de::Error::custom)
+}
+
+/// The `[bar.clock]` table.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ClockConfig {
+    /// A strftime string.
+    #[serde(deserialize_with = "clock_format")]
+    pub format: String,
+    /// Show the date next to the time.
+    pub show_date: bool,
+}
+
+impl Default for ClockConfig {
+    fn default() -> Self {
+        ClockConfig { format: "%H:%M".to_owned(), show_date: false }
+    }
+}
+
+/// The `[bar]` table.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct BarConfig {
+    pub enabled: bool,
+    pub position: BarPosition,
+    /// Logical pixels, 16 to 256.
+    #[serde(deserialize_with = "bar_height")]
+    pub height: u32,
+    pub outputs: BarOutputs,
+    pub modules_left: Vec<BarModule>,
+    pub modules_center: Vec<BarModule>,
+    pub modules_right: Vec<BarModule>,
+    pub clock: ClockConfig,
+}
+
+impl Default for BarConfig {
+    fn default() -> Self {
+        BarConfig {
+            enabled: true,
+            position: BarPosition::Top,
+            height: 40,
+            outputs: BarOutputs::All,
+            modules_left: Vec::new(),
+            modules_center: vec![BarModule::Clock],
+            modules_right: Vec::new(),
+            clock: ClockConfig::default(),
+        }
+    }
+}
+
+// ------------------------------------------- notifications and launcher ---
+
+/// A corner of the screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Corner {
+    TopLeft,
+    #[default]
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+fn timeout_ms<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    super::ranged_int(d, "timeout_ms", 0, 600_000)
+}
+
+fn max_visible<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    super::ranged_int(d, "max_visible", 1, 20)
+}
+
+/// The `[notifications]` table.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct NotificationsConfig {
+    pub enabled: bool,
+    pub position: Corner,
+    /// How long a popup stays, in milliseconds, up to 600000; 0 keeps it until dismissed.
+    #[serde(deserialize_with = "timeout_ms")]
+    pub timeout_ms: u32,
+    /// Popups shown at once, 1 to 20; the rest wait.
+    #[serde(deserialize_with = "max_visible")]
+    pub max_visible: u32,
+}
+
+impl Default for NotificationsConfig {
+    fn default() -> Self {
+        NotificationsConfig {
+            enabled: true,
+            position: Corner::TopRight,
+            timeout_ms: 5000,
+            max_visible: 5,
+        }
+    }
+}
+
+fn terminal<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    let v = Vec::<String>::deserialize(d)?;
+    if v.first().is_none_or(|p| p.trim().is_empty()) {
+        Err(de::Error::custom("terminal needs a non-empty command"))
+    } else {
+        Ok(v)
+    }
+}
+
+/// The `[launcher]` table.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct LauncherConfig {
+    pub enabled: bool,
+    /// The program and its arguments, for entries that run in a terminal.
+    #[serde(deserialize_with = "terminal")]
+    pub terminal: Vec<String>,
+}
+
+impl Default for LauncherConfig {
+    fn default() -> Self {
+        LauncherConfig { enabled: true, terminal: vec!["foot".to_owned()] }
+    }
+}
+
+// ----------------------------------------------------------- components ---
+
+/// The name of an extra component: letters, digits, `-` and `_`.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ComponentName(String);
+
+impl ComponentName {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl FromStr for ComponentName {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        if !s.is_empty()
+            && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        {
+            Ok(ComponentName(s.to_owned()))
+        } else {
+            Err(format!(
+                "a component name has letters, digits, \"-\" and \"_\" only, found \"{s}\""
+            ))
+        }
+    }
+}
+
+impl fmt::Display for ComponentName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl Borrow<str> for ComponentName {
+    fn borrow(&self) -> &str {
+        &self.0
+    }
+}
+
+impl Serialize for ComponentName {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for ComponentName {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        String::deserialize(d)?.parse().map_err(de::Error::custom)
+    }
+}
+
+fn scene<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    super::non_empty(d, "scene")
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// One entry of `[components]`: `name = { enabled = true, scene = "path" }`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ComponentConfig {
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    /// Path of the scene file to start (required).
+    #[serde(deserialize_with = "scene")]
+    pub scene: String,
+}
+
+// ---------------------------------------------------------------- whole ---
+
+/// The whole of `shell.toml`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ShellConfig {
+    #[serde(deserialize_with = "super::version")]
+    pub version: u32,
+    pub bar: BarConfig,
+    pub notifications: NotificationsConfig,
+    pub launcher: LauncherConfig,
+    /// Extra scenes the supervisor starts, by name.
+    pub components: BTreeMap<ComponentName, ComponentConfig>,
+}
+
+impl Default for ShellConfig {
+    fn default() -> Self {
+        ShellConfig {
+            version: super::default_version(),
+            bar: BarConfig::default(),
+            notifications: NotificationsConfig::default(),
+            launcher: LauncherConfig::default(),
+            components: BTreeMap::new(),
+        }
+    }
+}
+
+impl ShellConfig {
+    /// Checks that cannot be expressed per field. Returns the message and the
+    /// byte offset in `source` to report it at.
+    pub(crate) fn validate(&self, source: &str) -> Result<(), (String, usize)> {
+        let lists = [&self.bar.modules_left, &self.bar.modules_center, &self.bar.modules_right];
+        let mut seen: Vec<BarModule> = Vec::new();
+        for m in lists.into_iter().flatten() {
+            if seen.contains(m) {
+                // Where the name is written in the file, in file order.
+                let quoted = format!("\"{m}\"");
+                let mut at = Vec::new();
+                let mut pos = 0;
+                for line in source.split_inclusive('\n') {
+                    if line.trim_start().starts_with("modules_") {
+                        at.extend(line.match_indices(&quoted).map(|(i, _)| pos + i));
+                    }
+                    pos += line.len();
+                }
+                return Err(match at.as_slice() {
+                    [_, second, ..] => (format!("bar module \"{m}\" is listed more than once"), *second),
+                    // The other place is a side the file leaves at its default.
+                    [only] => (
+                        format!(
+                            "bar module \"{m}\" is also in a side this file does not set, which keeps its default; set that side too (an empty list is allowed)"
+                        ),
+                        *only,
+                    ),
+                    [] => (format!("bar module \"{m}\" is listed more than once"), 0),
+                });
+            }
+            seen.push(*m);
+        }
+        Ok(())
+    }
+}

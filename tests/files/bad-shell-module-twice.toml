@@ -1,0 +1,5 @@
+version = 1
+
+[bar]
+modules_left = ["workspaces", "clock"]
+modules_right = ["clock"]

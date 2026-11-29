@@ -89,7 +89,7 @@ impl ConfigError {
         ConfigError::new(
             path,
             ErrorKind::Invalid,
-            "not a known config file (expected victi.toml or metator.toml)",
+            "not a known config file (expected victi.toml, metator.toml, limen.toml or shell.toml)",
         )
     }
 }

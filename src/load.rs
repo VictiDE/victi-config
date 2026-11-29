@@ -8,8 +8,10 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use crate::error::{ConfigError, ErrorKind};
+use crate::schema::limen::LimenConfig;
 use crate::schema::metator::MetatorConfig;
 use crate::schema::shared::SharedConfig;
+use crate::schema::shell::ShellConfig;
 use crate::{CURRENT_VERSION, migrate};
 
 /// A configuration file: its name in the config directory and its defaults.
@@ -46,6 +48,24 @@ impl ConfigFile for MetatorConfig {
 
     fn locate(source: &str, message: &str) -> Option<usize> {
         MetatorConfig::locate(source, message)
+    }
+}
+
+impl ConfigFile for LimenConfig {
+    const FILE_NAME: &'static str = "limen.toml";
+    const DEFAULTS_TOML: &'static str = include_str!("../defaults/limen.toml");
+
+    fn validate(&self, source: &str) -> Result<(), (String, usize)> {
+        LimenConfig::validate(self, source)
+    }
+}
+
+impl ConfigFile for ShellConfig {
+    const FILE_NAME: &'static str = "shell.toml";
+    const DEFAULTS_TOML: &'static str = include_str!("../defaults/shell.toml");
+
+    fn validate(&self, source: &str) -> Result<(), (String, usize)> {
+        ShellConfig::validate(self, source)
     }
 }
 

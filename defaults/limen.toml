@@ -1,0 +1,88 @@
+# limen.toml: the compositor.
+# Every key is optional; what is missing takes the value shown here.
+# Unknown keys are an error, so a typo is noticed.
+
+version = 1
+
+[input.keyboard]
+# xkb layout, or a comma-separated list ("us,de"). No spaces.
+layout = "us"
+# xkb variant, options and model; empty means the default.
+variant = ""
+# For example "ctrl:nocaps,compose:ralt".
+options = ""
+model = ""
+# Milliseconds a key is held before it repeats (100 to 5000).
+repeat_delay = 600
+# Repeats per second (1 to 200).
+repeat_rate = 25
+# Num Lock on at start.
+numlock = false
+
+[input.pointer]
+# -1.0 (slowest) to 1.0 (fastest).
+accel_speed = 0.0
+# "adaptive" or "flat".
+accel_profile = "adaptive"
+natural_scroll = false
+left_handed = false
+# Multiplier on scroll distance (0.1 to 10).
+scroll_factor = 1.0
+
+[input.touchpad]
+accel_speed = 0.0
+accel_profile = "adaptive"
+natural_scroll = true
+left_handed = false
+scroll_factor = 1.0
+# Tapping clicks; tap and tap again to drag.
+tap = true
+tap_drag = true
+# Ignore the pad while typing.
+disable_while_typing = true
+# "button_areas" (corners of the pad) or "clickfinger" (fingers down).
+click_method = "button_areas"
+# "two_finger" or "edge".
+scroll_method = "two_finger"
+
+# Outputs. None are listed by default: each takes its preferred mode, scale 1
+# and an automatic place. Add one [[output]] per monitor. Pick it with `name`
+# (the connector, like "DP-1") or with `make`, `model` and `serial` (every key
+# you give must match). The first entry that matches an output is used.
+#
+# [[output]]
+# name = "DP-1"
+# mode = "2560x1440@144"     # the refresh rate is optional: "2560x1440"
+# scale = 1.0                # 0.5 to 4.0, fractions allowed
+# position = { x = 0, y = 0 }
+# transform = "normal"       # normal, 90, 180, 270, flipped, flipped-90,
+#                            # flipped-180, flipped-270
+# vrr = "off"                # "off", "on" or "fullscreen"
+# enabled = true
+
+[cursor]
+# An xcursor theme name.
+theme = "default"
+# Logical pixels (8 to 256).
+size = 24
+
+[motion]
+# false makes every change instant. `reduced_motion` in victi.toml turns
+# motion off whatever this says.
+enabled = true
+# Stiffness of the springs (10 to 10000).
+spring_stiffness = 800.0
+# 1.0 settles without overshoot, less bounces (0.1 to 5).
+damping_ratio = 1.0
+
+[render]
+# Part of the name of the GPU to use, or "software". Left out, limen picks.
+# gpu = "software"
+# Upper limit for the blur radius, in logical pixels (1 to 256). Left out,
+# there is no limit.
+# max_blur_radius = 32
+
+[xwayland]
+enabled = true
+# The program that serves X11 clients.
+command = "xwayland-satellite"

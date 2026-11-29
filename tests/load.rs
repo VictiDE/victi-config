@@ -27,6 +27,10 @@ fn defaults_files_equal_defaults_in_code() {
     let m: MetatorConfig =
         load_str(Path::new("metator.toml"), MetatorConfig::DEFAULTS_TOML).unwrap();
     assert_eq!(m, MetatorConfig::default());
+    let l: LimenConfig = load_str(Path::new("limen.toml"), LimenConfig::DEFAULTS_TOML).unwrap();
+    assert_eq!(l, LimenConfig::default());
+    let h: ShellConfig = load_str(Path::new("shell.toml"), ShellConfig::DEFAULTS_TOML).unwrap();
+    assert_eq!(h, ShellConfig::default());
 }
 
 #[test]
@@ -34,6 +38,8 @@ fn missing_file_is_defaults() {
     let d = tempfile::tempdir().unwrap();
     assert_eq!(load_dir::<SharedConfig>(d.path()).unwrap(), SharedConfig::default());
     assert_eq!(load_dir::<MetatorConfig>(d.path()).unwrap(), MetatorConfig::default());
+    assert_eq!(load_dir::<LimenConfig>(d.path()).unwrap(), LimenConfig::default());
+    assert_eq!(load_dir::<ShellConfig>(d.path()).unwrap(), ShellConfig::default());
 }
 
 #[test]

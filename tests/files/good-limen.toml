@@ -1,0 +1,53 @@
+version = 1
+
+[input.keyboard]
+layout = "us,de"
+variant = "intl,"
+options = "ctrl:nocaps,compose:ralt"
+repeat_delay = 300
+repeat_rate = 40
+numlock = true
+
+[input.pointer]
+accel_speed = -0.25
+accel_profile = "flat"
+left_handed = true
+scroll_factor = 2
+
+[input.touchpad]
+natural_scroll = false
+tap_drag = false
+click_method = "clickfinger"
+scroll_method = "edge"
+
+[[output]]
+name = "DP-1"
+mode = "2560x1440@144"
+scale = 1.25
+position = { x = 0, y = 0 }
+vrr = "fullscreen"
+
+[[output]]
+make = "Dell Inc."
+model = "U2720Q"
+serial = "ABC123"
+mode = "3840x2160"
+transform = "flipped-90"
+enabled = false
+position = { x = 2560, y = -200 }
+
+[cursor]
+theme = "Adwaita"
+size = 32
+
+[motion]
+spring_stiffness = 1200
+damping_ratio = 0.8
+
+[render]
+gpu = "software"
+max_blur_radius = 24
+
+[xwayland]
+enabled = false
+command = "Xwayland"

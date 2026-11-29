@@ -1,18 +1,26 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use victi_config::{ConfigError, ConfigFile, MetatorConfig, SharedConfig, config_dir, load_file};
+use victi_config::{
+    ConfigError, ConfigFile, LimenConfig, MetatorConfig, SharedConfig, ShellConfig, config_dir,
+    load_file,
+};
 
 const USAGE: &str = "usage:
   victi-config check [FILE...]   validate files (default: the files in the config directory)
-  victi-config defaults <name>   print a default file; name is victi or metator";
+  victi-config defaults <name>   print a default file; name is victi, metator, limen or shell";
 
 fn check_one(path: &Path) -> Result<(), ConfigError> {
-    // The file is recognised by its name: `victi.toml`, `metator.toml`, or
-    // anything containing "victi" / "metator" (e.g. `bad-metator-key.toml`).
+    // The file is recognised by its name: `victi.toml`, `metator.toml`,
+    // `limen.toml`, `shell.toml`, or anything containing "victi" / "metator" /
+    // "limen" / "shell" (e.g. `bad-metator-key.toml`).
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
     if name.contains("metator") {
         load_file::<MetatorConfig>(path).map(drop)
+    } else if name.contains("limen") {
+        load_file::<LimenConfig>(path).map(drop)
+    } else if name.contains("shell") {
+        load_file::<ShellConfig>(path).map(drop)
     } else if name.contains("victi") {
         load_file::<SharedConfig>(path).map(drop)
     } else {
@@ -30,10 +38,15 @@ fn main() -> ExitCode {
                     eprintln!("cannot find the config directory (HOME is not set)");
                     return ExitCode::from(2);
                 };
-                files = [SharedConfig::FILE_NAME, MetatorConfig::FILE_NAME]
-                    .iter()
-                    .map(|n| dir.join(n))
-                    .collect();
+                files = [
+                    SharedConfig::FILE_NAME,
+                    MetatorConfig::FILE_NAME,
+                    LimenConfig::FILE_NAME,
+                    ShellConfig::FILE_NAME,
+                ]
+                .iter()
+                .map(|n| dir.join(n))
+                .collect();
             }
             let mut failed = false;
             for f in &files {
@@ -54,6 +67,14 @@ fn main() -> ExitCode {
             }
             Some("metator" | "metator.toml") => {
                 print!("{}", MetatorConfig::DEFAULTS_TOML);
+                ExitCode::SUCCESS
+            }
+            Some("limen" | "limen.toml") => {
+                print!("{}", LimenConfig::DEFAULTS_TOML);
+                ExitCode::SUCCESS
+            }
+            Some("shell" | "shell.toml") => {
+                print!("{}", ShellConfig::DEFAULTS_TOML);
                 ExitCode::SUCCESS
             }
             _ => {

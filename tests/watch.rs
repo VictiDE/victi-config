@@ -66,3 +66,32 @@ fn invalid_at_start_is_reported() {
     let ConfigEvent::Failed(e) = next(&rx) else { panic!() };
     assert!(matches!(e.kind, ErrorKind::UnsupportedVersion { found: 7, .. }));
 }
+
+#[test]
+fn limen_and_shell_files_are_watched() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_l, lrx) = watch_channel::<LimenConfig>(dir.path()).unwrap();
+    let (_s, srx) = watch_channel::<ShellConfig>(dir.path()).unwrap();
+    assert_eq!(next(&lrx), ConfigEvent::Updated(LimenConfig::default()));
+    assert_eq!(next(&srx), ConfigEvent::Updated(ShellConfig::default()));
+
+    // Each watcher sees its own file only.
+    fs::write(dir.path().join("limen.toml"), "[cursor]\nsize = 48\n").unwrap();
+    let ConfigEvent::Updated(l) = next(&lrx) else { panic!("expected an update") };
+    assert_eq!(l.cursor.size, 48);
+    assert!(srx.recv_timeout(Duration::from_millis(500)).is_err());
+
+    fs::write(dir.path().join("shell.toml"), "[bar]\nheight = 30\n").unwrap();
+    let ConfigEvent::Updated(s) = next(&srx) else { panic!("expected an update") };
+    assert_eq!(s.bar.height, 30);
+    assert!(lrx.recv_timeout(Duration::from_millis(500)).is_err());
+
+    // An invalid file is an error that names the file and line; the old value stays.
+    fs::write(dir.path().join("limen.toml"), "[cursor]\nsize = 1\n").unwrap();
+    let ConfigEvent::Failed(e) = next(&lrx) else { panic!("expected an error") };
+    assert_eq!(e.line, Some(2));
+    assert!(e.file.ends_with("limen.toml"));
+    fs::write(dir.path().join("shell.toml"), "[bar]\nmodules_left = [\"nope\"]\n").unwrap();
+    let ConfigEvent::Failed(e) = next(&srx) else { panic!("expected an error") };
+    assert!(e.message.contains("unknown bar module \"nope\""), "{e}");
+}

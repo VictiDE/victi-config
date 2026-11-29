@@ -1,0 +1,45 @@
+# shell.toml: the shell (bar, notifications, launcher).
+# Every key is optional; what is missing takes the value shown here.
+# Unknown keys are an error, so a typo is noticed.
+
+version = 1
+
+[bar]
+enabled = true
+# "top" or "bottom".
+position = "top"
+# Logical pixels (16 to 256).
+height = 40
+# "all", or a list of output names: ["DP-1", "eDP-1"].
+outputs = "all"
+# What each side shows, in order. Known modules: workspaces, title, clock,
+# tray, battery, network, volume. A module may appear once. The bar built so
+# far has the clock only; the others are accepted for the bars to come.
+modules_left = []
+modules_center = ["clock"]
+modules_right = []
+
+[bar.clock]
+# A strftime string.
+format = "%H:%M"
+# Show the date next to the time.
+show_date = false
+
+[notifications]
+enabled = true
+# "top-left", "top-right", "bottom-left" or "bottom-right".
+position = "top-right"
+# Milliseconds before a popup goes away (0 to 600000); 0 keeps it until dismissed.
+timeout_ms = 5000
+# Popups shown at once (1 to 20); the rest wait.
+max_visible = 5
+
+[launcher]
+enabled = true
+# The program and its arguments, for entries that run in a terminal.
+terminal = ["foot"]
+
+# Extra scenes the supervisor starts. None by default. `scene` is required.
+#
+# [components]
+# desktop-widgets = { enabled = true, scene = "/usr/share/victi/widgets.scn" }

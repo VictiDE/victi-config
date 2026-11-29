@@ -1,0 +1,230 @@
+use std::path::{Path, PathBuf};
+
+use victi_config::*;
+
+fn file(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/files").join(name)
+}
+
+fn load(src: &str) -> Result<ShellConfig, ConfigError> {
+    load_str::<ShellConfig>(Path::new("shell.toml"), src)
+}
+
+/// `src` must be rejected at `line` with a message containing `text`.
+fn bad(src: &str, line: usize, text: &str) {
+    let e = load(src).expect_err(src);
+    assert_eq!(e.line, Some(line), "{src}: {e}");
+    assert!(e.message.contains(text), "{src}: {e}");
+    assert!(e.to_string().starts_with(&format!("shell.toml:{line}:")), "{e}");
+}
+
+fn good(src: &str) -> ShellConfig {
+    load(src).unwrap_or_else(|e| panic!("{src}: {e}"))
+}
+
+#[test]
+fn defaults_file_equals_defaults_in_code() {
+    let c: ShellConfig = load_str(Path::new("shell.toml"), ShellConfig::DEFAULTS_TOML).unwrap();
+    assert_eq!(c, ShellConfig::default());
+}
+
+#[test]
+fn defaults() {
+    let c = ShellConfig::default();
+    assert_eq!(c.version, 1);
+    assert!(c.bar.enabled);
+    assert_eq!((c.bar.position, c.bar.height), (BarPosition::Top, 40));
+    assert_eq!(c.bar.outputs, BarOutputs::All);
+    assert!(c.bar.modules_left.is_empty() && c.bar.modules_right.is_empty());
+    assert_eq!(c.bar.modules_center, [BarModule::Clock], "the bar built today has the clock");
+    assert_eq!((c.bar.clock.format.as_str(), c.bar.clock.show_date), ("%H:%M", false));
+    assert!(c.notifications.enabled);
+    assert_eq!(c.notifications.position, Corner::TopRight);
+    assert_eq!((c.notifications.timeout_ms, c.notifications.max_visible), (5000, 5));
+    assert!(c.launcher.enabled);
+    assert_eq!(c.launcher.terminal, ["foot"]);
+    assert!(c.components.is_empty());
+}
+
+#[test]
+fn missing_and_empty_file_are_defaults() {
+    let d = tempfile::tempdir().unwrap();
+    assert_eq!(load_dir::<ShellConfig>(d.path()).unwrap(), ShellConfig::default());
+    assert_eq!(good(""), ShellConfig::default());
+}
+
+#[test]
+fn good_file_layers_over_defaults() {
+    let c = load_file::<ShellConfig>(&file("good-shell.toml")).unwrap();
+    assert!(c.bar.enabled, "unset key keeps its default");
+    assert_eq!((c.bar.position, c.bar.height), (BarPosition::Bottom, 32));
+    assert_eq!(c.bar.outputs, BarOutputs::Named(vec!["DP-1".into(), "eDP-1".into()]));
+    assert!(c.bar.outputs.includes("eDP-1") && !c.bar.outputs.includes("HDMI-A-1"));
+    assert_eq!(c.bar.modules_left, [BarModule::Workspaces, BarModule::Title]);
+    assert_eq!(c.bar.modules_center, [BarModule::Clock]);
+    assert_eq!(
+        c.bar.modules_right,
+        [BarModule::Tray, BarModule::Network, BarModule::Volume, BarModule::Battery]
+    );
+    assert_eq!(c.bar.clock.format, "%a %-d %b  %H:%M");
+    assert!(c.bar.clock.show_date);
+    assert_eq!(c.notifications.position, Corner::BottomLeft);
+    assert_eq!((c.notifications.timeout_ms, c.notifications.max_visible), (0, 3));
+    assert_eq!(c.launcher.terminal, ["foot", "--app-id", "launcher"]);
+    assert_eq!(c.components.len(), 2);
+    let w = &c.components["widgets"];
+    assert!(w.enabled, "enabled defaults to true");
+    assert_eq!(w.scene, "/usr/share/victi/widgets.scn");
+    let o = &c.components["osd"];
+    assert!(!o.enabled);
+    assert_eq!(o.scene, "osd.scn");
+}
+
+#[test]
+fn bad_files_report_the_line() {
+    let e = load_file::<ShellConfig>(&file("bad-shell-module.toml")).unwrap_err();
+    assert_eq!(e.line, Some(4));
+    assert!(e.message.contains("unknown bar module \"weather\""), "{e}");
+    assert!(e.to_string().contains("bad-shell-module.toml:4:"), "{e}");
+    let e = load_file::<ShellConfig>(&file("bad-shell-module-twice.toml")).unwrap_err();
+    assert_eq!(e.line, Some(5));
+    assert!(e.message.contains("bar module \"clock\" is listed more than once"), "{e}");
+    let e = load_file::<ShellConfig>(&file("bad-shell-clock-format.toml")).unwrap_err();
+    assert_eq!(e.line, Some(4));
+    assert!(e.message.contains("unknown conversion \"%Q\""), "{e}");
+    let e = load_file::<ShellConfig>(&file("bad-shell-component.toml")).unwrap_err();
+    assert_eq!(e.line, Some(4));
+    assert!(e.message.contains("missing field `scene`"), "{e}");
+}
+
+#[test]
+fn unknown_keys_are_errors_in_every_table() {
+    bad("bogus = 1", 1, "unknown field `bogus`");
+    bad("[bar]\nwidth = 1", 2, "unknown field `width`");
+    bad("[bar.clock]\nseconds = true", 2, "unknown field `seconds`");
+    bad("[notifications]\ncorner = \"top-left\"", 2, "unknown field `corner`");
+    bad("[launcher]\nterm = [\"x\"]", 2, "unknown field `term`");
+    bad("[components]\nw = { scene = \"a\", extra = 1 }", 2, "unknown field `extra`");
+}
+
+#[test]
+fn bar_rules() {
+    bad("[bar]\nenabled = \"yes\"", 2, "invalid type");
+    assert_eq!(good("[bar]\nposition = \"bottom\"").bar.position, BarPosition::Bottom);
+    bad("[bar]\nposition = \"left\"", 2, "unknown variant `left`");
+    good("[bar]\nheight = 16");
+    good("[bar]\nheight = 256");
+    bad("[bar]\nheight = 15", 2, "height must be between 16 and 256, found 15");
+    bad("[bar]\nheight = 257", 2, "height must be between 16 and 256");
+    bad("[bar]\nheight = 40.5", 2, "invalid type");
+
+    assert_eq!(good("[bar]\noutputs = \"all\"").bar.outputs, BarOutputs::All);
+    assert_eq!(good("[bar]\noutputs = [\"DP-1\"]").bar.outputs, BarOutputs::Named(vec!["DP-1".into()]));
+    bad("[bar]\noutputs = \"DP-1\"", 2, "outputs must be \"all\" or a list of output names, found \"DP-1\"");
+    bad("[bar]\noutputs = []", 2, "outputs must not be an empty list");
+    bad("[bar]\noutputs = [\"\"]", 2, "empty name");
+    bad("[bar]\noutputs = [1]", 2, "invalid type");
+    bad("[bar]\noutputs = true", 2, "all");
+}
+
+#[test]
+fn bar_modules() {
+    for m in ["workspaces", "title", "clock", "tray", "battery", "network", "volume"] {
+        let c = good(&format!("[bar]\nmodules_center = []\nmodules_left = [\"{m}\"]"));
+        assert_eq!(c.bar.modules_left[0].to_string(), m);
+        assert_eq!(m.parse::<BarModule>().unwrap().name(), m);
+    }
+    assert_eq!(BarModule::ALL.len(), 7);
+    let e = "[bar]\nmodules_center = [\"clock\", \"Clock\"]";
+    bad(e, 2, "unknown bar module \"Clock\" (known: workspaces, title, clock, tray, battery, network, volume)");
+    bad("[bar]\nmodules_right = [\"\"]", 2, "unknown bar module \"\"");
+    bad("[bar]\nmodules_left = \"clock\"", 2, "invalid type");
+    bad("[bar]\nmodules_left = [3]", 2, "invalid type");
+    // A side the file leaves out keeps its default, so a module moved there
+    // from the default side is reported with a hint.
+    bad("[bar]\nmodules_left = [\"clock\"]", 2, "also in a side this file does not set");
+    // An empty side is fine.
+    assert!(good("[bar]\nmodules_center = []").bar.modules_center.is_empty());
+    // Once only, across all three sides.
+    bad("[bar]\nmodules_left = [\"tray\", \"tray\"]", 2, "bar module \"tray\" is listed more than once");
+    bad(
+        "[bar]\nmodules_right = [\"volume\"]\n\nmodules_left = [\"title\", \"volume\"]",
+        4,
+        "bar module \"volume\" is listed more than once",
+    );
+}
+
+#[test]
+fn clock_format() {
+    for f in ["%H:%M", "%H:%M:%S", "%a %e %b", "%-d/%m/%Y", "%I:%M %p", "100%%", "plain", "%_H", "%:z", "%F %T"] {
+        assert_eq!(good(&format!("[bar.clock]\nformat = \"{f}\"")).bar.clock.format, f);
+    }
+    bad("[bar.clock]\nformat = \"\"", 2, "format must not be empty");
+    bad("[bar.clock]\nformat = \"%Q\"", 2, "unknown conversion \"%Q\"");
+    bad("[bar.clock]\nformat = \"%-Q\"", 2, "unknown conversion \"%-Q\"");
+    bad("[bar.clock]\nformat = \"%H:%\"", 2, "ends with a lone \"%\"");
+    bad("[bar.clock]\nformat = \"%-\"", 2, "ends with a lone \"%-\"");
+    bad("[bar.clock]\nformat = 24", 2, "invalid type");
+    bad("[bar.clock]\nshow_date = 1", 2, "invalid type");
+}
+
+#[test]
+fn notification_rules() {
+    for (s, c) in [
+        ("top-left", Corner::TopLeft), ("top-right", Corner::TopRight),
+        ("bottom-left", Corner::BottomLeft), ("bottom-right", Corner::BottomRight),
+    ] {
+        assert_eq!(good(&format!("[notifications]\nposition = \"{s}\"")).notifications.position, c);
+    }
+    bad("[notifications]\nposition = \"center\"", 2, "unknown variant `center`");
+    bad("[notifications]\nposition = \"top_left\"", 2, "unknown variant `top_left`");
+    good("[notifications]\ntimeout_ms = 0");
+    good("[notifications]\ntimeout_ms = 600000");
+    bad("[notifications]\ntimeout_ms = -1", 2, "timeout_ms must be between 0 and 600000, found -1");
+    bad("[notifications]\ntimeout_ms = 600001", 2, "timeout_ms must be between 0 and 600000");
+    good("[notifications]\nmax_visible = 1");
+    good("[notifications]\nmax_visible = 20");
+    bad("[notifications]\nmax_visible = 0", 2, "max_visible must be between 1 and 20, found 0");
+    bad("[notifications]\nmax_visible = 21", 2, "max_visible must be between 1 and 20");
+    bad("[notifications]\nenabled = \"on\"", 2, "invalid type");
+}
+
+#[test]
+fn launcher_rules() {
+    assert_eq!(good("[launcher]\nterminal = [\"alacritty\", \"-e\"]").launcher.terminal, ["alacritty", "-e"]);
+    bad("[launcher]\nterminal = []", 2, "terminal needs a non-empty command");
+    bad("[launcher]\nterminal = [\"\"]", 2, "terminal needs a non-empty command");
+    bad("[launcher]\nterminal = \"foot\"", 2, "invalid type");
+    bad("[launcher]\nenabled = 0", 2, "invalid type");
+}
+
+#[test]
+fn component_rules() {
+    assert!(good("[components]").components.is_empty());
+    let c = good("[components]\nmy-widget_2 = { scene = \"a.scn\" }");
+    assert_eq!(c.components["my-widget_2"].scene, "a.scn");
+    assert_eq!(c.components.keys().next().unwrap().as_str(), "my-widget_2");
+    bad("[components]\n\"bad name\" = { scene = \"a\" }", 2, "a component name has letters, digits");
+    bad("[components]\n\"\" = { scene = \"a\" }", 2, "a component name has letters");
+    bad("[components]\nw = { enabled = true }", 2, "missing field `scene`");
+    bad("[components]\nw = { scene = \"\" }", 2, "scene must not be empty");
+    bad("[components]\nw = { scene = 3 }", 2, "invalid type");
+    bad("[components]\nw = { enabled = \"yes\", scene = \"a\" }", 2, "invalid type");
+    bad("[components]\nw = \"a.scn\"", 2, "invalid type");
+}
+
+#[test]
+fn version_rules() {
+    bad("version = 2", 1, "update VictiDE");
+    bad("version = 0", 1, "no migration from version 0");
+}
+
+#[test]
+fn serialised_values_round_trip() {
+    let d = ShellConfig::default();
+    let text = toml::to_string(&d).unwrap();
+    assert_eq!(good(&text), d);
+    let c = load_file::<ShellConfig>(&file("good-shell.toml")).unwrap();
+    let text = toml::to_string(&c).unwrap();
+    assert_eq!(good(&text), c, "{text}");
+}
