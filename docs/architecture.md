@@ -311,8 +311,9 @@ The compositor. Starts with `version = 1`; every key is optional; unknown keys a
 | `transform` | `"normal"`, `"90"`, `"180"`, `"270"`, `"flipped"`, `"flipped-90"`, `"flipped-180"`, `"flipped-270"` (always a string) | `"normal"` |
 | `vrr` | `"off"`, `"on"`, `"fullscreen"` | `"off"` |
 | `enabled` | bool | true |
+| `primary` | bool: the main monitor, where things go that belong to no monitor yet; without one, the monitor at the layout's origin. At most one entry may set it (the error is at the second) | false |
 
-An entry needs at least one of `name`, `make`, `model`, `serial`, and every one it gives must match; two entries may not select the same way. `LimenConfig::output_for(name, make, model, serial)` returns the first matching entry. `mode` is the typed `OutputMode { width, height, refresh: Option<f64> }`.
+An entry needs at least one of `name`, `make`, `model`, `serial`, and every one it gives must match; two entries may not select the same way. `LimenConfig::output_for(name, make, model, serial)` returns the first matching entry, `primary_output()` the one marked `primary`. `mode` is the typed `OutputMode { width, height, refresh: Option<f64> }`.
 
 **Reduced motion.** `reduced_motion` in `victi.toml` (`SharedConfig.appearance`) is the one accessibility switch and wins over `[motion]`: `limen_config.motion.resolve(&shared.appearance)` returns the motion to use, with `enabled = false` whenever `reduced_motion` is on, and never turns motion on that `[motion] enabled = false` turned off. `high_contrast` is not part of `[motion]`.
 
@@ -355,7 +356,7 @@ The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `lau
 | `lock_command` | the program and its arguments that lock the screen, a non-empty list | `["victi-lock"]` |
 | `actions` | the actions offered, a non-empty list without repeats of `lock`, `logout`, `suspend`, `hibernate`, `reboot`, `poweroff` | all six |
 | `[screenshot]` `enabled` | bool | true |
-| `folder` | where pictures go (a leading `~` is the home directory), never checked here; `""` is `$XDG_PICTURES_DIR/Screenshots`, else the pictures folder of `user-dirs.dirs`, else `~/Pictures/Screenshots` | `""` |
+| `folder` | where pictures go (a leading `~` is the home directory; a relative name lies under it), never checked here; `""` is `$XDG_PICTURES_DIR/Screenshots`, else the pictures folder of `user-dirs.dirs`, else `~/Pictures/Screenshots` | `""` |
 | `file_name` | a strftime string (the `[bar.clock]` rules) that ends in `.png` and has no `/` | `"Screenshot_%Y-%m-%d_%H-%M-%S.png"` |
 | `copy` | bool: put the picture on the clipboard | true |
 | `notify` | bool: say it is saved | true |

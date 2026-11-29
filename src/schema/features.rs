@@ -343,7 +343,8 @@ fn file_name<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
 #[serde(default, deny_unknown_fields)]
 pub struct ScreenshotConfig {
     pub enabled: bool,
-    /// Where pictures are saved; a leading `~` is the home directory. `""`:
+    /// Where pictures are saved; a leading `~` is the home directory and a
+    /// relative name lies under it. `""`:
     /// `$XDG_PICTURES_DIR/Screenshots`, else the pictures folder of
     /// `user-dirs.dirs`, else `~/Pictures/Screenshots`. Created when needed.
     pub folder: String,

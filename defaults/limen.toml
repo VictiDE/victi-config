@@ -59,6 +59,9 @@ scroll_method = "two_finger"
 #                            # flipped-180, flipped-270
 # vrr = "off"                # "off", "on" or "fullscreen"
 # enabled = true
+# primary = false            # true marks the main monitor: where things go that
+#                            # belong to no monitor yet; without one, the monitor
+#                            # at the layout's origin. At most one entry may say true.
 
 [cursor]
 # An xcursor theme name.

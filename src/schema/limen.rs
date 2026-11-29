@@ -419,6 +419,10 @@ pub struct OutputConfig {
     pub vrr: Vrr,
     /// `false` turns the output off.
     pub enabled: bool,
+    /// The main monitor: where things go that belong to no monitor yet.
+    /// At most one entry may set it; without one, the monitor at the
+    /// layout's origin is the main one.
+    pub primary: bool,
 }
 
 impl Default for OutputConfig {
@@ -434,6 +438,7 @@ impl Default for OutputConfig {
             transform: Transform::Normal,
             vrr: Vrr::Off,
             enabled: true,
+            primary: false,
         }
     }
 }
@@ -620,6 +625,11 @@ impl LimenConfig {
         self.outputs.iter().find(|o| o.matches(name, make, model, serial))
     }
 
+    /// The `[[output]]` entry that says it is the main monitor, if any.
+    pub fn primary_output(&self) -> Option<&OutputConfig> {
+        self.outputs.iter().find(|o| o.primary)
+    }
+
     /// Checks that cannot be expressed per field. Returns the message and the
     /// byte offset in `source` to report it at.
     pub(crate) fn validate(&self, source: &str) -> Result<(), (String, usize)> {
@@ -638,6 +648,17 @@ impl LimenConfig {
                     at(i),
                 ));
             }
+        }
+        if let Some(first) = self.outputs.iter().position(|o| o.primary)
+            && let Some(second) = self.outputs[first + 1..].iter().position(|o| o.primary)
+        {
+            return Err((
+                format!(
+                    "only one [[output]] can be primary, and the one at line {} is already",
+                    source[..at(first)].matches('\n').count() + 1
+                ),
+                at(first + 1 + second),
+            ));
         }
         Ok(())
     }

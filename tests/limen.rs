@@ -490,3 +490,33 @@ fn serialised_values_round_trip() {
     let text = toml::to_string(&c).unwrap();
     assert_eq!(good(&text), c, "{text}");
 }
+
+#[test]
+fn the_primary_output() {
+    assert!(!LimenConfig::default().outputs.iter().any(|o| o.primary));
+    assert!(LimenConfig::default().primary_output().is_none());
+    let c = good("[[output]]\nname = \"DP-1\"\n\n[[output]]\nname = \"HDMI-A-1\"\nprimary = true\n");
+    assert!(!c.outputs[0].primary && c.outputs[1].primary, "false unless set");
+    assert_eq!(c.primary_output().unwrap().name.as_deref(), Some("HDMI-A-1"));
+    good("[[output]]\nname = \"DP-1\"\nprimary = false\n\n[[output]]\nname = \"B\"\nprimary = false\n");
+    bad(
+        "[[output]]\nname = \"DP-1\"\nprimary = true\n\n[[output]]\nname = \"HDMI-A-1\"\nprimary = true\n",
+        5,
+        "only one [[output]] can be primary, and the one at line 1 is already",
+    );
+    bad("[[output]]\nname = \"DP-1\"\nprimary = \"yes\"\n", 3, "invalid type");
+    // Disabled or not, the entry says it: one is one.
+    bad(
+        "[[output]]\nname = \"A\"\nprimary = true\n\n[[output]]\nname = \"B\"\nenabled = false\nprimary = true\n",
+        5,
+        "only one [[output]] can be primary",
+    );
+    let text = toml::to_string(&c).unwrap();
+    assert_eq!(good(&text), c, "{text}");
+}
+
+#[test]
+fn the_defaults_file_describes_primary() {
+    let t = LimenConfig::DEFAULTS_TOML;
+    assert!(t.contains("primary = false") && t.contains("the main monitor"));
+}

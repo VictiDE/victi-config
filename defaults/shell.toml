@@ -108,7 +108,8 @@ actions = ["lock", "logout", "suspend", "hibernate", "reboot", "poweroff"]
 
 [screenshot]
 enabled = true
-# Where pictures are saved; a leading ~ is your home directory. "" is
+# Where pictures are saved; a leading ~ is your home directory, and a name
+# without a leading / lies under it. "" is
 # $XDG_PICTURES_DIR/Screenshots, else the pictures folder of user-dirs.dirs,
 # else ~/Pictures/Screenshots. Created when needed.
 folder = ""
