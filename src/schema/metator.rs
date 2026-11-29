@@ -138,7 +138,9 @@ const KEYS: &[(&str, u32)] = &[
     ("XF86AudioRaiseVolume", 0x1008_ff13),
     ("XF86AudioLowerVolume", 0x1008_ff11),
     ("XF86AudioMute", 0x1008_ff12),
+    ("XF86AudioMicMute", 0x1008_ffb2),
     ("XF86AudioPlay", 0x1008_ff14),
+    ("XF86AudioPause", 0x1008_ff31),
     ("XF86AudioNext", 0x1008_ff17),
     ("XF86AudioPrev", 0x1008_ff16),
     ("XF86MonBrightnessUp", 0x1008_ff02),
@@ -158,6 +160,12 @@ pub struct Chord {
 }
 
 impl Chord {
+    /// The names a key can be written with, other than a letter, a digit or
+    /// F1 to F24 (which follow from their code): the table `keysym` reads.
+    pub fn key_names() -> impl Iterator<Item = &'static str> {
+        KEYS.iter().map(|(name, _)| *name)
+    }
+
     fn canonical_key(name: &str) -> Option<String> {
         let mut chars = name.chars();
         if let (Some(c), None) = (chars.next(), chars.next()) {
@@ -220,7 +228,8 @@ impl FromStr for Chord {
         }
         let key = Chord::canonical_key(key).ok_or_else(|| {
             format!(
-                "unknown key name \"{key}\" in chord \"{s}\" (use a letter, a digit, F1 to F24, or a name such as Return, Left, Page_Up, comma)"
+                "unknown key name \"{key}\" in chord \"{s}\" (use a letter, a digit, F1 to F24, or one of: {})",
+                Chord::key_names().collect::<Vec<_>>().join(", ")
             )
         })?;
         Ok(Chord { modifiers, key })
@@ -1038,6 +1047,80 @@ impl Default for MetatorConfig {
                     "Super+B",
                     Spawn {
                         command: words(&["victi-shell", "msg", "bar", "focus"]),
+                    },
+                ),
+                // The keys of the shell's features: the volume and backlight
+                // keys, screenshots, the session menu and the clipboard history.
+                Binding::new(
+                    "XF86AudioRaiseVolume",
+                    Spawn {
+                        command: words(&["victi-shell", "msg", "osd", "volume", "up"]),
+                    },
+                ),
+                Binding::new(
+                    "XF86AudioLowerVolume",
+                    Spawn {
+                        command: words(&["victi-shell", "msg", "osd", "volume", "down"]),
+                    },
+                ),
+                Binding::new(
+                    "XF86AudioMute",
+                    Spawn {
+                        command: words(&["victi-shell", "msg", "osd", "volume", "mute"]),
+                    },
+                ),
+                Binding::new(
+                    "XF86AudioMicMute",
+                    Spawn {
+                        command: words(&["victi-shell", "msg", "osd", "mic", "mute"]),
+                    },
+                ),
+                Binding::new(
+                    "XF86MonBrightnessUp",
+                    Spawn {
+                        command: words(&["victi-shell", "msg", "osd", "brightness", "up"]),
+                    },
+                ),
+                Binding::new(
+                    "XF86MonBrightnessDown",
+                    Spawn {
+                        command: words(&["victi-shell", "msg", "osd", "brightness", "down"]),
+                    },
+                ),
+                Binding::new(
+                    "Print",
+                    Spawn {
+                        command: words(&["victi-shell", "msg", "screenshot", "region"]),
+                    },
+                ),
+                Binding::new(
+                    "Shift+Print",
+                    Spawn {
+                        command: words(&["victi-shell", "msg", "screenshot", "output"]),
+                    },
+                ),
+                Binding::new(
+                    "Super+Shift+S",
+                    Spawn {
+                        command: words(&["victi-shell", "msg", "screenshot", "region"]),
+                    },
+                ),
+                Binding::new(
+                    "Super+Shift+W",
+                    Spawn {
+                        command: words(&["victi-shell", "msg", "screenshot", "window"]),
+                    },
+                ),
+                Binding::new(
+                    "Super+Escape",
+                    Spawn {
+                        command: words(&["victi-shell", "msg", "session"]),
+                    },
+                ),
+                Binding::new(
+                    "Super+V",
+                    Spawn {
+                        command: words(&["victi-shell", "msg", "clipboard"]),
                     },
                 ),
             ],
