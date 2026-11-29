@@ -5,6 +5,8 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
+use super::rules::Rule;
+
 /// Which arrangement is active at start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -259,12 +261,18 @@ pub enum Action {
     MoveWindowToWorkspaceDown,
     FocusOutputLeft,
     FocusOutputRight,
+    ToggleMaximize,
+    ToggleFullscreen,
+    MoveWindowToOutputLeft,
+    MoveWindowToOutputRight,
+    /// Show workspace `workspace` (counting from 1) on the focused output.
+    FocusWorkspace { workspace: u32 },
     /// Run a program: the first element is the program, the rest its arguments.
     Spawn { command: Vec<String> },
 }
 
 /// The `action` names as they appear in the file.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 enum ActionName {
     CloseWindow,
@@ -287,6 +295,11 @@ enum ActionName {
     MoveWindowToWorkspaceDown,
     FocusOutputLeft,
     FocusOutputRight,
+    ToggleMaximize,
+    ToggleFullscreen,
+    MoveWindowToOutputLeft,
+    MoveWindowToOutputRight,
+    FocusWorkspace,
     Spawn,
 }
 
@@ -304,6 +317,13 @@ struct RawBinding {
     action: ActionName,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     command: Option<Vec<String>>,
+    /// Only for `focus-workspace`: counts from 1.
+    #[serde(default, deserialize_with = "opt_workspace", skip_serializing_if = "Option::is_none")]
+    workspace: Option<u32>,
+}
+
+fn opt_workspace<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u32>, D::Error> {
+    super::workspace_number(d).map(Some)
 }
 
 impl TryFrom<RawBinding> for Binding {
@@ -311,6 +331,16 @@ impl TryFrom<RawBinding> for Binding {
     fn try_from(r: RawBinding) -> Result<Self, String> {
         use ActionName as N;
         let chord = r.chord;
+        if r.command.is_some() && r.action != N::Spawn {
+            return Err(format!(
+                "binding \"{chord}\": only action \"spawn\" takes a command"
+            ));
+        }
+        if r.workspace.is_some() && r.action != N::FocusWorkspace {
+            return Err(format!(
+                "binding \"{chord}\": only action \"focus-workspace\" takes a workspace"
+            ));
+        }
         let action = match (r.action, r.command) {
             (N::Spawn, Some(command)) if !command.is_empty() && !command[0].is_empty() => {
                 Action::Spawn { command }
@@ -320,11 +350,15 @@ impl TryFrom<RawBinding> for Binding {
                     "binding \"{chord}\": action \"spawn\" needs a non-empty command = [\"program\", \"arg\", ...]"
                 ));
             }
-            (_, Some(_)) => {
-                return Err(format!(
-                    "binding \"{chord}\": only action \"spawn\" takes a command"
-                ));
-            }
+            (N::FocusWorkspace, _) => match r.workspace {
+                Some(workspace) => Action::FocusWorkspace { workspace },
+                None => {
+                    return Err(format!(
+                        "binding \"{chord}\": action \"focus-workspace\" needs workspace = N (counting from 1)"
+                    ));
+                }
+            },
+            (_, Some(_)) => unreachable!("checked above"),
             (N::CloseWindow, None) => Action::CloseWindow,
             (N::FocusLeft, None) => Action::FocusLeft,
             (N::FocusRight, None) => Action::FocusRight,
@@ -345,6 +379,10 @@ impl TryFrom<RawBinding> for Binding {
             (N::MoveWindowToWorkspaceDown, None) => Action::MoveWindowToWorkspaceDown,
             (N::FocusOutputLeft, None) => Action::FocusOutputLeft,
             (N::FocusOutputRight, None) => Action::FocusOutputRight,
+            (N::ToggleMaximize, None) => Action::ToggleMaximize,
+            (N::ToggleFullscreen, None) => Action::ToggleFullscreen,
+            (N::MoveWindowToOutputLeft, None) => Action::MoveWindowToOutputLeft,
+            (N::MoveWindowToOutputRight, None) => Action::MoveWindowToOutputRight,
         };
         Ok(Binding { chord, action })
     }
@@ -353,33 +391,39 @@ impl TryFrom<RawBinding> for Binding {
 impl From<&Binding> for RawBinding {
     fn from(b: &Binding) -> Self {
         use ActionName as N;
-        let (action, command) = match &b.action {
-            Action::CloseWindow => (N::CloseWindow, None),
-            Action::FocusLeft => (N::FocusLeft, None),
-            Action::FocusRight => (N::FocusRight, None),
-            Action::FocusUp => (N::FocusUp, None),
-            Action::FocusDown => (N::FocusDown, None),
-            Action::MoveColumnLeft => (N::MoveColumnLeft, None),
-            Action::MoveColumnRight => (N::MoveColumnRight, None),
-            Action::ToggleMode => (N::ToggleMode, None),
-            Action::ToggleFloating => (N::ToggleFloating, None),
-            Action::SwitchWorkspaceUp => (N::SwitchWorkspaceUp, None),
-            Action::SwitchWorkspaceDown => (N::SwitchWorkspaceDown, None),
-            Action::ConsumeIntoColumnLeft => (N::ConsumeIntoColumnLeft, None),
-            Action::ConsumeIntoColumnRight => (N::ConsumeIntoColumnRight, None),
-            Action::ExpelFromColumn => (N::ExpelFromColumn, None),
-            Action::GrowColumn => (N::GrowColumn, None),
-            Action::ShrinkColumn => (N::ShrinkColumn, None),
-            Action::MoveWindowToWorkspaceUp => (N::MoveWindowToWorkspaceUp, None),
-            Action::MoveWindowToWorkspaceDown => (N::MoveWindowToWorkspaceDown, None),
-            Action::FocusOutputLeft => (N::FocusOutputLeft, None),
-            Action::FocusOutputRight => (N::FocusOutputRight, None),
-            Action::Spawn { command } => (N::Spawn, Some(command.clone())),
+        let (action, command, workspace) = match &b.action {
+            Action::CloseWindow => (N::CloseWindow, None, None),
+            Action::FocusLeft => (N::FocusLeft, None, None),
+            Action::FocusRight => (N::FocusRight, None, None),
+            Action::FocusUp => (N::FocusUp, None, None),
+            Action::FocusDown => (N::FocusDown, None, None),
+            Action::MoveColumnLeft => (N::MoveColumnLeft, None, None),
+            Action::MoveColumnRight => (N::MoveColumnRight, None, None),
+            Action::ToggleMode => (N::ToggleMode, None, None),
+            Action::ToggleFloating => (N::ToggleFloating, None, None),
+            Action::SwitchWorkspaceUp => (N::SwitchWorkspaceUp, None, None),
+            Action::SwitchWorkspaceDown => (N::SwitchWorkspaceDown, None, None),
+            Action::ConsumeIntoColumnLeft => (N::ConsumeIntoColumnLeft, None, None),
+            Action::ConsumeIntoColumnRight => (N::ConsumeIntoColumnRight, None, None),
+            Action::ExpelFromColumn => (N::ExpelFromColumn, None, None),
+            Action::GrowColumn => (N::GrowColumn, None, None),
+            Action::ShrinkColumn => (N::ShrinkColumn, None, None),
+            Action::MoveWindowToWorkspaceUp => (N::MoveWindowToWorkspaceUp, None, None),
+            Action::MoveWindowToWorkspaceDown => (N::MoveWindowToWorkspaceDown, None, None),
+            Action::FocusOutputLeft => (N::FocusOutputLeft, None, None),
+            Action::FocusOutputRight => (N::FocusOutputRight, None, None),
+            Action::ToggleMaximize => (N::ToggleMaximize, None, None),
+            Action::ToggleFullscreen => (N::ToggleFullscreen, None, None),
+            Action::MoveWindowToOutputLeft => (N::MoveWindowToOutputLeft, None, None),
+            Action::MoveWindowToOutputRight => (N::MoveWindowToOutputRight, None, None),
+            Action::FocusWorkspace { workspace } => (N::FocusWorkspace, None, Some(*workspace)),
+            Action::Spawn { command } => (N::Spawn, Some(command.clone()), None),
         };
         RawBinding {
             chord: b.chord.clone(),
             action,
             command,
+            workspace,
         }
     }
 }
@@ -405,9 +449,153 @@ impl Binding {
     }
 }
 
+/// What a window activation request does (a window asking for attention).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Activation {
+    /// Always focus the window and show its workspace.
+    Focus,
+    /// Focus it if it is on the shown workspace of the focused output,
+    /// otherwise mark it urgent.
+    #[default]
+    Smart,
+    /// Only mark it urgent.
+    Urgent,
+}
+
+/// The `[focus]` table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct FocusConfig {
+    /// Focus the window under the pointer (without raising it).
+    pub follows_mouse: bool,
+    pub on_activation: Activation,
+}
+
+/// A pointer button, by the name used in a pointer chord.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PointerButton {
+    Left,
+    Right,
+    Middle,
+    Back,
+    Forward,
+}
+
+const BUTTONS: [(&str, PointerButton, u32); 5] = [
+    ("MouseLeft", PointerButton::Left, 0x110),
+    ("MouseRight", PointerButton::Right, 0x111),
+    ("MouseMiddle", PointerButton::Middle, 0x112),
+    ("MouseBack", PointerButton::Back, 0x113),
+    ("MouseForward", PointerButton::Forward, 0x114),
+];
+
+impl PointerButton {
+    /// The name in a chord, e.g. `MouseLeft`.
+    pub fn name(self) -> &'static str {
+        BUTTONS.iter().find(|(_, b, _)| *b == self).map_or("", |(n, _, _)| n)
+    }
+
+    /// The Linux input event code (`BTN_LEFT` is 0x110, `BTN_RIGHT` 0x111,
+    /// `BTN_MIDDLE` 0x112, `BTN_SIDE` 0x113 for back, `BTN_EXTRA` 0x114 for
+    /// forward), the number the Wayland pointer protocols use.
+    pub fn code(self) -> u32 {
+        BUTTONS.iter().find(|(_, b, _)| *b == self).map_or(0, |(_, _, c)| *c)
+    }
+}
+
+/// A pointer chord: modifiers plus one button, written like `Super+MouseLeft`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PointerChord {
+    pub modifiers: Modifiers,
+    pub button: PointerButton,
+}
+
+impl FromStr for PointerChord {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        let parts: Vec<&str> = s.split('+').map(str::trim).collect();
+        let (name, mods) = parts.split_last().expect("split yields one part");
+        let button = BUTTONS
+            .iter()
+            .find(|(n, _, _)| n.eq_ignore_ascii_case(name))
+            .map(|(_, b, _)| *b)
+            .ok_or_else(|| {
+                format!(
+                    "unknown button \"{name}\" in pointer chord \"{s}\" (use MouseLeft, MouseRight, MouseMiddle, MouseBack or MouseForward)"
+                )
+            })?;
+        let mut modifiers = Modifiers::NONE;
+        for m in mods {
+            let (_, bit) = MODIFIER_NAMES
+                .iter()
+                .find(|(n, _)| n.eq_ignore_ascii_case(m))
+                .ok_or_else(|| {
+                    format!(
+                        "unknown modifier \"{m}\" in pointer chord \"{s}\", expected one of Super, Ctrl, Alt, Shift"
+                    )
+                })?;
+            if modifiers.contains(*bit) {
+                return Err(format!("modifier \"{m}\" is repeated in pointer chord \"{s}\""));
+            }
+            modifiers = modifiers.union(*bit);
+        }
+        Ok(PointerChord { modifiers, button })
+    }
+}
+
+impl fmt::Display for PointerChord {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (name, bit) in MODIFIER_NAMES {
+            if self.modifiers.contains(bit) {
+                write!(f, "{name}+")?;
+            }
+        }
+        f.write_str(self.button.name())
+    }
+}
+
+impl Serialize for PointerChord {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_str(self)
+    }
+}
+
+impl<'de> Deserialize<'de> for PointerChord {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        String::deserialize(d)?.parse().map_err(de::Error::custom)
+    }
+}
+
+/// What a pointer binding does while its button is held.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PointerAction {
+    MoveWindow,
+    ResizeWindow,
+}
+
+/// One entry of `[[pointer_bindings]]`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PointerBinding {
+    pub chord: PointerChord,
+    pub action: PointerAction,
+}
+
+impl PointerBinding {
+    fn new(chord: &str, action: PointerAction) -> Self {
+        PointerBinding {
+            chord: chord.parse().expect("built-in pointer chord is valid"),
+            action,
+        }
+    }
+}
+
 /// The whole of `metator.toml`.
 ///
-/// If the file has a `bindings` list it replaces the default list entirely.
+/// If the file has a `bindings` (or `pointer_bindings`) list it replaces the
+/// default list entirely. `rules` has no defaults.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct MetatorConfig {
@@ -417,9 +605,19 @@ pub struct MetatorConfig {
     pub mode: Mode,
     pub columns: ColumnsConfig,
     pub bindings: Vec<Binding>,
+    pub focus: FocusConfig,
+    pub pointer_bindings: Vec<PointerBinding>,
+    /// Window rules, in the order written; every matching rule applies, a
+    /// later one overriding an earlier one.
+    pub rules: Vec<Rule>,
 }
 
 impl MetatorConfig {
+    /// The action of the pointer binding for `chord`, if any.
+    pub fn pointer_action_for(&self, chord: &PointerChord) -> Option<PointerAction> {
+        self.pointer_bindings.iter().find(|b| &b.chord == chord).map(|b| b.action)
+    }
+
     /// The action bound to `chord`, if any.
     pub fn action_for(&self, chord: &Chord) -> Option<&Action> {
         self.bindings.iter().find(|b| &b.chord == chord).map(|b| &b.action)
@@ -445,12 +643,33 @@ impl MetatorConfig {
                 return Err((format!("chord \"{}\" is bound more than once", b.chord), offset));
             }
         }
+        for (i, b) in self.pointer_bindings.iter().enumerate() {
+            let earlier = self.pointer_bindings[..i].iter().filter(|o| o.chord == b.chord).count();
+            if earlier > 0 {
+                let offset = chord_offsets(source, &b.chord).get(earlier).copied().unwrap_or(0);
+                return Err((
+                    format!("pointer chord \"{}\" is bound more than once", b.chord),
+                    offset,
+                ));
+            }
+        }
+        let headers = super::line_offsets(source, "[[rules]]");
+        for (i, r) in self.rules.iter().enumerate() {
+            if r.app_id.is_none() && r.title.is_none() {
+                return Err((
+                    "a [[rules]] entry needs at least one of app_id or title (use app_id = \"*\" to match every window)"
+                        .to_owned(),
+                    headers.get(i).copied().unwrap_or(0),
+                ));
+            }
+        }
         Ok(())
     }
 }
 
-/// Byte offsets of the `chord = "..."` values in `source` that parse to `chord`.
-fn chord_offsets(source: &str, chord: &Chord) -> Vec<usize> {
+/// Byte offsets of the `chord = "..."` values in `source` that parse to `chord`
+/// (key chords and pointer chords never parse as each other).
+fn chord_offsets<C: FromStr + PartialEq>(source: &str, chord: &C) -> Vec<usize> {
     let mut out = Vec::new();
     let mut pos = 0;
     for line in source.split_inclusive('\n') {
@@ -459,7 +678,7 @@ fn chord_offsets(source: &str, chord: &Chord) -> Vec<usize> {
             && let Some(q) = rest.find('"')
             && let value = &rest[q + 1..]
             && let Some(end) = value.find('"')
-            && value[..end].parse::<Chord>().as_ref() == Ok(chord)
+            && value[..end].parse::<C>().is_ok_and(|c| &c == chord)
         {
             out.push(pos + (line.len() - rest.len()) + q);
         }
@@ -496,6 +715,19 @@ impl Default for MetatorConfig {
                 Binding::new("Super+Shift+Page_Down", MoveWindowToWorkspaceDown),
                 Binding::new("Super+Ctrl+Left", FocusOutputLeft),
                 Binding::new("Super+Ctrl+Right", FocusOutputRight),
+                Binding::new("Super+M", ToggleMaximize),
+                Binding::new("Super+Shift+F", ToggleFullscreen),
+                Binding::new("Super+Ctrl+Shift+Left", MoveWindowToOutputLeft),
+                Binding::new("Super+Ctrl+Shift+Right", MoveWindowToOutputRight),
+                Binding::new("Super+1", FocusWorkspace { workspace: 1 }),
+                Binding::new("Super+2", FocusWorkspace { workspace: 2 }),
+                Binding::new("Super+3", FocusWorkspace { workspace: 3 }),
+                Binding::new("Super+4", FocusWorkspace { workspace: 4 }),
+                Binding::new("Super+5", FocusWorkspace { workspace: 5 }),
+                Binding::new("Super+6", FocusWorkspace { workspace: 6 }),
+                Binding::new("Super+7", FocusWorkspace { workspace: 7 }),
+                Binding::new("Super+8", FocusWorkspace { workspace: 8 }),
+                Binding::new("Super+9", FocusWorkspace { workspace: 9 }),
                 Binding::new(
                     "Super+Return",
                     Spawn {
@@ -503,6 +735,12 @@ impl Default for MetatorConfig {
                     },
                 ),
             ],
+            focus: FocusConfig::default(),
+            pointer_bindings: vec![
+                PointerBinding::new("Super+MouseLeft", PointerAction::MoveWindow),
+                PointerBinding::new("Super+MouseRight", PointerAction::ResizeWindow),
+            ],
+            rules: Vec::new(),
         }
     }
 }

@@ -1,0 +1,13 @@
+version = 1
+
+[[pointer_bindings]]
+chord = "Super+MouseLeft"
+action = "move-window"
+
+[[pointer_bindings]]
+chord = "shift+super+mouseleft"
+action = "move-window"
+
+[[pointer_bindings]]
+chord = "Shift+Super+MouseLeft"
+action = "resize-window"

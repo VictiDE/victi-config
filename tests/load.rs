@@ -106,6 +106,8 @@ fn the_default_bindings_are_all_distinct_and_cover_every_action() {
         "consume-into-column-left", "consume-into-column-right", "expel-from-column",
         "grow-column", "shrink-column", "move-window-to-workspace-up",
         "move-window-to-workspace-down", "focus-output-left", "focus-output-right",
+        "toggle-maximize", "toggle-fullscreen", "move-window-to-output-left",
+        "move-window-to-output-right", "focus-workspace",
     ] {
         assert!(text.contains(&format!("\"{name}\"")), "{name} has a default binding");
     }

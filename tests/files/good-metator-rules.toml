@@ -1,0 +1,60 @@
+version = 1
+
+[focus]
+follows_mouse = true
+on_activation = "urgent"
+
+[[bindings]]
+chord = "Super+M"
+action = "toggle-maximize"
+
+[[bindings]]
+chord = "Super+Shift+F"
+action = "toggle-fullscreen"
+
+[[bindings]]
+chord = "Alt+Left"
+action = "move-window-to-output-left"
+
+[[bindings]]
+chord = "Alt+Right"
+action = "move-window-to-output-right"
+
+[[bindings]]
+chord = "Super+3"
+action = "focus-workspace"
+workspace = 3
+
+[[pointer_bindings]]
+chord = "Alt+MouseLeft"
+action = "move-window"
+
+[[pointer_bindings]]
+chord = "alt+shift+mouseright"
+action = "resize-window"
+
+[[pointer_bindings]]
+chord = "MouseForward"
+action = "move-window"
+
+[[rules]]
+app_id = "org.gnome.*"
+title = "/Preferences$/"
+floating = true
+size = [800, 600]
+position = "centre"
+workspace = 2
+output = "DP-1"
+column_width = 0.33
+fullscreen = false
+maximized = false
+focus = true
+opacity = 0.95
+
+[[rules]]
+title = "Picture-in-Picture"
+position = [20, -10]
+
+[[rules]]
+app_id = "*"
+opacity = 1

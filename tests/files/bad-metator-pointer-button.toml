@@ -1,0 +1,5 @@
+version = 1
+
+[[pointer_bindings]]
+chord = "Super+Left"
+action = "move-window"

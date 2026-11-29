@@ -27,8 +27,11 @@ outer_gap = 8.0
 #         consume-into-column-left, consume-into-column-right,
 #         expel-from-column, grow-column, shrink-column,
 #         move-window-to-workspace-up, move-window-to-workspace-down,
-#         focus-output-left, focus-output-right, spawn
+#         focus-output-left, focus-output-right, toggle-maximize,
+#         toggle-fullscreen, move-window-to-output-left,
+#         move-window-to-output-right, focus-workspace, spawn
 # command: only for "spawn": the program and its arguments.
+# workspace: only for "focus-workspace": the workspace number, from 1.
 
 [[bindings]]
 chord = "Super+Q"
@@ -111,6 +114,120 @@ chord = "Super+Ctrl+Right"
 action = "focus-output-right"
 
 [[bindings]]
+chord = "Super+M"
+action = "toggle-maximize"
+
+[[bindings]]
+chord = "Super+Shift+F"
+action = "toggle-fullscreen"
+
+[[bindings]]
+chord = "Super+Ctrl+Shift+Left"
+action = "move-window-to-output-left"
+
+[[bindings]]
+chord = "Super+Ctrl+Shift+Right"
+action = "move-window-to-output-right"
+
+[[bindings]]
+chord = "Super+1"
+action = "focus-workspace"
+workspace = 1
+
+[[bindings]]
+chord = "Super+2"
+action = "focus-workspace"
+workspace = 2
+
+[[bindings]]
+chord = "Super+3"
+action = "focus-workspace"
+workspace = 3
+
+[[bindings]]
+chord = "Super+4"
+action = "focus-workspace"
+workspace = 4
+
+[[bindings]]
+chord = "Super+5"
+action = "focus-workspace"
+workspace = 5
+
+[[bindings]]
+chord = "Super+6"
+action = "focus-workspace"
+workspace = 6
+
+[[bindings]]
+chord = "Super+7"
+action = "focus-workspace"
+workspace = 7
+
+[[bindings]]
+chord = "Super+8"
+action = "focus-workspace"
+workspace = 8
+
+[[bindings]]
+chord = "Super+9"
+action = "focus-workspace"
+workspace = 9
+
+[[bindings]]
 chord = "Super+Return"
 action = "spawn"
 command = ["foot"]
+
+# Focus.
+[focus]
+# Focus the window under the pointer (it is not raised).
+follows_mouse = false
+# What a window asking for attention does: "focus" always focuses it and shows
+# its workspace; "smart" focuses it if it is on the shown workspace of the
+# focused output and marks it urgent otherwise; "urgent" only marks it.
+on_activation = "smart"
+
+# Pointer bindings: hold the button, drag. If you write any
+# [[pointer_bindings]], they replace this whole list.
+#
+# chord:  modifiers (Super, Ctrl, Alt, Shift) joined with "+", then one button:
+#         MouseLeft, MouseRight, MouseMiddle, MouseBack, MouseForward.
+# action: move-window or resize-window.
+
+[[pointer_bindings]]
+chord = "Super+MouseLeft"
+action = "move-window"
+
+[[pointer_bindings]]
+chord = "Super+MouseRight"
+action = "resize-window"
+
+# Window rules: none by default. Each [[rules]] applies to a window when it
+# opens, if every matcher it has matches; every matching rule applies, in the
+# order written, and a later one overrides what an earlier one set.
+#
+# Matchers (at least one is required; use app_id = "*" for every window):
+#   app_id, title: a glob ("*" any run of characters, "?" any one character,
+#                  matched against the whole value) or a regular expression
+#                  between slashes ("/Preferences$/", matched anywhere unless
+#                  anchored).
+# What to do (all optional):
+#   floating = true            float above the tiled layout
+#   size = [800, 600]          size of the free geometry, logical pixels
+#   position = "centre"        or [x, y] from the usable area's top-left corner
+#   workspace = 2              on the output, from 1; past the last one: the
+#                              empty workspace at the end
+#   output = "DP-1"            by connector name
+#   column_width = 0.33        0.1 to 1, fraction of the usable width
+#   fullscreen = false
+#   maximized = false
+#   focus = true               take focus when the window opens
+#   opacity = 0.95             0 to 1
+#
+# [[rules]]
+# app_id = "org.gnome.*"
+# title = "/Preferences$/"
+# floating = true
+# size = [800, 600]
+# position = "centre"

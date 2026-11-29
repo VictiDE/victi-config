@@ -12,7 +12,7 @@ All under `~/.config/victi/`. A missing file means defaults.
 |---|---|---|
 | `victi.toml` | everything | appearance shared by all parts: light or dark, accent colour, font, font size, reduced motion, high contrast |
 | `limen.toml` | `limen` | input devices and keyboard layouts, outputs (mode, scale, position, VRR), cursor, motion, renderer, Xwayland |
-| `metator.toml` | `metator` | key and pointer bindings, layout parameters, window rules, the starting mode |
+| `metator.toml` | `metator` | key and pointer bindings, layout parameters, focus options, window rules, the starting mode |
 | `shell.toml` | `victi-shell` | bar contents, notification behaviour, launcher, extra components (lock timeouts are not defined yet) |
 
 ## Layout
@@ -85,7 +85,7 @@ action = "spawn"
 command = ["foot"]       # only for spawn
 ```
 
-Actions: `close-window`, `focus-left|right|up|down`, `move-column-left|right`, `toggle-mode`, `toggle-floating`, `switch-workspace-up|down`, `consume-into-column-left|right`, `expel-from-column`, `grow-column`, `shrink-column`, `move-window-to-workspace-up|down`, `focus-output-left|right`, `spawn`.
+Actions: `close-window`, `focus-left|right|up|down`, `move-column-left|right`, `toggle-mode`, `toggle-floating`, `switch-workspace-up|down`, `consume-into-column-left|right`, `expel-from-column`, `grow-column`, `shrink-column`, `move-window-to-workspace-up|down`, `focus-output-left|right`, `toggle-maximize`, `toggle-fullscreen`, `move-window-to-output-left|right`, `focus-workspace`, `spawn`. `spawn` takes `command = [...]` and `focus-workspace` takes `workspace = N` (from 1); no other action takes an argument, and an argument on the wrong action is an error.
 
 Decisions:
 
@@ -94,6 +94,56 @@ Decisions:
 - Chords are case-insensitive, modifier order does not matter; they are stored in a canonical form (`Super+Shift+Return`). Key names are XKB-style (`Return`, `Page_Up`, `comma`) plus letters, digits and `F1` to `F24`. The names live in one table in `schema/metator.rs`, which the parser validates against and which also gives each key its xkb keysym as a plain number: `Chord::keysym()` (letters are their lower-case code point, `Return` is 0xff0d, `F1` is 0xffbe, and so on). `Modifiers` has `has_super`, `has_ctrl`, `has_alt` and `has_shift`. Consumers map these to their own protocol (masks, bitfields) and do not keep key tables of their own; there is no dependency on xkbcommon.
 - The watcher watches the directory (so rename-into-place saves are seen), creates it if missing, reads after 100 ms of quiet, and delivers `Updated` only when the value changed or the file became valid again after an error. The first event after start is the initial state.
 - Older versions are migrated in memory when read; rewriting files on disk (`migrate` subcommand, backups) is not built yet.
+
+## Window rules, pointer bindings and focus in `metator.toml`
+
+Same file, same rules as above: keys are snake_case (`follows_mouse`, `app_id`), values kebab-case. `MetatorConfig` has `focus`, `pointer_bindings` and `rules` next to `bindings`.
+
+```toml
+[focus]
+follows_mouse = false            # focus the window under the pointer (no raise)
+on_activation = "smart"          # "focus" | "smart" | "urgent"
+
+[[pointer_bindings]]             # a list in the file replaces the defaults
+chord = "Super+MouseLeft"        # modifiers + MouseLeft|MouseRight|MouseMiddle|MouseBack|MouseForward
+action = "move-window"           # "move-window" | "resize-window"
+
+[[rules]]                        # every matching rule applies, in order; later ones override
+app_id = "org.gnome.*"           # glob, or /regex/
+title = "/Preferences$/"
+floating = true
+size = [800, 600]
+position = "centre"              # or [x, y]
+workspace = 2
+output = "DP-1"
+column_width = 0.33
+fullscreen = false
+maximized = false
+focus = true
+opacity = 0.95
+```
+
+| Key | Values | Default |
+|---|---|---|
+| `[focus]` `follows_mouse` | bool | false |
+| `on_activation` | `"focus"` (always focus, show the workspace), `"smart"` (focus on the shown workspace of the focused output, else urgent), `"urgent"` (only mark) | `"smart"` |
+| `[[pointer_bindings]]` `chord` | modifiers (`Super`, `Ctrl`, `Alt`, `Shift`, each once) joined with `+`, then one button; case-insensitive, stored as `Super+Shift+MouseLeft` | |
+| `action` | `"move-window"`, `"resize-window"` | |
+| `[[rules]]` `app_id`, `title` | pattern (below); at least one is required | |
+| `floating`, `fullscreen`, `maximized`, `focus` | bool | unset: leave alone |
+| `size` | `[width, height]`, each at least 1 | unset |
+| `position` | `"centre"` (`"center"` is accepted too) or `[x, y]` from the usable area's top-left corner | unset |
+| `workspace` | from 1; past the last one the window goes to the empty workspace at the end | unset |
+| `output` | connector name, not empty | unset |
+| `column_width` | 0.1 to 1 | unset |
+| `opacity` | 0 to 1 | unset |
+
+- **Pointer bindings** default to `Super+MouseLeft` = `move-window` and `Super+MouseRight` = `resize-window`. A list replaces the defaults entirely; `pointer_bindings = []` means no pointer bindings. A chord may be bound once; modifier order and case do not matter, so `shift+super+mouseleft` and `Super+Shift+MouseLeft` are the same chord. `PointerChord` is typed like `Chord`: `modifiers` and a `PointerButton`, whose `code()` is the Linux input event code (`BTN_LEFT` 0x110, `BTN_RIGHT` 0x111, `BTN_MIDDLE` 0x112, `MouseBack` = `BTN_SIDE` 0x113, `MouseForward` = `BTN_EXTRA` 0x114), so consumers keep no button table. A pointer chord with no modifier is allowed.
+- **Patterns.** `/.../` is a regular expression matched anywhere in the value unless anchored; anything else is a glob over the whole value, where `*` is any run of characters, `?` any one character and everything else itself. A single `/` or `/usr/bin` is a glob. A glob has no malformed form. The matched value is the window's app id or title, empty when the window has none.
+- **Regular expressions are not compiled by this crate.** `regex` is not a dependency of victi-config, which so far keeps its dependencies to serde, toml and notify, and whether an expression is valid depends on the regex crate's enabled features (metator turns off Unicode tables that a default build has), so only the consumer can say. This crate checks that the delimiters are there, that the expression is not empty (`//`) and that it does not end in a lone backslash; the program that applies the rules compiles the expression and reports what is left. `Pattern::Regex` holds the expression without its slashes.
+- **A rule needs a matcher.** A `[[rules]]` entry with neither `app_id` nor `title` is an error at its header; write `app_id = "*"` to match every window. A rule with matchers and nothing to do is allowed. Rules apply once, when the window opens; all matching rules apply in the order written and a later one overrides what an earlier one set (the consumer does the merge, `rules` is the list as written).
+- **Errors** carry the file, line and column of the value, like everywhere else; a duplicated pointer chord is reported at the second one, a rule without a matcher at its `[[rules]]` line.
+- **Default key bindings** for the actions added with these tables: `Super+M` toggle-maximize, `Super+Shift+F` toggle-fullscreen, `Super+Ctrl+Shift+Left|Right` move-window-to-output-left|right (next to `Super+Ctrl+Left|Right` for focus-output), `Super+1` to `Super+9` focus-workspace 1 to 9.
 
 ## `limen.toml`
 
@@ -167,5 +217,5 @@ Modules: the bar in `victi-shell/bar/` shows the clock only today, so that is th
 ## Open
 
 - Lock-screen keys of `shell.toml`; per-device input rules in `limen.toml` (today one `[input.pointer]` and one `[input.touchpad]` for all devices).
-- Pointer and gesture bindings, window rules.
+- Gesture bindings. Rule matchers beyond app id and title (window role, whether a window is a dialog).
 - Where per-monitor workspace names and rules go when Luau scripting arrives.

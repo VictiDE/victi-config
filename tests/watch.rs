@@ -95,3 +95,30 @@ fn limen_and_shell_files_are_watched() {
     let ConfigEvent::Failed(e) = next(&srx) else { panic!("expected an error") };
     assert!(e.message.contains("unknown bar module \"nope\""), "{e}");
 }
+
+#[test]
+fn rules_pointer_bindings_and_focus_options_apply_live() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_h, rx) = watch_channel::<MetatorConfig>(dir.path()).unwrap();
+    assert_eq!(next(&rx), ConfigEvent::Updated(MetatorConfig::default()));
+
+    fs::write(
+        dir.path().join("metator.toml"),
+        "[focus]\nfollows_mouse = true\n[[rules]]\napp_id = \"foot\"\nfloating = true\n\n[[pointer_bindings]]\nchord = \"Alt+MouseLeft\"\naction = \"move-window\"\n",
+    )
+    .unwrap();
+    let ConfigEvent::Updated(v) = next(&rx) else { panic!("expected an update") };
+    assert!(v.focus.follows_mouse);
+    assert_eq!(v.rules.len(), 1);
+    assert_eq!(v.pointer_bindings.len(), 1);
+
+    // A rule that is wrong keeps the last good value and names the line.
+    fs::write(dir.path().join("metator.toml"), "[[rules]]\napp_id = \"foot\"\nopacity = 2\n").unwrap();
+    let ConfigEvent::Failed(e) = next(&rx) else { panic!("expected an error") };
+    assert_eq!(e.line, Some(3));
+    assert!(e.file.ends_with("metator.toml"));
+
+    // Removing the rules is a change too.
+    fs::write(dir.path().join("metator.toml"), "").unwrap();
+    assert_eq!(next(&rx), ConfigEvent::Updated(MetatorConfig::default()));
+}

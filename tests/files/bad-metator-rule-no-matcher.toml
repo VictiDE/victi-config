@@ -1,0 +1,8 @@
+version = 1
+
+[[rules]]
+app_id = "firefox"
+floating = true
+
+[[rules]]
+floating = true

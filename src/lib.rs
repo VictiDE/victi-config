@@ -21,8 +21,10 @@ pub use schema::limen::{
     Transform, Vrr, XwaylandConfig,
 };
 pub use schema::metator::{
-    Action, Binding, Chord, ColumnsConfig, MetatorConfig, Modifiers, Mode,
+    Action, Activation, Binding, Chord, ColumnsConfig, FocusConfig, MetatorConfig, Modifiers,
+    Mode, PointerAction, PointerBinding, PointerButton, PointerChord,
 };
+pub use schema::rules::{Pattern, Rule, RulePosition, WindowSize};
 pub use schema::shared::{Appearance, Color, Scheme, SharedConfig};
 pub use schema::shell::{
     BarConfig, BarModule, BarOutputs, BarPosition, ClockConfig, ComponentConfig, ComponentName,

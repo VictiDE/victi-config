@@ -2,6 +2,7 @@
 
 pub mod limen;
 pub mod metator;
+pub mod rules;
 pub mod shared;
 pub mod shell;
 
@@ -53,6 +54,17 @@ pub(crate) fn ranged_int<'de, D: Deserializer<'de>>(
         Ok(n) if (min..=max).contains(&n) => Ok(n),
         _ => Err(D::Error::custom(format!(
             "{what} must be between {min} and {max}, found {v}"
+        ))),
+    }
+}
+
+/// A workspace number: counts from 1.
+pub(crate) fn workspace_number<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    let v = i64::deserialize(d)?;
+    match u32::try_from(v) {
+        Ok(n) if n >= 1 => Ok(n),
+        _ => Err(D::Error::custom(format!(
+            "workspace counts from 1 (and must fit in 32 bits), found {v}"
         ))),
     }
 }

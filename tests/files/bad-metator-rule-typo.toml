@@ -1,0 +1,5 @@
+version = 1
+
+[[rules]]
+app_id = "foot"
+column-width = 0.5

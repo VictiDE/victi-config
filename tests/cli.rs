@@ -58,3 +58,30 @@ fn defaults_output_passes_check() {
         assert!(checked.status.success(), "{name}: {}", String::from_utf8_lossy(&checked.stderr));
     }
 }
+
+#[test]
+fn check_the_rules_and_pointer_bindings() {
+    let ok = run(&["check", &files("good-metator-rules.toml")]);
+    assert!(ok.status.success(), "{}", String::from_utf8_lossy(&ok.stderr));
+    let bad = run(&[
+        "check",
+        &files("bad-metator-rule-no-matcher.toml"),
+        &files("bad-metator-pointer-duplicate.toml"),
+        &files("bad-metator-rule-opacity.toml"),
+    ]);
+    assert!(!bad.status.success());
+    let stderr = String::from_utf8_lossy(&bad.stderr);
+    assert!(stderr.contains("bad-metator-rule-no-matcher.toml:7:"), "{stderr}");
+    assert!(stderr.contains("needs at least one of app_id or title"), "{stderr}");
+    assert!(stderr.contains("bad-metator-pointer-duplicate.toml:12:"), "{stderr}");
+    assert!(stderr.contains("bad-metator-rule-opacity.toml:5:"), "{stderr}");
+}
+
+#[test]
+fn the_metator_defaults_show_the_new_tables() {
+    let out = run(&["defaults", "metator"]);
+    let text = String::from_utf8_lossy(&out.stdout);
+    for part in ["[focus]", "[[pointer_bindings]]", "# [[rules]]", "focus-workspace", "toggle-maximize"] {
+        assert!(text.contains(part), "{part}");
+    }
+}
