@@ -13,7 +13,7 @@ All under `~/.config/victi/`. A missing file means defaults.
 | `victi.toml` | everything | appearance shared by all parts: light or dark, accent colour, font, font size, reduced motion, high contrast |
 | `limen.toml` | `limen` | input devices and keyboard layouts, outputs (mode, scale, position, VRR), cursor, motion, renderer, Xwayland |
 | `metator.toml` | `metator` | key and pointer bindings, layout parameters, focus options, window rules, window frames, the starting mode |
-| `shell.toml` | `victi-shell` | bar contents, notification behaviour, launcher, screen lock, extra components |
+| `shell.toml` | `victi-shell` | bar contents, notification behaviour, launcher, screen lock, wallpaper, on-screen display, session menu, screenshots, clipboard history, how the scenes run, extra components |
 
 ## Layout
 
@@ -23,7 +23,7 @@ victi-config/
   src/
     lib.rs
     schema/
-      shared.rs  limen.rs  metator.rs  rules.rs  frames.rs  shell.rs
+      shared.rs  limen.rs  metator.rs  rules.rs  frames.rs  shell.rs  features.rs
     load.rs            read, validate, layer over defaults
     watch.rs           file changes -> a new validated value, or an error
     migrate.rs         one step per schema version
@@ -91,7 +91,7 @@ Decisions:
 
 - **Bindings are structured tables**, not strings: `chord` and `action` (a name) plus the arguments of that action as further keys. In code, `Action` is an enum whose variants carry their arguments, so new actions and arguments are added without changing the shape.
 - **A `[[bindings]]` list in a file replaces the default list** as a whole; it is not merged per chord. A chord may be bound only once.
-- Chords are case-insensitive, modifier order does not matter; they are stored in a canonical form (`Super+Shift+Return`). Key names are XKB-style (`Return`, `Page_Up`, `comma`) plus letters, digits and `F1` to `F24`. The names live in one table in `schema/metator.rs`, which the parser validates against and which also gives each key its xkb keysym as a plain number: `Chord::keysym()` (letters are their lower-case code point, `Return` is 0xff0d, `F1` is 0xffbe, and so on). `Modifiers` has `has_super`, `has_ctrl`, `has_alt` and `has_shift`. Consumers map these to their own protocol (masks, bitfields) and do not keep key tables of their own; there is no dependency on xkbcommon.
+- Chords are case-insensitive, modifier order does not matter; they are stored in a canonical form (`Super+Shift+Return`). Key names are the xkb keysym names, matched without regard to case, from a closed list: a letter, a digit, `F1` to `F24`, and `Return`, `Escape`, `Tab`, `Space`, `BackSpace`, `Delete`, `Insert`, `Home`, `End`, `Page_Up`, `Page_Down`, `Left`, `Right`, `Up`, `Down`, `Print`, `comma`, `period`, `minus`, `equal`, `plus`, `slash`, `backslash`, `semicolon`, `apostrophe`, `grave`, `bracketleft`, `bracketright`, and the media and system keys `XF86AudioRaiseVolume`, `XF86AudioLowerVolume`, `XF86AudioMute`, `XF86AudioMicMute`, `XF86AudioPlay`, `XF86AudioPause`, `XF86AudioNext`, `XF86AudioPrev`, `XF86MonBrightnessUp` and `XF86MonBrightnessDown`. Any other name is an error that lists these (`Chord::key_names()` gives the list, for a settings editor). The names live in one table in `schema/metator.rs`, which the parser validates against and which also gives each key its xkb keysym as a plain number (the values are those of `xkbcommon-keysyms.h`; a test checks them): `Chord::keysym()` (letters are their lower-case code point, `Return` is 0xff0d, `F1` is 0xffbe, and so on). `Modifiers` has `has_super`, `has_ctrl`, `has_alt` and `has_shift`. Consumers map these to their own protocol (masks, bitfields) and do not keep key tables of their own; there is no dependency on xkbcommon.
 - The watcher watches the directory (so rename-into-place saves are seen), creates it if missing, reads after 100 ms of quiet, and delivers `Updated` only when the value changed or the file became valid again after an error. The first event after start is the initial state.
 - Older versions are migrated in memory when read; rewriting files on disk (`migrate` subcommand, backups) is not built yet.
 
@@ -145,6 +145,7 @@ opacity = 0.95
 - **Errors** carry the file, line and column of the value, like everywhere else; a duplicated pointer chord is reported at the second one, a rule without a matcher at its `[[rules]]` line.
 - **Default key bindings** for the actions added with these tables: `Super+M` toggle-maximize, `Super+Shift+F` toggle-fullscreen, `Super+Ctrl+Shift+Left|Right` move-window-to-output-left|right (next to `Super+Ctrl+Left|Right` for focus-output), `Super+1` to `Super+9` focus-workspace 1 to 9.
 - **Default bindings for the shell and the lock** (`spawn`, the programs found on the PATH metator was started with, which the session sets to its own first): `Super+D` `victi-shell msg launcher toggle`, `Super+L` `victi-lock`, `Super+N` `victi-shell msg notifications centre`, `Super+B` `victi-shell msg bar focus`. A `[[bindings]]` list in a file replaces them with the rest.
+- **Default bindings for the shell's features** (`spawn`, as above): `XF86AudioRaiseVolume`, `XF86AudioLowerVolume`, `XF86AudioMute` `victi-shell msg osd volume up|down|mute`; `XF86AudioMicMute` `osd mic mute`; `XF86MonBrightnessUp`, `XF86MonBrightnessDown` `osd brightness up|down`; `Print` and `Super+Shift+S` `screenshot region`; `Shift+Print` `screenshot output`; `Super+Shift+W` `screenshot window`; `Super+Escape` `session` (the session menu); `Super+V` `clipboard` (the clipboard history). Every chord was free: none of the earlier defaults moved.
 
 ## Layouts, stacking and named workspaces in `metator.toml`
 
@@ -317,7 +318,7 @@ An entry needs at least one of `name`, `make`, `model`, `serial`, and every one 
 
 ## `shell.toml`
 
-The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `launcher`, `lock` and `components`. The commented default file is `defaults/shell.toml`.
+The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `launcher`, `lock`, `wallpaper`, `osd`, `session`, `screenshot`, `clipboard`, `shell` and `components`. The commented default file is `defaults/shell.toml`.
 
 | Key | Values | Default |
 |---|---|---|
@@ -338,9 +339,37 @@ The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `lau
 | `[lock]` `idle_after` | seconds without input before the screen locks, 0 to 86400; 0 never | 300 |
 | `pam_service` | the PAM service the lock screen checks the password with: a file name in `/etc/pam.d` (letters, digits, `-`, `_`, `.`, not starting with `.`, at most 255 bytes) | `"victi-lock"` |
 | `lock_before_sleep` | bool: lock before the system suspends or hibernates | true |
-| `[components]` | `name = { enabled = true, scene = "path" }`; names are letters, digits, `-` and `_`; `scene` is required, `enabled` defaults to true | empty |
+| `[wallpaper]` `enabled` | bool | true |
+| `mode` | `"generated"` (the shell's own gradient), `"picture"` (needs `path`) or `"color"` | `"generated"` |
+| `path` | the picture, a file name (a leading `~` is the home directory); never checked here | `""` |
+| `fit` | `"cover"`, `"contain"`, `"center"` or `"tile"` | `"cover"` |
+| `color` | `"#rrggbb"`, for `mode = "color"` | `"#1e2127"` |
+| `background` | `"#rrggbb"` round a contained or centred picture; `""` is the picture's own mean colour | `""` |
+| `span` | bool: one picture across every output that has no choice of its own | false |
+| `[wallpaper.outputs.NAME]` | one output's own choice by connector name: `mode`, `path`, `fit`, `color`, `background` (its keys default to the table above's defaults, not to its values); a name must not be empty | none |
+| `[osd]` `enabled` | bool | true |
+| `timeout_ms` | how long the card stays after the last change, 100 to 60000 | 1600 |
+| `step` | per cent a volume or brightness key moves, 1 to 25 | 5 |
+| `[session]` `enabled` | bool | true |
+| `countdown` | seconds before log out, restart and power off go ahead, 1 to 300 | 10 |
+| `lock_command` | the program and its arguments that lock the screen, a non-empty list | `["victi-lock"]` |
+| `actions` | the actions offered, a non-empty list without repeats of `lock`, `logout`, `suspend`, `hibernate`, `reboot`, `poweroff` | all six |
+| `[screenshot]` `enabled` | bool | true |
+| `folder` | where pictures go (a leading `~` is the home directory), never checked here; `""` is `$XDG_PICTURES_DIR/Screenshots`, else the pictures folder of `user-dirs.dirs`, else `~/Pictures/Screenshots` | `""` |
+| `file_name` | a strftime string (the `[bar.clock]` rules) that ends in `.png` and has no `/` | `"Screenshot_%Y-%m-%d_%H-%M-%S.png"` |
+| `copy` | bool: put the picture on the clipboard | true |
+| `notify` | bool: say it is saved | true |
+| `[clipboard]` `enabled` | bool | true |
+| `max_entries` | 1 to 1000 | 50 |
+| `max_bytes` | all entries together, 1048576 to 1073741824 | 67108864 |
+| `clear_on_lock` | bool | true |
+| `keep_pictures` | bool; false keeps text only | true |
+| `[shell]` `host` | bool: run the scenes in shared `scaena host` processes; false: a process each | true |
+| `[components]` | `name = { enabled = true, scene = "path" }`; names are letters, digits, `-` and `_`; `scene` is required, `enabled` defaults to true; `wallpaper`, `osd`, `session`, `screenshot`, `clipboard` and `host` are taken by the built-in features and are errors here (`BUILTIN_COMPONENTS`) | empty |
 
 Modules: the default is the whole bar of `victi-shell/bar/` (`workspaces` and `title` left, `clock` in the middle, `tray`, `network`, `volume` and `battery` right); a module whose data source is missing takes no room, so the list is safe on any machine. A file that sets a side keeps the defaults of the sides it does not set, so moving `clock` to `modules_left` also needs `modules_center = []`, and putting `tray` on the left also needs `modules_right` set; the error says so. The scene path of a component is not checked here; the supervisor resolves it.
+
+The features (`schema/features.rs`) have the shell's own values as defaults. Files and folders are checked when the shell uses them, not when this crate reads the file: a `path` that is missing or not a picture is the shell's error at the moment it shows it, and the folder of screenshots is made when one is taken. What is checked here is the enums, the ranges, the colours, that `mode = "picture"` has a `path`, that `actions` is not empty or repeated, and that `file_name` is a plain `.png` name. `WallpaperConfig::choice_for(output)` gives an output's own choice or the common one. The keys that are not here on purpose: a place for the on-screen display (the card is anchored in its scene) and keeping the clipboard history on disk (it is in memory only).
 
 `[lock]` is `LockConfig { idle_after, pam_service, lock_before_sleep }`; `idle_timeout()` gives `idle_after` as an `Option<Duration>`, `None` for 0. This crate only defines the keys: the launcher (idle and sleep) and `victi-lock` (PAM) read them. Whether the PAM service file exists is not checked here, since the file is read on the machine that locks.
 
