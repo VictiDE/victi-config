@@ -85,7 +85,7 @@ action = "spawn"
 command = ["foot"]       # only for spawn
 ```
 
-Actions: `close-window`, `focus-left|right|up|down`, `move-column-left|right`, `toggle-mode`, `toggle-floating`, `switch-workspace-up|down`, `consume-into-column-left|right`, `expel-from-column`, `grow-column`, `shrink-column`, `move-window-to-workspace-up|down`, `focus-output-left|right`, `toggle-maximize`, `toggle-fullscreen`, `move-window-to-output-left|right`, `switcher-next`, `switcher-previous`, `toggle-overview`, `focus-workspace`, `spawn`. `spawn` takes `command = [...]` and `focus-workspace` takes `workspace = N` (from 1); no other action takes an argument, and an argument on the wrong action is an error.
+Actions: `close-window`, `focus-left|right|up|down`, `move-column-left|right`, `toggle-mode`, `toggle-floating`, `switch-workspace-up|down`, `consume-into-column-left|right`, `expel-from-column`, `grow-column`, `shrink-column`, `move-window-to-workspace-up|down`, `focus-output-left|right`, `toggle-maximize`, `toggle-fullscreen`, `move-window-to-output-left|right`, `switcher-next`, `switcher-previous`, `toggle-overview`, `focus-workspace`, `spawn`, and metator's layout, column, snapping, workspace and scratchpad actions (below, "Layouts, stacking and named workspaces in `metator.toml`"). `spawn` takes `command = [...]`, `focus-workspace` takes `workspace = N` (from 1) or `workspace = "name"`, and `set-layout` takes `layout = "grid"`; no other action takes an argument, and an argument on the wrong action is an error.
 
 Decisions:
 
@@ -145,6 +145,99 @@ opacity = 0.95
 - **Errors** carry the file, line and column of the value, like everywhere else; a duplicated pointer chord is reported at the second one, a rule without a matcher at its `[[rules]]` line.
 - **Default key bindings** for the actions added with these tables: `Super+M` toggle-maximize, `Super+Shift+F` toggle-fullscreen, `Super+Ctrl+Shift+Left|Right` move-window-to-output-left|right (next to `Super+Ctrl+Left|Right` for focus-output), `Super+1` to `Super+9` focus-workspace 1 to 9.
 - **Default bindings for the shell and the lock** (`spawn`, the programs found on the PATH metator was started with, which the session sets to its own first): `Super+D` `victi-shell msg launcher toggle`, `Super+L` `victi-lock`, `Super+N` `victi-shell msg notifications centre`, `Super+B` `victi-shell msg bar focus`. A `[[bindings]]` list in a file replaces them with the rest.
+
+## Layouts, stacking and named workspaces in `metator.toml`
+
+Same file, same rules: snake_case keys, kebab-case values, `deny_unknown_fields`, errors with file, line and column. Everything has a default, so a file without these tables is metator as it was; `defaults/metator.toml` has them all, commented.
+
+```toml
+[layout]
+default = "columns"              # the layout new workspaces get
+cycle = ["columns", "master-stack", "monocle", "grid", "spiral", "dwindle"]   # next-layout / previous-layout
+
+[layout.master_stack]
+ratio = 0.55                     # 0.1 to 0.9
+masters = 1                      # 0 to 64
+orientation = "left"             # "left" | "top" | "right" | "bottom"
+
+[layout.spiral]                  # spiral and dwindle
+ratio = 0.5                      # 0.1 to 0.9
+
+[columns]                        # beside default_width, gap, outer_gap
+centre = "never"                 # "never" | "always" | "on-overflow"
+presets = [0.3333333333333333, 0.5, 0.6666666666666666, 1.0]   # cycle-column-width
+
+[stacking]
+snap = true                      # snapping by dragging against an output's edge
+snap_edge = 8                    # how near the pointer must be, px, 0 to 256
+snap_corner = 0.25               # the part of a side edge's height that makes a quarter, 0 to 0.5
+magnet = 12                      # magnetic edges, px, 0 to 256; 0: off
+remember = true                  # sizes and places per app id
+state_file = ""                  # where to keep them between runs; empty: in memory only
+
+[[workspaces]]                   # named workspaces, in this order, topmost first
+name = "web"
+output = "DP-1"                  # optional
+layout = "monocle"               # optional
+
+[[rules]]                        # four more keys on the rules above
+layout = "monocle"
+always_on_top = true
+all_workspaces = true
+snap = "left"                    # "left" | "right" | "top-left" | "top-right" | "bottom-left" | "bottom-right" | "maximize"
+```
+
+| Key | Values | Default |
+|---|---|---|
+| `[layout]` `default` | `LayoutKind`: `"columns"`, `"master-stack"`, `"monocle"`, `"grid"`, `"spiral"`, `"dwindle"` | `"columns"` |
+| `cycle` | a list of layouts: at least one, none twice, the order is kept | all six, in the order above |
+| `[layout.master_stack]` `ratio` | 0.1 to 0.9 (the range the layouts keep a ratio in) | 0.55 |
+| `masters` | 0 to 64 (`increase-masters` stops at 64 too) | 1 |
+| `orientation` | `"left"`, `"top"`, `"right"`, `"bottom"` | `"left"` |
+| `[layout.spiral]` `ratio` | 0.1 to 0.9 | 0.5 |
+| `[columns]` `centre` | `"never"`, `"always"`, `"on-overflow"` | `"never"` |
+| `presets` | 1 to 8 widths, each 0.1 to 1 (as `default_width`), each larger than the one before | a third, a half, two thirds, 1 (written as the numbers `1/3` and `2/3` are in `f64`, so the defaults file is the default in code) |
+| `[stacking]` `snap`, `remember` | bool | true |
+| `snap_edge` | whole pixels, 0 to 256 | 8 |
+| `snap_corner` | 0 to 0.5 (more would make the corners overlap) | 0.25 |
+| `magnet` | whole pixels, 0 to 256 | 12 |
+| `state_file` | a path, a leading `~/` is `$HOME/`; empty (or only spaces): none | `""` |
+| `[[workspaces]]` `name` | not empty, not a number (numbers count workspaces), unique | required |
+| `output` | a connector name, not empty | unset: the first output without one |
+| `layout` | a layout | unset: `[layout] default` |
+| `[[rules]]` `layout`, `always_on_top`, `all_workspaces`, `snap` | a layout, bool, bool, a zone | unset: leave alone |
+
+- **Types.** `LayoutKind` (with `ALL`, `name()` and `Display`), `Orientation`, `Centre`, `SnapZone`; `LayoutConfig` (with `MasterStackConfig` and `SpiralConfig`), `StackingConfig` (`state_path()` gives the file as a path, with `~/` expanded) and `WorkspaceConfig`. `MetatorConfig` has `layout`, `stacking` and `workspaces` next to `columns`; `ColumnsConfig` has `centre` and `presets`; `Rule` has `layout`, `always_on_top`, `all_workspaces` and `snap`. The ranges are the ones metator clamps to; a value outside one is an error here instead of being clamped there.
+- **`cycle` does not have to contain `default`**; `next-layout` then goes round the list from wherever the workspace is. Names of layouts are the six above and nothing else (`LayoutKind` is the closed set the consumer implements).
+- **Workspace names** are words: `focus-workspace` takes a number or a name and a name that is a number could never be reached by name, so `name = "2"` is an error (`"2fa"` is fine). A name used twice is reported at the second `name` line. Whether an `output` exists is for metator to find out when outputs appear.
+- **Rules** `layout`, `always_on_top`, `all_workspaces` and `snap` apply as the others do, once, when the window opens; what they do is metator's (docs/architecture.md and docs/layouts.md there).
+
+### Actions of metator's own
+
+Every action below is a name for `action = "..."` in `[[bindings]]`, a variant of `Action`, and has the default chord shown (no collision with the other defaults: the duplicate-chord test covers the whole list). `swap-left`, `swap-right`, `move-column-to-output-left` and `-right` have none, and `set-layout` has none because it needs an argument; `[[bindings]]` can bind them.
+
+| Action | Default chord |
+|---|---|
+| `next-layout`, `previous-layout` | `Super+Shift+Space`, `Super+Ctrl+Space` |
+| `set-layout` (`layout = "grid"`) | none |
+| `swap-up`, `swap-down` | `Super+Shift+Up`, `Super+Shift+Down` (left and right are `move-column-left` and `-right`, which swap in the list layouts) |
+| `swap-left`, `swap-right` | none |
+| `increase-masters`, `decrease-masters` | `Super+I`, `Super+Shift+I` |
+| `rotate-layout` | `Super+O` |
+| `cycle-column-width`, `cycle-column-width-back` | `Super+R`, `Super+Shift+R` |
+| `toggle-tabbed-column` | `Super+W` |
+| `centre-column` | `Super+C` |
+| `move-column-to-workspace-up`, `-down` | `Super+Ctrl+Page_Up`, `Super+Ctrl+Page_Down` |
+| `move-column-to-output-left`, `-right` | none |
+| `snap-left`, `snap-right`, `snap-up`, `snap-down` | `Super+Alt+Left`, `Right`, `Up`, `Down` |
+| `toggle-always-on-top` | `Super+Shift+T` |
+| `toggle-on-all-workspaces` | `Super+Shift+A` |
+| `move-workspace-to-output-left`, `-right` | `Super+Alt+Shift+Left`, `Super+Alt+Shift+Right` |
+| `focus-workspace-previous` | `Super+grave` |
+| `move-to-scratchpad`, `toggle-scratchpad` | `Super+Shift+minus`, `Super+S` |
+| `focus-workspace` with `workspace = "web"` | none (`Action::FocusWorkspaceNamed`; with a number it is `Action::FocusWorkspace`, as before) |
+
+`[[bindings]]` replaces the default list as a whole, as before: a file that binds anything loses these chords with the rest of the defaults unless it writes them again.
 
 ## Frames in `metator.toml`
 
