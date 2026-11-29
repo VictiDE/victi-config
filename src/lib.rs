@@ -15,6 +15,7 @@ pub mod watch;
 
 pub use error::{ConfigError, ErrorKind};
 pub use load::{ConfigFile, config_dir, load_dir, load_file, load_str};
+pub use schema::frames::{FrameButton, FrameButtons, FrameRule, FramesConfig, TiledFrame};
 pub use schema::limen::{
     AccelProfile, ClickMethod, CursorConfig, InputConfig, KeyboardConfig, LimenConfig, MotionConfig,
     OutputConfig, OutputMode, PointerConfig, Position, RenderConfig, ScrollMethod, TouchpadConfig,

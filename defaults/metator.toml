@@ -231,3 +231,32 @@ action = "resize-window"
 # floating = true
 # size = [800, 600]
 # position = "centre"
+
+# Server-side window frames: a border, and a title bar with buttons.
+[frames]
+# Frames at all. With false no window gets one, whatever [[frames.rules]] say.
+enabled = true
+# What the frame of a tiled window shows: "border" (the border only), "title"
+# (border and title bar) or "none". Floating windows, and all windows in
+# stacking mode, get the border and the title bar.
+tiled = "border"
+# Height of the title bar in logical pixels (16 to 96).
+title_height = 32
+# The title bar buttons, "LEFT:RIGHT": each side a comma list of close,
+# maximize and minimize, from left to right. Either side may be empty; a
+# button may appear once.
+buttons = ":minimize,maximize,close"
+
+# Frame rules: none by default. Without one, a window gets a frame unless it
+# says it would rather draw its own decorations. Each [[frames.rules]] matches
+# like a [[rules]] entry (app_id and title, at least one of them, glob or
+# /regex/); every matching rule applies, in the order written, and the last
+# one decides.
+#
+#   frame = true     a frame even if the window would rather draw its own
+#   frame = false    no frame from metator
+#
+# [[frames.rules]]
+# app_id = "org.gnome.*"
+# title = "*"
+# frame = false

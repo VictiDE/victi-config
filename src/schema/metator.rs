@@ -5,6 +5,7 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
+use super::frames::FramesConfig;
 use super::rules::Rule;
 
 /// Which arrangement is active at start.
@@ -595,7 +596,7 @@ impl PointerBinding {
 /// The whole of `metator.toml`.
 ///
 /// If the file has a `bindings` (or `pointer_bindings`) list it replaces the
-/// default list entirely. `rules` has no defaults.
+/// default list entirely. `rules` (and `frames.rules`) have no defaults.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct MetatorConfig {
@@ -610,6 +611,8 @@ pub struct MetatorConfig {
     /// Window rules, in the order written; every matching rule applies, a
     /// later one overriding an earlier one.
     pub rules: Vec<Rule>,
+    /// Server-side window frames.
+    pub frames: FramesConfig,
 }
 
 impl MetatorConfig {
@@ -663,7 +666,7 @@ impl MetatorConfig {
                 ));
             }
         }
-        Ok(())
+        self.frames.validate(source)
     }
 }
 
@@ -741,6 +744,7 @@ impl Default for MetatorConfig {
                 PointerBinding::new("Super+MouseRight", PointerAction::ResizeWindow),
             ],
             rules: Vec::new(),
+            frames: FramesConfig::default(),
         }
     }
 }

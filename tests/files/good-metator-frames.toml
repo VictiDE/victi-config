@@ -1,0 +1,20 @@
+version = 1
+
+[frames]
+enabled = true
+tiled = "title"
+title_height = 28
+buttons = "close : minimize, maximize"
+
+[[frames.rules]]
+app_id = "org.gnome.*"
+title = "*"
+frame = false
+
+[[frames.rules]]
+title = "/^Picture-in-Picture$/"
+frame = true
+
+[[frames.rules]]
+app_id = "org.gnome.Nautilus"
+frame = true

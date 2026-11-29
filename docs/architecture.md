@@ -12,7 +12,7 @@ All under `~/.config/victi/`. A missing file means defaults.
 |---|---|---|
 | `victi.toml` | everything | appearance shared by all parts: light or dark, accent colour, font, font size, reduced motion, high contrast |
 | `limen.toml` | `limen` | input devices and keyboard layouts, outputs (mode, scale, position, VRR), cursor, motion, renderer, Xwayland |
-| `metator.toml` | `metator` | key and pointer bindings, layout parameters, focus options, window rules, the starting mode |
+| `metator.toml` | `metator` | key and pointer bindings, layout parameters, focus options, window rules, window frames, the starting mode |
 | `shell.toml` | `victi-shell` | bar contents, notification behaviour, launcher, extra components (lock timeouts are not defined yet) |
 
 ## Layout
@@ -23,7 +23,7 @@ victi-config/
   src/
     lib.rs
     schema/
-      shared.rs  limen.rs  metator.rs  shell.rs
+      shared.rs  limen.rs  metator.rs  rules.rs  frames.rs  shell.rs
     load.rs            read, validate, layer over defaults
     watch.rs           file changes -> a new validated value, or an error
     migrate.rs         one step per schema version
@@ -144,6 +144,35 @@ opacity = 0.95
 - **A rule needs a matcher.** A `[[rules]]` entry with neither `app_id` nor `title` is an error at its header; write `app_id = "*"` to match every window. A rule with matchers and nothing to do is allowed. Rules apply once, when the window opens; all matching rules apply in the order written and a later one overrides what an earlier one set (the consumer does the merge, `rules` is the list as written).
 - **Errors** carry the file, line and column of the value, like everywhere else; a duplicated pointer chord is reported at the second one, a rule without a matcher at its `[[rules]]` line.
 - **Default key bindings** for the actions added with these tables: `Super+M` toggle-maximize, `Super+Shift+F` toggle-fullscreen, `Super+Ctrl+Shift+Left|Right` move-window-to-output-left|right (next to `Super+Ctrl+Left|Right` for focus-output), `Super+1` to `Super+9` focus-workspace 1 to 9.
+
+## Frames in `metator.toml`
+
+Server-side window frames (a border, and a title bar with buttons) that metator draws round a window, and per-window rules that turn them on or off. Same rules as above. `MetatorConfig` has `frames: FramesConfig`; the rules are `frames.rules`, next to the window rules in `rules`.
+
+```toml
+[frames]
+enabled = true                       # server-side frames at all
+tiled = "border"                     # tiled windows: "border" | "title" | "none"
+title_height = 32                    # logical pixels, 16 to 96
+buttons = ":minimize,maximize,close" # LEFT:RIGHT
+
+[[frames.rules]]                     # every matching rule applies, in order; later ones override
+app_id = "org.gnome.*"               # glob, or /regex/, as in [[rules]]
+title = "*"
+frame = false                        # true: a frame even if the window prefers its own
+```
+
+| Key | Values | Default |
+|---|---|---|
+| `[frames]` `enabled` | bool; false: no window gets a frame, and the rules are not consulted | true |
+| `tiled` | what a tiled window's frame shows: `"border"` (the border only), `"title"` (border and title bar), `"none"`; floating windows and every window in stacking mode get border and title bar | `"border"` |
+| `title_height` | logical pixels, 16 to 96 | 32 |
+| `buttons` | `"LEFT:RIGHT"`, each side a comma list of `close`, `maximize`, `minimize` from left to right | `":minimize,maximize,close"` |
+| `[[frames.rules]]` `app_id`, `title` | pattern, as in `[[rules]]`; at least one is required | |
+| `frame` | bool, required: true gives a frame even to a window that would rather draw its own decorations, false gives none | |
+
+- **Buttons** are typed: `FrameButtons { left, right }`, two `Vec<FrameButton>` in order from left to right, with `FrameButton::{Close, Maximize, Minimize}` (`name()` is the name in the file, `FrameButton::ALL` the list). Either side may be empty (`"close:"`, `":"` for no buttons); a button may appear once on both sides together; names are lower case; spaces round a name are allowed. A value without `:`, with two, with an unknown name, a repeated one or an empty one (`":close,"`) is an error at the `buttons` line. `FrameButtons` serialises as the canonical string (`"close:minimize,maximize"`, no spaces) and `contains(button)` says whether either side has it.
+- **Who gets a frame.** Without a rule, the window's own preference decides (metator frames a window that does not say it would rather draw its own decorations). Every matching `[[frames.rules]]` applies in the order written and the last one decides, so `frame` is required (a rule without it would do nothing). As for `[[rules]]`, the consumer does the matching and the merge (`frames.rules` is the list as written) and compiles the regular expressions; a rule without a matcher is an error at its `[[frames.rules]]` line. `TiledFrame` is the type of `tiled`.
 
 ## `limen.toml`
 

@@ -1,5 +1,6 @@
 //! The typed content of each file.
 
+pub mod frames;
 pub mod limen;
 pub mod metator;
 pub mod rules;

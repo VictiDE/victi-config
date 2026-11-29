@@ -7,9 +7,10 @@ The shared settings schema of VictiDE: the Rust types, the default files, the lo
 
 ## Status
 
-Milestone 1 is in place, `limen.toml` and `shell.toml` are defined, and `metator.toml` holds window rules, pointer bindings and focus options:
+Milestone 1 is in place, `limen.toml` and `shell.toml` are defined, and `metator.toml` holds window rules, pointer bindings, focus options and window frames:
 
 - `victi.toml` (shared appearance) and `metator.toml` (mode, columns layout, key bindings), every key with a default in code. Binding actions cover focus, columns (move, consume, expel, grow, shrink), workspaces and outputs, maximize and fullscreen, spawn; the full list is in `docs/architecture.md`.
+- `[frames]` and `[[frames.rules]]` of `metator.toml` (`FramesConfig` with the typed `FrameButtons` and `TiledFrame`, `FrameRule`): reference in [docs/architecture.md](docs/architecture.md#frames-in-metatortoml); example in `tests/files/good-metator-frames.toml`.
 - `[focus]`, `[[pointer_bindings]]` and `[[rules]]` of `metator.toml` (`FocusConfig`, `PointerBinding` with the typed `PointerChord`, `Rule` with `Pattern`): reference in [docs/architecture.md](docs/architecture.md#window-rules-pointer-bindings-and-focus-in-metatortoml); example in `tests/files/good-metator-rules.toml`.
 - `limen.toml` (`LimenConfig`: keyboard, pointer and touchpad, outputs, cursor, motion, render, Xwayland) and `shell.toml` (`ShellConfig`: bar, notifications, launcher, extra components). Reference: [docs/architecture.md](docs/architecture.md#limentoml); defaults in `defaults/`, examples in `tests/files/good-limen.toml` and `good-shell.toml`.
 - `Chord::keysym()` and `Modifiers::has_*`: the xkb keysym of a chord's key as a plain number, from the same table the parser validates against, so consumers keep no key tables of their own.

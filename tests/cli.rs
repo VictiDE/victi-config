@@ -85,3 +85,27 @@ fn the_metator_defaults_show_the_new_tables() {
         assert!(text.contains(part), "{part}");
     }
 }
+
+#[test]
+fn check_the_frames() {
+    let ok = run(&["check", &files("good-metator-frames.toml")]);
+    assert!(ok.status.success(), "{}", String::from_utf8_lossy(&ok.stderr));
+    let bad = run(&[
+        "check",
+        &files("bad-metator-frames-buttons.toml"),
+        &files("bad-metator-frames-rule-no-matcher.toml"),
+    ]);
+    assert!(!bad.status.success());
+    let stderr = String::from_utf8_lossy(&bad.stderr);
+    assert!(stderr.contains("bad-metator-frames-buttons.toml:4:"), "{stderr}");
+    assert!(stderr.contains("bad-metator-frames-rule-no-matcher.toml:7:"), "{stderr}");
+}
+
+#[test]
+fn the_metator_defaults_show_the_frames() {
+    let out = run(&["defaults", "metator"]);
+    let text = String::from_utf8_lossy(&out.stdout);
+    for part in ["[frames]", "tiled = \"border\"", "buttons = \":minimize,maximize,close\"", "# [[frames.rules]]"] {
+        assert!(text.contains(part), "{part}");
+    }
+}

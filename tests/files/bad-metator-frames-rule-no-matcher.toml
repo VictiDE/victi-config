@@ -1,0 +1,8 @@
+version = 1
+
+[[frames.rules]]
+app_id = "firefox"
+frame = true
+
+[[frames.rules]]
+frame = false
