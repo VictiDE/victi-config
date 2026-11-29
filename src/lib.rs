@@ -16,6 +16,7 @@ pub mod watch;
 pub use error::{ConfigError, ErrorKind};
 pub use load::{ConfigFile, config_dir, load_dir, load_file, load_str};
 pub use schema::frames::{FrameButton, FrameButtons, FrameRule, FramesConfig, TiledFrame};
+pub use schema::layout::{Centre, LayoutConfig, LayoutKind, MasterStackConfig, Orientation, SpiralConfig};
 pub use schema::limen::{
     AccelProfile, ClickMethod, CursorConfig, InputConfig, KeyboardConfig, LimenConfig, MotionConfig, OutputConfig,
     OutputMode, PointerConfig, Position, RenderConfig, ScrollMethod, TouchpadConfig, Transform, Vrr, XwaylandConfig,
@@ -30,6 +31,7 @@ pub use schema::shell::{
     BarConfig, BarModule, BarOutputs, BarPosition, ClockConfig, ComponentConfig, ComponentName, Corner, LauncherConfig,
     LockConfig, NotificationsConfig, ShellConfig,
 };
+pub use schema::workspaces::{SnapZone, StackingConfig, WorkspaceConfig};
 pub use watch::{ConfigEvent, WatchHandle, watch, watch_channel, watch_with};
 
 /// The schema version this crate reads and writes.

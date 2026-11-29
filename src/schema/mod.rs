@@ -1,11 +1,13 @@
 //! The typed content of each file.
 
 pub mod frames;
+pub mod layout;
 pub mod limen;
 pub mod metator;
 pub mod rules;
 pub mod shared;
 pub mod shell;
+pub mod workspaces;
 
 use serde::de::{Deserialize, Deserializer, Error};
 
