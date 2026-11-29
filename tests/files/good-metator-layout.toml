@@ -1,0 +1,64 @@
+version = 1
+mode = "stacking"
+
+[columns]
+centre = "on-overflow"
+presets = [0.25, 0.5, 0.75]
+
+[layout]
+default = "master-stack"
+cycle = ["master-stack", "monocle", "columns"]
+
+[layout.master_stack]
+ratio = 0.6
+masters = 2
+orientation = "right"
+
+[layout.spiral]
+ratio = 0.4
+
+[stacking]
+snap = false
+snap_edge = 12
+snap_corner = 0.3
+magnet = 0
+remember = false
+state_file = "~/.local/state/victi/metator-windows.json"
+
+[[workspaces]]
+name = "web"
+output = "DP-1"
+layout = "monocle"
+
+[[workspaces]]
+name = "chat"
+
+[[rules]]
+app_id = "org.keepassxc.*"
+layout = "monocle"
+always_on_top = true
+all_workspaces = true
+snap = "top-right"
+
+[[bindings]]
+chord = "Super+Shift+G"
+action = "set-layout"
+layout = "grid"
+
+[[bindings]]
+chord = "Super+Ctrl+W"
+action = "focus-workspace"
+workspace = "web"
+
+[[bindings]]
+chord = "Super+Ctrl+Q"
+action = "focus-workspace"
+workspace = 4
+
+[[bindings]]
+chord = "Super+H"
+action = "swap-left"
+
+[[bindings]]
+chord = "Super+Ctrl+Alt+Right"
+action = "move-column-to-output-right"

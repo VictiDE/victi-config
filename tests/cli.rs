@@ -178,3 +178,15 @@ fn the_defaults_show_the_whole_session() {
         assert!(text.contains(part), "{part}");
     }
 }
+
+#[test]
+fn check_the_layout_files() {
+    let ok = run(&["check", &files("good-metator-layout.toml")]);
+    assert!(ok.status.success(), "{}", String::from_utf8_lossy(&ok.stderr));
+    let bad = run(&["check", &files("bad-metator-workspace-duplicate.toml")]);
+    assert!(!bad.status.success());
+    let stderr = String::from_utf8_lossy(&bad.stderr);
+    assert!(stderr.contains("bad-metator-workspace-duplicate.toml:10:"), "{stderr}");
+    let defaults = run(&["defaults", "metator"]);
+    assert!(String::from_utf8_lossy(&defaults.stdout).contains("[layout.master_stack]"));
+}

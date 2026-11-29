@@ -8,6 +8,9 @@ use serde::de::{self, SeqAccess, Visitor};
 use serde::ser::SerializeSeq;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use super::layout::LayoutKind;
+use super::workspaces::SnapZone;
+
 /// An app id or title pattern.
 ///
 /// `/.../` (slashes around it) is a regular expression, matched anywhere in
@@ -206,6 +209,20 @@ pub struct Rule {
     /// 0 (invisible) to 1 (opaque).
     #[serde(deserialize_with = "opt_opacity", skip_serializing_if = "Option::is_none")]
     pub opacity: Option<f64>,
+    /// The layout of the workspace the window opens on, when it is the first
+    /// window there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layout: Option<LayoutKind>,
+    /// Keep the window above the others.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub always_on_top: Option<bool>,
+    /// Show the window on every workspace of its output.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub all_workspaces: Option<bool>,
+    /// Open the window snapped to a zone of the usable area (its free
+    /// geometry).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub snap: Option<SnapZone>,
 }
 
 fn opt_workspace<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u32>, D::Error> {

@@ -1,0 +1,4 @@
+version = 1
+
+[layout.master_stack]
+ratio = 0.95

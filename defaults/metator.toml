@@ -15,6 +15,69 @@ default_width = 0.5
 gap = 8.0
 # Space between the layout and the screen edge, in logical pixels.
 outer_gap = 8.0
+# Where the view goes for the active column: "never" (scroll as little as
+# possible), "always" (keep it in the middle, also at the ends of the strip)
+# or "on-overflow" (centre it only when it would not be shown whole).
+centre = "never"
+# The widths cycle-column-width goes through, as fractions of the usable
+# width: one to eight, each 0.1 to 1, each larger than the one before. A third,
+# a half, two thirds and the whole width.
+presets = [0.3333333333333333, 0.5, 0.6666666666666666, 1.0]
+
+# The layouts: scrolling "columns", "master-stack", "monocle" (one window at a
+# time), "grid", "spiral" and "dwindle".
+[layout]
+# The layout new workspaces get.
+default = "columns"
+# What next-layout and previous-layout go through, in this order: at least
+# one layout, each at most once.
+cycle = ["columns", "master-stack", "monocle", "grid", "spiral", "dwindle"]
+
+# A master area beside a stack.
+[layout.master_stack]
+# The master area's share of the area (0.1 to 0.9).
+ratio = 0.55
+# How many windows the master area holds (0 to 64).
+masters = 1
+# The side the master area is on: "left", "top", "right" or "bottom".
+orientation = "left"
+
+# Spiral and dwindle.
+[layout.spiral]
+# Each split's share for the window it gives (0.1 to 0.9).
+ratio = 0.5
+
+# Free windows: stacking mode and floating windows.
+[stacking]
+# Snapping by dragging a window against an edge of its output: the left and
+# right edges give a half (a quarter in the top and bottom parts), the top
+# edge maximizes.
+snap = true
+# How near the edge the pointer must be, in logical pixels (0 to 256).
+snap_edge = 8
+# The part of a side edge's height, at its top and at its bottom, that makes a
+# quarter instead of a half (0 to 0.5).
+snap_corner = 0.25
+# How near, in logical pixels (0 to 256), an edge must come to another window's
+# edge or the output's to stick to it while a window moves or resizes; 0 turns
+# magnetic edges off.
+magnet = 12
+# Keep the size and place of a free window per app id, for the next one.
+remember = true
+# Where they are kept between runs, for example
+# "~/.local/state/victi/metator-windows.json". Empty: in memory only.
+state_file = ""
+
+# Named workspaces: none by default. Each [[workspaces]] is made at the top of
+# its output, in the order written, and stays when it is empty. focus-workspace
+# shows one by its name (workspace = "web"). A name is a word, not a number,
+# and is used once.
+#
+# [[workspaces]]
+# name = "web"
+# output = "DP-1"          # by connector name; without one, the first output
+#                          # that has none of the named workspaces yet
+# layout = "monocle"       # instead of [layout] default
 
 # Key bindings. If you write any [[bindings]], they replace this whole list.
 #
@@ -30,9 +93,26 @@ outer_gap = 8.0
 #         focus-output-left, focus-output-right, toggle-maximize,
 #         toggle-fullscreen, move-window-to-output-left,
 #         move-window-to-output-right, switcher-next, switcher-previous,
-#         toggle-overview, focus-workspace, spawn
+#         toggle-overview, focus-workspace, spawn,
+#         next-layout, previous-layout, set-layout,
+#         swap-left, swap-right, swap-up, swap-down,
+#         increase-masters, decrease-masters, rotate-layout,
+#         cycle-column-width, cycle-column-width-back, toggle-tabbed-column,
+#         centre-column, move-column-to-workspace-up,
+#         move-column-to-workspace-down, move-column-to-output-left,
+#         move-column-to-output-right, snap-left, snap-right, snap-up,
+#         snap-down, toggle-always-on-top, toggle-on-all-workspaces,
+#         move-workspace-to-output-left, move-workspace-to-output-right,
+#         focus-workspace-previous, move-to-scratchpad, toggle-scratchpad
 # command: only for "spawn": the program and its arguments.
-# workspace: only for "focus-workspace": the workspace number, from 1.
+# workspace: only for "focus-workspace": the workspace number, from 1, or the
+#            name of a workspace from [[workspaces]].
+# layout: only for "set-layout": one of the layouts of [layout].
+#
+# Not bound below: swap-left and swap-right (move-column-left and
+# move-column-right swap sideways), move-column-to-output-left and -right,
+# set-layout. Write a [[bindings]] for them, but then the list is yours: it
+# replaces the whole of this one.
 
 [[bindings]]
 chord = "Super+Q"
@@ -189,6 +269,110 @@ chord = "Super+9"
 action = "focus-workspace"
 workspace = 9
 
+# Layouts: the next and the previous one of the cycle, swapping with the
+# window above or below, the number of masters, turning the layout.
+[[bindings]]
+chord = "Super+Shift+Space"
+action = "next-layout"
+
+[[bindings]]
+chord = "Super+Ctrl+Space"
+action = "previous-layout"
+
+[[bindings]]
+chord = "Super+Shift+Up"
+action = "swap-up"
+
+[[bindings]]
+chord = "Super+Shift+Down"
+action = "swap-down"
+
+[[bindings]]
+chord = "Super+I"
+action = "increase-masters"
+
+[[bindings]]
+chord = "Super+Shift+I"
+action = "decrease-masters"
+
+[[bindings]]
+chord = "Super+O"
+action = "rotate-layout"
+
+# Columns: the next and previous preset width, tabs, centring, to another
+# workspace.
+[[bindings]]
+chord = "Super+R"
+action = "cycle-column-width"
+
+[[bindings]]
+chord = "Super+Shift+R"
+action = "cycle-column-width-back"
+
+[[bindings]]
+chord = "Super+W"
+action = "toggle-tabbed-column"
+
+[[bindings]]
+chord = "Super+C"
+action = "centre-column"
+
+[[bindings]]
+chord = "Super+Ctrl+Page_Up"
+action = "move-column-to-workspace-up"
+
+[[bindings]]
+chord = "Super+Ctrl+Page_Down"
+action = "move-column-to-workspace-down"
+
+# Free windows: snap to a half, a quarter, maximized, or back; stay on top;
+# show on every workspace.
+[[bindings]]
+chord = "Super+Alt+Left"
+action = "snap-left"
+
+[[bindings]]
+chord = "Super+Alt+Right"
+action = "snap-right"
+
+[[bindings]]
+chord = "Super+Alt+Up"
+action = "snap-up"
+
+[[bindings]]
+chord = "Super+Alt+Down"
+action = "snap-down"
+
+[[bindings]]
+chord = "Super+Shift+T"
+action = "toggle-always-on-top"
+
+[[bindings]]
+chord = "Super+Shift+A"
+action = "toggle-on-all-workspaces"
+
+# Workspaces: to the output on a side; back and forth.
+[[bindings]]
+chord = "Super+Alt+Shift+Left"
+action = "move-workspace-to-output-left"
+
+[[bindings]]
+chord = "Super+Alt+Shift+Right"
+action = "move-workspace-to-output-right"
+
+[[bindings]]
+chord = "Super+grave"
+action = "focus-workspace-previous"
+
+# The scratchpad: hide the focused window, bring it back where the focus is.
+[[bindings]]
+chord = "Super+Shift+minus"
+action = "move-to-scratchpad"
+
+[[bindings]]
+chord = "Super+S"
+action = "toggle-scratchpad"
+
 [[bindings]]
 chord = "Super+Return"
 action = "spawn"
@@ -261,6 +445,13 @@ action = "resize-window"
 #   maximized = false
 #   focus = true               take focus when the window opens
 #   opacity = 0.95             0 to 1
+#   layout = "monocle"         the layout of the workspace the window opens
+#                              on, when it is the first window there
+#   always_on_top = true       kept above the other windows
+#   all_workspaces = true      shown on every workspace of its output
+#   snap = "left"              opens snapped: "left", "right", "top-left",
+#                              "top-right", "bottom-left", "bottom-right" or
+#                              "maximize"
 #
 # [[rules]]
 # app_id = "org.gnome.*"

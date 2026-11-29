@@ -1,0 +1,11 @@
+version = 1
+
+[[workspaces]]
+name = "web"
+
+[[workspaces]]
+name = "mail"
+
+[[workspaces]]
+name = "web"
+layout = "grid"

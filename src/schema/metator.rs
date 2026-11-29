@@ -6,7 +6,9 @@ use std::str::FromStr;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
 use super::frames::FramesConfig;
+use super::layout::{Centre, LayoutConfig, LayoutKind};
 use super::rules::Rule;
+use super::workspaces::{StackingConfig, WorkspaceConfig};
 
 /// Which arrangement is active at start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -30,6 +32,12 @@ pub struct ColumnsConfig {
     /// Space between the layout and the screen edge, in logical pixels.
     #[serde(deserialize_with = "gap")]
     pub outer_gap: f64,
+    /// Where the view goes for the active column.
+    pub centre: Centre,
+    /// The widths `cycle-column-width` goes through, as fractions of the
+    /// usable width: 1 to 8, each 0.1 to 1, ascending.
+    #[serde(deserialize_with = "super::layout::presets")]
+    pub presets: Vec<f64>,
 }
 
 fn width<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
@@ -46,6 +54,8 @@ impl Default for ColumnsConfig {
             default_width: 0.5,
             gap: 8.0,
             outer_gap: 8.0,
+            centre: Centre::Never,
+            presets: vec![1.0 / 3.0, 0.5, 2.0 / 3.0, 1.0],
         }
     }
 }
@@ -279,6 +289,61 @@ pub enum Action {
     FocusWorkspace {
         workspace: u32,
     },
+    /// Show the named workspace (`[[workspaces]]`), wherever it is.
+    /// Written `action = "focus-workspace"`, `workspace = "web"`.
+    FocusWorkspaceNamed {
+        name: String,
+    },
+    /// The next layout of `[layout] cycle` on the focused workspace.
+    NextLayout,
+    PreviousLayout,
+    /// Give the focused workspace this layout.
+    SetLayout {
+        layout: LayoutKind,
+    },
+    /// Swap the focused window with its neighbour on that side (in the
+    /// scrolling columns, `move-column-left` and `-right` do the same
+    /// sideways).
+    SwapLeft,
+    SwapRight,
+    SwapUp,
+    SwapDown,
+    /// Master and stack: one more or one fewer window in the master area.
+    IncreaseMasters,
+    DecreaseMasters,
+    /// Turn the master area, or the first split of a spiral, a quarter.
+    RotateLayout,
+    /// The focused column takes the next, or the previous, width of
+    /// `[columns] presets`.
+    CycleColumnWidth,
+    CycleColumnWidthBack,
+    /// Show the windows of the focused column as tabs, or as a stack again.
+    ToggleTabbedColumn,
+    /// Centre the focused column once.
+    CentreColumn,
+    MoveColumnToWorkspaceUp,
+    MoveColumnToWorkspaceDown,
+    MoveColumnToOutputLeft,
+    MoveColumnToOutputRight,
+    /// Snap the focused free window to a half, a quarter, the whole area,
+    /// or back, from where it is.
+    SnapLeft,
+    SnapRight,
+    SnapUp,
+    SnapDown,
+    /// Keep the focused window above the others, or not.
+    ToggleAlwaysOnTop,
+    /// Show the focused window on every workspace of its output, or on its own.
+    ToggleOnAllWorkspaces,
+    /// Move the focused output's shown workspace to the output on that side.
+    MoveWorkspaceToOutputLeft,
+    MoveWorkspaceToOutputRight,
+    /// Back and forth: show the workspace this output showed before.
+    FocusWorkspacePrevious,
+    /// Hide the focused window in the scratchpad.
+    MoveToScratchpad,
+    /// Bring the scratchpad window where the focus is, or hide it again.
+    ToggleScratchpad,
     /// Run a program: the first element is the program, the rest its arguments.
     Spawn {
         command: Vec<String>,
@@ -318,6 +383,35 @@ enum ActionName {
     ToggleOverview,
     FocusWorkspace,
     Spawn,
+    NextLayout,
+    PreviousLayout,
+    SetLayout,
+    SwapLeft,
+    SwapRight,
+    SwapUp,
+    SwapDown,
+    IncreaseMasters,
+    DecreaseMasters,
+    RotateLayout,
+    CycleColumnWidth,
+    CycleColumnWidthBack,
+    ToggleTabbedColumn,
+    CentreColumn,
+    MoveColumnToWorkspaceUp,
+    MoveColumnToWorkspaceDown,
+    MoveColumnToOutputLeft,
+    MoveColumnToOutputRight,
+    SnapLeft,
+    SnapRight,
+    SnapUp,
+    SnapDown,
+    ToggleAlwaysOnTop,
+    ToggleOnAllWorkspaces,
+    MoveWorkspaceToOutputLeft,
+    MoveWorkspaceToOutputRight,
+    FocusWorkspacePrevious,
+    MoveToScratchpad,
+    ToggleScratchpad,
 }
 
 /// One entry of `[[bindings]]`.
@@ -334,13 +428,59 @@ struct RawBinding {
     action: ActionName,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     command: Option<Vec<String>>,
-    /// Only for `focus-workspace`: counts from 1.
-    #[serde(default, deserialize_with = "opt_workspace", skip_serializing_if = "Option::is_none")]
-    workspace: Option<u32>,
+    /// Only for `focus-workspace`: a number, counting from 1, or the name of
+    /// a workspace.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    workspace: Option<WorkspaceRef>,
+    /// Only for `set-layout`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    layout: Option<LayoutKind>,
 }
 
-fn opt_workspace<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u32>, D::Error> {
-    super::workspace_number(d).map(Some)
+/// The `workspace` of `focus-workspace`: `2` or `"web"`.
+enum WorkspaceRef {
+    Number(u32),
+    Name(String),
+}
+
+impl Serialize for WorkspaceRef {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self {
+            WorkspaceRef::Number(n) => s.serialize_u32(*n),
+            WorkspaceRef::Name(name) => s.serialize_str(name),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for WorkspaceRef {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct V;
+        impl de::Visitor<'_> for V {
+            type Value = WorkspaceRef;
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a workspace number from 1 or a workspace name")
+            }
+            fn visit_i64<E: de::Error>(self, v: i64) -> Result<WorkspaceRef, E> {
+                match u32::try_from(v) {
+                    Ok(n) if n >= 1 => Ok(WorkspaceRef::Number(n)),
+                    _ => Err(E::custom(format!(
+                        "workspace counts from 1 (and must fit in 32 bits), found {v}"
+                    ))),
+                }
+            }
+            fn visit_u64<E: de::Error>(self, v: u64) -> Result<WorkspaceRef, E> {
+                self.visit_i64(i64::try_from(v).unwrap_or(i64::MAX))
+            }
+            fn visit_str<E: de::Error>(self, v: &str) -> Result<WorkspaceRef, E> {
+                if v.trim().is_empty() {
+                    return Err(E::custom("workspace must not be empty"));
+                }
+                super::workspaces::check_name(v).map_err(E::custom)?;
+                Ok(WorkspaceRef::Name(v.to_owned()))
+            }
+        }
+        d.deserialize_any(V)
+    }
 }
 
 impl TryFrom<RawBinding> for Binding {
@@ -356,6 +496,11 @@ impl TryFrom<RawBinding> for Binding {
                 "binding \"{chord}\": only action \"focus-workspace\" takes a workspace"
             ));
         }
+        if r.layout.is_some() && r.action != N::SetLayout {
+            return Err(format!(
+                "binding \"{chord}\": only action \"set-layout\" takes a layout"
+            ));
+        }
         let action = match (r.action, r.command) {
             (N::Spawn, Some(command)) if !command.is_empty() && !command[0].is_empty() => Action::Spawn { command },
             (N::Spawn, _) => {
@@ -364,10 +509,21 @@ impl TryFrom<RawBinding> for Binding {
                 ));
             }
             (N::FocusWorkspace, _) => match r.workspace {
-                Some(workspace) => Action::FocusWorkspace { workspace },
+                Some(WorkspaceRef::Number(workspace)) => Action::FocusWorkspace { workspace },
+                Some(WorkspaceRef::Name(name)) => Action::FocusWorkspaceNamed { name },
                 None => {
                     return Err(format!(
-                        "binding \"{chord}\": action \"focus-workspace\" needs workspace = N (counting from 1)"
+                        "binding \"{chord}\": action \"focus-workspace\" needs workspace = N (counting from 1) or workspace = \"name\""
+                    ));
+                }
+            },
+            (N::SetLayout, _) => match r.layout {
+                Some(layout) => Action::SetLayout { layout },
+                None => {
+                    let known: Vec<&str> = LayoutKind::ALL.iter().map(|k| k.name()).collect();
+                    return Err(format!(
+                        "binding \"{chord}\": action \"set-layout\" needs layout = \"name\" (one of {})",
+                        known.join(", ")
                     ));
                 }
             },
@@ -399,6 +555,34 @@ impl TryFrom<RawBinding> for Binding {
             (N::SwitcherNext, None) => Action::SwitcherNext,
             (N::SwitcherPrevious, None) => Action::SwitcherPrevious,
             (N::ToggleOverview, None) => Action::ToggleOverview,
+            (N::NextLayout, None) => Action::NextLayout,
+            (N::PreviousLayout, None) => Action::PreviousLayout,
+            (N::SwapLeft, None) => Action::SwapLeft,
+            (N::SwapRight, None) => Action::SwapRight,
+            (N::SwapUp, None) => Action::SwapUp,
+            (N::SwapDown, None) => Action::SwapDown,
+            (N::IncreaseMasters, None) => Action::IncreaseMasters,
+            (N::DecreaseMasters, None) => Action::DecreaseMasters,
+            (N::RotateLayout, None) => Action::RotateLayout,
+            (N::CycleColumnWidth, None) => Action::CycleColumnWidth,
+            (N::CycleColumnWidthBack, None) => Action::CycleColumnWidthBack,
+            (N::ToggleTabbedColumn, None) => Action::ToggleTabbedColumn,
+            (N::CentreColumn, None) => Action::CentreColumn,
+            (N::MoveColumnToWorkspaceUp, None) => Action::MoveColumnToWorkspaceUp,
+            (N::MoveColumnToWorkspaceDown, None) => Action::MoveColumnToWorkspaceDown,
+            (N::MoveColumnToOutputLeft, None) => Action::MoveColumnToOutputLeft,
+            (N::MoveColumnToOutputRight, None) => Action::MoveColumnToOutputRight,
+            (N::SnapLeft, None) => Action::SnapLeft,
+            (N::SnapRight, None) => Action::SnapRight,
+            (N::SnapUp, None) => Action::SnapUp,
+            (N::SnapDown, None) => Action::SnapDown,
+            (N::ToggleAlwaysOnTop, None) => Action::ToggleAlwaysOnTop,
+            (N::ToggleOnAllWorkspaces, None) => Action::ToggleOnAllWorkspaces,
+            (N::MoveWorkspaceToOutputLeft, None) => Action::MoveWorkspaceToOutputLeft,
+            (N::MoveWorkspaceToOutputRight, None) => Action::MoveWorkspaceToOutputRight,
+            (N::FocusWorkspacePrevious, None) => Action::FocusWorkspacePrevious,
+            (N::MoveToScratchpad, None) => Action::MoveToScratchpad,
+            (N::ToggleScratchpad, None) => Action::ToggleScratchpad,
         };
         Ok(Binding { chord, action })
     }
@@ -407,42 +591,77 @@ impl TryFrom<RawBinding> for Binding {
 impl From<&Binding> for RawBinding {
     fn from(b: &Binding) -> Self {
         use ActionName as N;
-        let (action, command, workspace) = match &b.action {
-            Action::CloseWindow => (N::CloseWindow, None, None),
-            Action::FocusLeft => (N::FocusLeft, None, None),
-            Action::FocusRight => (N::FocusRight, None, None),
-            Action::FocusUp => (N::FocusUp, None, None),
-            Action::FocusDown => (N::FocusDown, None, None),
-            Action::MoveColumnLeft => (N::MoveColumnLeft, None, None),
-            Action::MoveColumnRight => (N::MoveColumnRight, None, None),
-            Action::ToggleMode => (N::ToggleMode, None, None),
-            Action::ToggleFloating => (N::ToggleFloating, None, None),
-            Action::SwitchWorkspaceUp => (N::SwitchWorkspaceUp, None, None),
-            Action::SwitchWorkspaceDown => (N::SwitchWorkspaceDown, None, None),
-            Action::ConsumeIntoColumnLeft => (N::ConsumeIntoColumnLeft, None, None),
-            Action::ConsumeIntoColumnRight => (N::ConsumeIntoColumnRight, None, None),
-            Action::ExpelFromColumn => (N::ExpelFromColumn, None, None),
-            Action::GrowColumn => (N::GrowColumn, None, None),
-            Action::ShrinkColumn => (N::ShrinkColumn, None, None),
-            Action::MoveWindowToWorkspaceUp => (N::MoveWindowToWorkspaceUp, None, None),
-            Action::MoveWindowToWorkspaceDown => (N::MoveWindowToWorkspaceDown, None, None),
-            Action::FocusOutputLeft => (N::FocusOutputLeft, None, None),
-            Action::FocusOutputRight => (N::FocusOutputRight, None, None),
-            Action::ToggleMaximize => (N::ToggleMaximize, None, None),
-            Action::ToggleFullscreen => (N::ToggleFullscreen, None, None),
-            Action::MoveWindowToOutputLeft => (N::MoveWindowToOutputLeft, None, None),
-            Action::MoveWindowToOutputRight => (N::MoveWindowToOutputRight, None, None),
-            Action::SwitcherNext => (N::SwitcherNext, None, None),
-            Action::SwitcherPrevious => (N::SwitcherPrevious, None, None),
-            Action::ToggleOverview => (N::ToggleOverview, None, None),
-            Action::FocusWorkspace { workspace } => (N::FocusWorkspace, None, Some(*workspace)),
-            Action::Spawn { command } => (N::Spawn, Some(command.clone()), None),
+        let (action, command, workspace, layout) = match &b.action {
+            Action::CloseWindow => (N::CloseWindow, None, None, None),
+            Action::FocusLeft => (N::FocusLeft, None, None, None),
+            Action::FocusRight => (N::FocusRight, None, None, None),
+            Action::FocusUp => (N::FocusUp, None, None, None),
+            Action::FocusDown => (N::FocusDown, None, None, None),
+            Action::MoveColumnLeft => (N::MoveColumnLeft, None, None, None),
+            Action::MoveColumnRight => (N::MoveColumnRight, None, None, None),
+            Action::ToggleMode => (N::ToggleMode, None, None, None),
+            Action::ToggleFloating => (N::ToggleFloating, None, None, None),
+            Action::SwitchWorkspaceUp => (N::SwitchWorkspaceUp, None, None, None),
+            Action::SwitchWorkspaceDown => (N::SwitchWorkspaceDown, None, None, None),
+            Action::ConsumeIntoColumnLeft => (N::ConsumeIntoColumnLeft, None, None, None),
+            Action::ConsumeIntoColumnRight => (N::ConsumeIntoColumnRight, None, None, None),
+            Action::ExpelFromColumn => (N::ExpelFromColumn, None, None, None),
+            Action::GrowColumn => (N::GrowColumn, None, None, None),
+            Action::ShrinkColumn => (N::ShrinkColumn, None, None, None),
+            Action::MoveWindowToWorkspaceUp => (N::MoveWindowToWorkspaceUp, None, None, None),
+            Action::MoveWindowToWorkspaceDown => (N::MoveWindowToWorkspaceDown, None, None, None),
+            Action::FocusOutputLeft => (N::FocusOutputLeft, None, None, None),
+            Action::FocusOutputRight => (N::FocusOutputRight, None, None, None),
+            Action::ToggleMaximize => (N::ToggleMaximize, None, None, None),
+            Action::ToggleFullscreen => (N::ToggleFullscreen, None, None, None),
+            Action::MoveWindowToOutputLeft => (N::MoveWindowToOutputLeft, None, None, None),
+            Action::MoveWindowToOutputRight => (N::MoveWindowToOutputRight, None, None, None),
+            Action::SwitcherNext => (N::SwitcherNext, None, None, None),
+            Action::SwitcherPrevious => (N::SwitcherPrevious, None, None, None),
+            Action::ToggleOverview => (N::ToggleOverview, None, None, None),
+            Action::NextLayout => (N::NextLayout, None, None, None),
+            Action::PreviousLayout => (N::PreviousLayout, None, None, None),
+            Action::SwapLeft => (N::SwapLeft, None, None, None),
+            Action::SwapRight => (N::SwapRight, None, None, None),
+            Action::SwapUp => (N::SwapUp, None, None, None),
+            Action::SwapDown => (N::SwapDown, None, None, None),
+            Action::IncreaseMasters => (N::IncreaseMasters, None, None, None),
+            Action::DecreaseMasters => (N::DecreaseMasters, None, None, None),
+            Action::RotateLayout => (N::RotateLayout, None, None, None),
+            Action::CycleColumnWidth => (N::CycleColumnWidth, None, None, None),
+            Action::CycleColumnWidthBack => (N::CycleColumnWidthBack, None, None, None),
+            Action::ToggleTabbedColumn => (N::ToggleTabbedColumn, None, None, None),
+            Action::CentreColumn => (N::CentreColumn, None, None, None),
+            Action::MoveColumnToWorkspaceUp => (N::MoveColumnToWorkspaceUp, None, None, None),
+            Action::MoveColumnToWorkspaceDown => (N::MoveColumnToWorkspaceDown, None, None, None),
+            Action::MoveColumnToOutputLeft => (N::MoveColumnToOutputLeft, None, None, None),
+            Action::MoveColumnToOutputRight => (N::MoveColumnToOutputRight, None, None, None),
+            Action::SnapLeft => (N::SnapLeft, None, None, None),
+            Action::SnapRight => (N::SnapRight, None, None, None),
+            Action::SnapUp => (N::SnapUp, None, None, None),
+            Action::SnapDown => (N::SnapDown, None, None, None),
+            Action::ToggleAlwaysOnTop => (N::ToggleAlwaysOnTop, None, None, None),
+            Action::ToggleOnAllWorkspaces => (N::ToggleOnAllWorkspaces, None, None, None),
+            Action::MoveWorkspaceToOutputLeft => (N::MoveWorkspaceToOutputLeft, None, None, None),
+            Action::MoveWorkspaceToOutputRight => (N::MoveWorkspaceToOutputRight, None, None, None),
+            Action::FocusWorkspacePrevious => (N::FocusWorkspacePrevious, None, None, None),
+            Action::MoveToScratchpad => (N::MoveToScratchpad, None, None, None),
+            Action::ToggleScratchpad => (N::ToggleScratchpad, None, None, None),
+            Action::FocusWorkspace { workspace } => {
+                (N::FocusWorkspace, None, Some(WorkspaceRef::Number(*workspace)), None)
+            }
+            Action::FocusWorkspaceNamed { name } => {
+                (N::FocusWorkspace, None, Some(WorkspaceRef::Name(name.clone())), None)
+            }
+            Action::SetLayout { layout } => (N::SetLayout, None, None, Some(*layout)),
+            Action::Spawn { command } => (N::Spawn, Some(command.clone()), None, None),
         };
         RawBinding {
             chord: b.chord.clone(),
             action,
             command,
             workspace,
+            layout,
         }
     }
 }
@@ -623,6 +842,12 @@ pub struct MetatorConfig {
     /// Arrangement at start.
     pub mode: Mode,
     pub columns: ColumnsConfig,
+    /// The layouts: which one new workspaces get, the cycle, their parameters.
+    pub layout: LayoutConfig,
+    /// Free windows: snapping, magnetic edges, remembered places.
+    pub stacking: StackingConfig,
+    /// Named workspaces, in the order written (the first is topmost).
+    pub workspaces: Vec<WorkspaceConfig>,
     pub bindings: Vec<Binding>,
     pub focus: FocusConfig,
     pub pointer_bindings: Vec<PointerBinding>,
@@ -681,6 +906,7 @@ impl MetatorConfig {
                 ));
             }
         }
+        super::workspaces::validate(&self.workspaces, source)?;
         self.frames.validate(source)
     }
 }
@@ -716,6 +942,9 @@ impl Default for MetatorConfig {
             version: super::default_version(),
             mode: Mode::Tiling,
             columns: ColumnsConfig::default(),
+            layout: LayoutConfig::default(),
+            stacking: StackingConfig::default(),
+            workspaces: Vec::new(),
             bindings: vec![
                 Binding::new("Super+Q", CloseWindow),
                 Binding::new("Super+Left", FocusLeft),
@@ -753,6 +982,32 @@ impl Default for MetatorConfig {
                 Binding::new("Super+7", FocusWorkspace { workspace: 7 }),
                 Binding::new("Super+8", FocusWorkspace { workspace: 8 }),
                 Binding::new("Super+9", FocusWorkspace { workspace: 9 }),
+                // metator's own: layouts, columns, snapping, workspaces and the
+                // scratchpad. Their chords are free of the ones above.
+                Binding::new("Super+Shift+Space", NextLayout),
+                Binding::new("Super+Ctrl+Space", PreviousLayout),
+                Binding::new("Super+Shift+Up", SwapUp),
+                Binding::new("Super+Shift+Down", SwapDown),
+                Binding::new("Super+I", IncreaseMasters),
+                Binding::new("Super+Shift+I", DecreaseMasters),
+                Binding::new("Super+O", RotateLayout),
+                Binding::new("Super+R", CycleColumnWidth),
+                Binding::new("Super+Shift+R", CycleColumnWidthBack),
+                Binding::new("Super+W", ToggleTabbedColumn),
+                Binding::new("Super+C", CentreColumn),
+                Binding::new("Super+Ctrl+Page_Up", MoveColumnToWorkspaceUp),
+                Binding::new("Super+Ctrl+Page_Down", MoveColumnToWorkspaceDown),
+                Binding::new("Super+Alt+Left", SnapLeft),
+                Binding::new("Super+Alt+Right", SnapRight),
+                Binding::new("Super+Alt+Up", SnapUp),
+                Binding::new("Super+Alt+Down", SnapDown),
+                Binding::new("Super+Shift+T", ToggleAlwaysOnTop),
+                Binding::new("Super+Shift+A", ToggleOnAllWorkspaces),
+                Binding::new("Super+Alt+Shift+Left", MoveWorkspaceToOutputLeft),
+                Binding::new("Super+Alt+Shift+Right", MoveWorkspaceToOutputRight),
+                Binding::new("Super+grave", FocusWorkspacePrevious),
+                Binding::new("Super+Shift+minus", MoveToScratchpad),
+                Binding::new("Super+S", ToggleScratchpad),
                 Binding::new(
                     "Super+Return",
                     Spawn {
