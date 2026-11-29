@@ -96,9 +96,9 @@ fn good_file_layers_over_defaults() {
     let w = &c.components["widgets"];
     assert!(w.enabled, "enabled defaults to true");
     assert_eq!(w.scene, "/usr/share/victi/widgets.scn");
-    let o = &c.components["osd"];
+    let o = &c.components["dock"];
     assert!(!o.enabled);
-    assert_eq!(o.scene, "osd.scn");
+    assert_eq!(o.scene, "dock.scn");
 }
 
 #[test]

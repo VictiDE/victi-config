@@ -1,0 +1,5 @@
+version = 1
+
+[clipboard]
+max_entries = 50
+max_bytes = 1024

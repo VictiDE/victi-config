@@ -1,5 +1,6 @@
-//! `shell.toml`: what the shell shows (bar, notifications, launcher), when
-//! the screen locks and the extra scenes its supervisor starts.
+//! `shell.toml`: what the shell shows (bar, notifications, launcher, and the
+//! features of `features.rs`), when the screen locks and the extra scenes its
+//! supervisor starts.
 
 use std::borrow::Borrow;
 use std::collections::BTreeMap;
@@ -9,6 +10,10 @@ use std::time::Duration;
 
 use serde::de::{self, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+use super::features::{
+    ClipboardConfig, HostConfig, OsdConfig, ScreenshotConfig, SessionConfig, WallpaperConfig, WallpaperMode,
+};
 
 // ------------------------------------------------------------------ bar ---
 
@@ -159,7 +164,7 @@ fn bar_height<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
 const STRFTIME: &str = "aAbBcCdDeFgGhHIjmMnpPrRStTuUVwWxXyYzZ%";
 
 /// Checks a strftime string: non-empty, and every `%` starts a known conversion.
-fn check_strftime(s: &str) -> Result<(), String> {
+pub(super) fn check_strftime(s: &str) -> Result<(), String> {
     if s.is_empty() {
         return Err("format must not be empty".to_owned());
     }
@@ -452,6 +457,10 @@ pub struct ComponentConfig {
     pub scene: String,
 }
 
+/// The names of the built-in features: each is a table of its own (and
+/// `host` a key of `[shell]`), so none of them is a name of `[components]`.
+pub const BUILTIN_COMPONENTS: [&str; 6] = ["wallpaper", "osd", "session", "screenshot", "clipboard", "host"];
+
 // ---------------------------------------------------------------- whole ---
 
 /// The whole of `shell.toml`.
@@ -464,6 +473,13 @@ pub struct ShellConfig {
     pub notifications: NotificationsConfig,
     pub launcher: LauncherConfig,
     pub lock: LockConfig,
+    pub wallpaper: WallpaperConfig,
+    pub osd: OsdConfig,
+    pub session: SessionConfig,
+    pub screenshot: ScreenshotConfig,
+    pub clipboard: ClipboardConfig,
+    /// How the shell runs its scenes (`[shell]`).
+    pub shell: HostConfig,
     /// Extra scenes the supervisor starts, by name.
     pub components: BTreeMap<ComponentName, ComponentConfig>,
 }
@@ -476,6 +492,12 @@ impl Default for ShellConfig {
             notifications: NotificationsConfig::default(),
             launcher: LauncherConfig::default(),
             lock: LockConfig::default(),
+            wallpaper: WallpaperConfig::default(),
+            osd: OsdConfig::default(),
+            session: SessionConfig::default(),
+            screenshot: ScreenshotConfig::default(),
+            clipboard: ClipboardConfig::default(),
+            shell: HostConfig::default(),
             components: BTreeMap::new(),
         }
     }
@@ -485,6 +507,7 @@ impl ShellConfig {
     /// Checks that cannot be expressed per field. Returns the message and the
     /// byte offset in `source` to report it at.
     pub(crate) fn validate(&self, source: &str) -> Result<(), (String, usize)> {
+        self.validate_features(source)?;
         let lists = [
             &self.bar.modules_left,
             &self.bar.modules_center,
@@ -516,6 +539,74 @@ impl ShellConfig {
                 });
             }
             seen.push(*m);
+        }
+        Ok(())
+    }
+}
+
+/// The byte offset of the first line of `source` that starts with `prefix`
+/// (after spaces), else of the first `fallback`, else 0.
+fn offset_of(source: &str, prefix: &str, fallback: &str) -> usize {
+    super::line_offsets(source, prefix)
+        .first()
+        .copied()
+        .or_else(|| source.find(fallback))
+        .unwrap_or(0)
+}
+
+impl ShellConfig {
+    /// The rules of the wallpaper and of the names of `[components]`.
+    fn validate_features(&self, source: &str) -> Result<(), (String, usize)> {
+        for name in self.components.keys() {
+            if BUILTIN_COMPONENTS.contains(&name.as_str()) {
+                let at = super::line_offsets(source, name.as_str())
+                    .into_iter()
+                    .find(|&i| source[i + name.as_str().len()..].trim_start().starts_with('='))
+                    .unwrap_or(0);
+                let how = if name.as_str() == "host" {
+                    "[shell] host = false".to_owned()
+                } else {
+                    format!("[{name}] enabled = false")
+                };
+                return Err((
+                    format!(
+                        "\"{name}\" is a built-in feature of the shell, not a component to start (to turn it off use {how})"
+                    ),
+                    at,
+                ));
+            }
+        }
+        let w = &self.wallpaper;
+        if w.mode == WallpaperMode::Picture && w.path.trim().is_empty() {
+            return Err((
+                "wallpaper: mode = \"picture\" needs a path".to_owned(),
+                offset_of(source, "[wallpaper]", "mode"),
+            ));
+        }
+        for (name, o) in &w.outputs {
+            let header = format!("[wallpaper.outputs.{name}");
+            let header_quoted = format!("[wallpaper.outputs.\"{name}\"");
+            let at = super::line_offsets(source, &header)
+                .into_iter()
+                .chain(super::line_offsets(source, &header_quoted))
+                // The inline form: `DP-1 = { ... }` under `[wallpaper.outputs]`.
+                .chain(super::line_offsets(source, &format!("{name} =")))
+                .chain(super::line_offsets(source, &format!("\"{name}\" =")))
+                .next()
+                .or_else(|| source.find(&format!("\"{name}\"")))
+                .unwrap_or(0);
+            if name.trim().is_empty() {
+                return Err((
+                    "wallpaper: an output needs a name (its connector, such as DP-1)".to_owned(),
+                    at,
+                ));
+            }
+            if o.mode == WallpaperMode::Picture && o.path.trim().is_empty() {
+                return Err((
+                    format!("wallpaper: output \"{name}\" has mode = \"picture\" and needs a path"),
+                    at,
+                ));
+            }
         }
         Ok(())
     }

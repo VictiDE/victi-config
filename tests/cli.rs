@@ -190,3 +190,60 @@ fn check_the_layout_files() {
     let defaults = run(&["defaults", "metator"]);
     assert!(String::from_utf8_lossy(&defaults.stdout).contains("[layout.master_stack]"));
 }
+
+#[test]
+fn the_shell_defaults_show_the_features() {
+    let shell = run(&["defaults", "shell"]);
+    let text = String::from_utf8_lossy(&shell.stdout);
+    for part in [
+        "[wallpaper]",
+        "mode = \"generated\"",
+        "[wallpaper.outputs.DP-1]",
+        "[osd]",
+        "timeout_ms = 1600",
+        "[session]",
+        "countdown = 10",
+        "lock_command = [\"victi-lock\"]",
+        "[screenshot]",
+        "file_name = \"Screenshot_%Y-%m-%d_%H-%M-%S.png\"",
+        "[clipboard]",
+        "max_bytes = 67108864",
+        "[shell]",
+        "host = true",
+    ] {
+        assert!(text.contains(part), "{part}");
+    }
+    let metator = run(&["defaults", "metator"]);
+    let text = String::from_utf8_lossy(&metator.stdout);
+    for part in [
+        "XF86AudioMicMute",
+        "Super+Shift+S",
+        "Super+Escape",
+        "Super+V",
+        "\"screenshot\"",
+    ] {
+        assert!(text.contains(part), "{part}");
+    }
+}
+
+#[test]
+fn check_the_feature_files() {
+    let ok = run(&["check", &files("good-shell-features.toml")]);
+    assert!(ok.status.success(), "{}", String::from_utf8_lossy(&ok.stderr));
+    for (name, at) in [
+        (
+            "bad-shell-wallpaper-picture.toml",
+            "bad-shell-wallpaper-picture.toml:6:",
+        ),
+        ("bad-shell-clipboard-bytes.toml", "bad-shell-clipboard-bytes.toml:5:"),
+        (
+            "bad-shell-component-builtin.toml",
+            "bad-shell-component-builtin.toml:4:",
+        ),
+    ] {
+        let bad = run(&["check", &files(name)]);
+        assert!(!bad.status.success(), "{name}");
+        let stderr = String::from_utf8_lossy(&bad.stderr);
+        assert!(stderr.contains(at), "{stderr}");
+    }
+}

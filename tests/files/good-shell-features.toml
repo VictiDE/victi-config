@@ -1,0 +1,41 @@
+version = 1
+
+[wallpaper]
+mode = "picture"
+path = "~/Pictures/wall.jpg"
+fit = "contain"
+background = "#102030"
+span = true
+
+[wallpaper.outputs.DP-1]
+mode = "color"
+color = "#336699"
+
+[wallpaper.outputs."HDMI-A-1"]
+mode = "picture"
+path = "/usr/share/backgrounds/tall.png"
+fit = "tile"
+
+[osd]
+timeout_ms = 2500
+step = 10
+
+[session]
+countdown = 20
+lock_command = ["loginctl", "lock-session"]
+actions = ["lock", "suspend", "poweroff"]
+
+[screenshot]
+folder = "~/Shots"
+file_name = "shot-%F-%H%M%S.png"
+copy = false
+notify = false
+
+[clipboard]
+max_entries = 100
+max_bytes = 10485760
+clear_on_lock = false
+keep_pictures = false
+
+[shell]
+host = false

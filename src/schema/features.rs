@@ -1,0 +1,426 @@
+//! `shell.toml`: the features of the shell that are not its bar: the
+//! wallpaper, the on-screen display, the session menu, the screenshot tool,
+//! the clipboard history, and how the shell runs its scenes.
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::str::FromStr;
+
+use serde::de::{self, Deserializer};
+use serde::{Deserialize, Serialize, Serializer};
+
+use super::shared::Color;
+
+// ------------------------------------------------------------ wallpaper ---
+
+/// What a wallpaper shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum WallpaperMode {
+    /// The shell's own: a soft gradient in the accent's family.
+    #[default]
+    Generated,
+    /// A picture (`path`), fitted as `fit` says.
+    Picture,
+    /// A plain colour (`color`).
+    Color,
+}
+
+/// How a picture fills an output.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum WallpaperFit {
+    /// The whole output, the picture cut to its shape.
+    #[default]
+    Cover,
+    /// The whole picture, on `background` where it does not reach.
+    Contain,
+    /// At its own pixels, in the middle.
+    Center,
+    /// At its own pixels, repeated.
+    Tile,
+}
+
+/// A colour, or `""` for none.
+fn colour_or_empty<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Color>, D::Error> {
+    let v = String::deserialize(d)?;
+    if v.is_empty() {
+        Ok(None)
+    } else {
+        v.parse().map(Some).map_err(de::Error::custom)
+    }
+}
+
+fn colour_or_empty_out<S: Serializer>(c: &Option<Color>, s: S) -> Result<S::Ok, S::Error> {
+    match c {
+        Some(c) => s.collect_str(c),
+        None => s.serialize_str(""),
+    }
+}
+
+fn default_wallpaper_colour() -> Color {
+    Color::rgb(0x1e, 0x21, 0x27)
+}
+
+/// What one output (or all of them) shows: the keys of `[wallpaper]` and of
+/// each `[wallpaper.outputs.NAME]`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct WallpaperOutput {
+    pub mode: WallpaperMode,
+    /// The picture, for `mode = "picture"`. A leading `~` is the home
+    /// directory. Not checked here: a picture that is missing or cannot be
+    /// read is the shell's to report when it shows it.
+    pub path: String,
+    pub fit: WallpaperFit,
+    /// The colour of `mode = "color"`.
+    pub color: Color,
+    /// What lies round a contained or centred picture; `""`: the picture's
+    /// own mean colour, darkened.
+    #[serde(deserialize_with = "colour_or_empty", serialize_with = "colour_or_empty_out")]
+    pub background: Option<Color>,
+}
+
+impl Default for WallpaperOutput {
+    fn default() -> Self {
+        WallpaperOutput {
+            mode: WallpaperMode::Generated,
+            path: String::new(),
+            fit: WallpaperFit::Cover,
+            color: default_wallpaper_colour(),
+            background: None,
+        }
+    }
+}
+
+/// The `[wallpaper]` table: the choice for every output, and the ones outputs
+/// make for themselves.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct WallpaperConfig {
+    pub enabled: bool,
+    pub mode: WallpaperMode,
+    /// The picture, for `mode = "picture"`; see [`WallpaperOutput::path`].
+    pub path: String,
+    pub fit: WallpaperFit,
+    /// The colour of `mode = "color"`.
+    pub color: Color,
+    /// What lies round a contained or centred picture; `""`: its mean colour.
+    #[serde(deserialize_with = "colour_or_empty", serialize_with = "colour_or_empty_out")]
+    pub background: Option<Color>,
+    /// One picture laid across the rectangle of every output (the outputs
+    /// that have no choice of their own), each showing its part.
+    pub span: bool,
+    /// An output's own choice, by its connector name (`[wallpaper.outputs.DP-1]`):
+    /// the same keys as above except `enabled` and `span`; keys it leaves out
+    /// take the defaults, not this table's values.
+    pub outputs: BTreeMap<String, WallpaperOutput>,
+}
+
+impl Default for WallpaperConfig {
+    fn default() -> Self {
+        let d = WallpaperOutput::default();
+        WallpaperConfig {
+            enabled: true,
+            mode: d.mode,
+            path: d.path,
+            fit: d.fit,
+            color: d.color,
+            background: d.background,
+            span: false,
+            outputs: BTreeMap::new(),
+        }
+    }
+}
+
+impl WallpaperConfig {
+    /// The choice made for every output.
+    pub fn choice(&self) -> WallpaperOutput {
+        WallpaperOutput {
+            mode: self.mode,
+            path: self.path.clone(),
+            fit: self.fit,
+            color: self.color,
+            background: self.background,
+        }
+    }
+
+    /// The choice for the output with this connector name: its own, else the
+    /// common one.
+    pub fn choice_for(&self, output: &str) -> WallpaperOutput {
+        self.outputs.get(output).cloned().unwrap_or_else(|| self.choice())
+    }
+}
+
+// ------------------------------------------------------------------ osd ---
+
+fn osd_timeout<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    super::ranged_int(d, "timeout_ms", 100, 60_000)
+}
+
+fn osd_step<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    super::ranged_int(d, "step", 1, 25)
+}
+
+/// The `[osd]` table: the on-screen display of the volume, the backlight and
+/// the keyboard's state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct OsdConfig {
+    pub enabled: bool,
+    /// How long it stays after the last change, in milliseconds, 100 to 60000.
+    #[serde(deserialize_with = "osd_timeout")]
+    pub timeout_ms: u32,
+    /// Per cent a volume or brightness key moves, 1 to 25.
+    #[serde(deserialize_with = "osd_step")]
+    pub step: u32,
+}
+
+impl Default for OsdConfig {
+    fn default() -> Self {
+        OsdConfig {
+            enabled: true,
+            timeout_ms: 1600,
+            step: 5,
+        }
+    }
+}
+
+// -------------------------------------------------------------- session ---
+
+/// What the session menu can do. The words are the ones of
+/// `victi-shell msg session ACTION`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SessionAction {
+    Lock,
+    Logout,
+    Suspend,
+    Hibernate,
+    Reboot,
+    Poweroff,
+}
+
+impl SessionAction {
+    /// Every action, in the order the menu shows them.
+    pub const ALL: [SessionAction; 6] = [
+        SessionAction::Lock,
+        SessionAction::Logout,
+        SessionAction::Suspend,
+        SessionAction::Hibernate,
+        SessionAction::Reboot,
+        SessionAction::Poweroff,
+    ];
+
+    /// The name used in the file.
+    pub const fn name(self) -> &'static str {
+        match self {
+            SessionAction::Lock => "lock",
+            SessionAction::Logout => "logout",
+            SessionAction::Suspend => "suspend",
+            SessionAction::Hibernate => "hibernate",
+            SessionAction::Reboot => "reboot",
+            SessionAction::Poweroff => "poweroff",
+        }
+    }
+}
+
+impl FromStr for SessionAction {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        SessionAction::ALL.into_iter().find(|a| a.name() == s).ok_or_else(|| {
+            let known: Vec<&str> = SessionAction::ALL.iter().map(|a| a.name()).collect();
+            format!("unknown session action \"{s}\" (known: {})", known.join(", "))
+        })
+    }
+}
+
+impl fmt::Display for SessionAction {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+impl Serialize for SessionAction {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.name())
+    }
+}
+
+impl<'de> Deserialize<'de> for SessionAction {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        String::deserialize(d)?.parse().map_err(de::Error::custom)
+    }
+}
+
+fn countdown<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    super::ranged_int(d, "countdown", 1, 300)
+}
+
+fn lock_command<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    let v = Vec::<String>::deserialize(d)?;
+    if v.first().is_none_or(|p| p.trim().is_empty()) {
+        Err(de::Error::custom("lock_command needs a non-empty command"))
+    } else {
+        Ok(v)
+    }
+}
+
+fn session_actions<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<SessionAction>, D::Error> {
+    let v = Vec::<SessionAction>::deserialize(d)?;
+    if v.is_empty() {
+        return Err(de::Error::custom(
+            "actions must not be an empty list (turn the menu off with enabled = false)",
+        ));
+    }
+    for (i, a) in v.iter().enumerate() {
+        if v[..i].contains(a) {
+            return Err(de::Error::custom(format!(
+                "session action \"{a}\" is listed more than once"
+            )));
+        }
+    }
+    Ok(v)
+}
+
+/// The `[session]` table: the menu with lock, log out, suspend and the rest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SessionConfig {
+    pub enabled: bool,
+    /// Seconds before log out, restart and power off go ahead on their own, 1 to 300.
+    #[serde(deserialize_with = "countdown")]
+    pub countdown: u32,
+    /// The program and its arguments that lock the screen.
+    #[serde(deserialize_with = "lock_command")]
+    pub lock_command: Vec<String>,
+    /// The actions offered: the others are dimmed (hibernate is left out) and
+    /// refused when asked for with `victi-shell msg session ACTION`.
+    #[serde(deserialize_with = "session_actions")]
+    pub actions: Vec<SessionAction>,
+}
+
+impl Default for SessionConfig {
+    fn default() -> Self {
+        SessionConfig {
+            enabled: true,
+            countdown: 10,
+            lock_command: vec!["victi-lock".to_owned()],
+            actions: SessionAction::ALL.to_vec(),
+        }
+    }
+}
+
+impl SessionConfig {
+    /// Whether the menu offers `action`.
+    pub fn offers(&self, action: SessionAction) -> bool {
+        self.actions.contains(&action)
+    }
+}
+
+// ----------------------------------------------------------- screenshot ---
+
+/// Checks a file name pattern: a strftime string for a PNG file's name.
+fn check_file_name(s: &str) -> Result<(), String> {
+    super::shell::check_strftime(s).map_err(|e| e.replace("format", "file_name"))?;
+    if s.contains('/') || s.contains('\0') {
+        return Err(format!("file_name is a file name, not a path: no \"/\" in \"{s}\""));
+    }
+    if !s.to_ascii_lowercase().ends_with(".png") {
+        return Err(format!(
+            "file_name must end in \".png\" (screenshots are PNG files), found \"{s}\""
+        ));
+    }
+    Ok(())
+}
+
+fn file_name<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    let v = String::deserialize(d)?;
+    check_file_name(&v).map(|()| v).map_err(de::Error::custom)
+}
+
+/// The `[screenshot]` table.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ScreenshotConfig {
+    pub enabled: bool,
+    /// Where pictures are saved; a leading `~` is the home directory. `""`:
+    /// `$XDG_PICTURES_DIR/Screenshots`, else the pictures folder of
+    /// `user-dirs.dirs`, else `~/Pictures/Screenshots`. Created when needed.
+    pub folder: String,
+    /// The file name, as a strftime string in local time, ending in `.png`
+    /// (`-2`, `-3` … is added before it when the name is taken).
+    #[serde(deserialize_with = "file_name")]
+    pub file_name: String,
+    /// Put the picture on the clipboard.
+    pub copy: bool,
+    /// Say with a notification that it is saved (a failure is always said).
+    pub notify: bool,
+}
+
+impl Default for ScreenshotConfig {
+    fn default() -> Self {
+        ScreenshotConfig {
+            enabled: true,
+            folder: String::new(),
+            file_name: "Screenshot_%Y-%m-%d_%H-%M-%S.png".to_owned(),
+            copy: true,
+            notify: true,
+        }
+    }
+}
+
+// ------------------------------------------------------------ clipboard ---
+
+fn max_entries<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    super::ranged_int(d, "max_entries", 1, 1000)
+}
+
+fn max_bytes<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    super::ranged_int(d, "max_bytes", 1 << 20, 1 << 30)
+}
+
+/// The `[clipboard]` table: the history of what was copied.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ClipboardConfig {
+    pub enabled: bool,
+    /// Entries kept, 1 to 1000; the oldest go first.
+    #[serde(deserialize_with = "max_entries")]
+    pub max_entries: u32,
+    /// All entries together, in bytes, 1 MiB to 1 GiB.
+    #[serde(deserialize_with = "max_bytes")]
+    pub max_bytes: u32,
+    /// Forget the history when the session locks.
+    pub clear_on_lock: bool,
+    /// Keep pictures too; off keeps text only.
+    pub keep_pictures: bool,
+}
+
+impl Default for ClipboardConfig {
+    fn default() -> Self {
+        ClipboardConfig {
+            enabled: true,
+            max_entries: 50,
+            max_bytes: 64 << 20,
+            clear_on_lock: true,
+            keep_pictures: true,
+        }
+    }
+}
+
+// ----------------------------------------------------------------- host ---
+
+/// The `[shell]` table: how the shell runs its scenes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct HostConfig {
+    /// Run the scenes inside shared `scaena host` processes (two); false: a
+    /// process for each scene.
+    pub host: bool,
+}
+
+impl Default for HostConfig {
+    fn default() -> Self {
+        HostConfig { host: true }
+    }
+}

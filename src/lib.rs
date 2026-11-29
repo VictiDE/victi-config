@@ -15,6 +15,10 @@ pub mod watch;
 
 pub use error::{ConfigError, ErrorKind};
 pub use load::{ConfigFile, config_dir, load_dir, load_file, load_str};
+pub use schema::features::{
+    ClipboardConfig, HostConfig, OsdConfig, ScreenshotConfig, SessionAction, SessionConfig, WallpaperConfig,
+    WallpaperFit, WallpaperMode, WallpaperOutput,
+};
 pub use schema::frames::{FrameButton, FrameButtons, FrameRule, FramesConfig, TiledFrame};
 pub use schema::layout::{Centre, LayoutConfig, LayoutKind, MasterStackConfig, Orientation, SpiralConfig};
 pub use schema::limen::{
@@ -28,8 +32,8 @@ pub use schema::metator::{
 pub use schema::rules::{Pattern, Rule, RulePosition, WindowSize};
 pub use schema::shared::{Appearance, Color, Scheme, SharedConfig};
 pub use schema::shell::{
-    BarConfig, BarModule, BarOutputs, BarPosition, ClockConfig, ComponentConfig, ComponentName, Corner, LauncherConfig,
-    LockConfig, NotificationsConfig, ShellConfig,
+    BUILTIN_COMPONENTS, BarConfig, BarModule, BarOutputs, BarPosition, ClockConfig, ComponentConfig, ComponentName,
+    Corner, LauncherConfig, LockConfig, NotificationsConfig, ShellConfig,
 };
 pub use schema::workspaces::{SnapZone, StackingConfig, WorkspaceConfig};
 pub use watch::{ConfigEvent, WatchHandle, watch, watch_channel, watch_with};

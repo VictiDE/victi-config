@@ -26,4 +26,4 @@ pam_service = "system-local-login"
 
 [components]
 widgets = { scene = "/usr/share/victi/widgets.scn" }
-osd = { enabled = false, scene = "osd.scn" }
+dock = { enabled = false, scene = "dock.scn" }

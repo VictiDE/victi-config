@@ -1,0 +1,4 @@
+version = 1
+
+[components]
+osd = { enabled = false, scene = "osd/osd.scn" }

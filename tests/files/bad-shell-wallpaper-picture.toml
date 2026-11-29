@@ -1,0 +1,8 @@
+version = 1
+
+[wallpaper]
+fit = "cover"
+
+[wallpaper.outputs.DP-1]
+mode = "picture"
+fit = "tile"
