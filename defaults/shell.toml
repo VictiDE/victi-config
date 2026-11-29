@@ -1,4 +1,4 @@
-# shell.toml: the shell (bar, notifications, launcher).
+# shell.toml: the shell (bar, notifications, launcher, lock).
 # Every key is optional; what is missing takes the value shown here.
 # Unknown keys are an error, so a typo is noticed.
 
@@ -38,6 +38,15 @@ max_visible = 5
 enabled = true
 # The program and its arguments, for entries that run in a terminal.
 terminal = ["foot"]
+
+[lock]
+# Lock the screen after this many seconds without input (0 to 86400); 0 never.
+idle_after = 300
+# The PAM service the lock screen checks the password with: a file name in
+# /etc/pam.d.
+pam_service = "victi-lock"
+# Lock before the system suspends or hibernates.
+lock_before_sleep = true
 
 # Extra scenes the supervisor starts. None by default. `scene` is required.
 #

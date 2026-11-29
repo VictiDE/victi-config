@@ -13,7 +13,7 @@ All under `~/.config/victi/`. A missing file means defaults.
 | `victi.toml` | everything | appearance shared by all parts: light or dark, accent colour, font, font size, reduced motion, high contrast |
 | `limen.toml` | `limen` | input devices and keyboard layouts, outputs (mode, scale, position, VRR), cursor, motion, renderer, Xwayland |
 | `metator.toml` | `metator` | key and pointer bindings, layout parameters, focus options, window rules, window frames, the starting mode |
-| `shell.toml` | `victi-shell` | bar contents, notification behaviour, launcher, extra components (lock timeouts are not defined yet) |
+| `shell.toml` | `victi-shell` | bar contents, notification behaviour, launcher, screen lock, extra components |
 
 ## Layout
 
@@ -223,7 +223,7 @@ An entry needs at least one of `name`, `make`, `model`, `serial`, and every one 
 
 ## `shell.toml`
 
-The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `launcher` and `components`. The commented default file is `defaults/shell.toml`.
+The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `launcher`, `lock` and `components`. The commented default file is `defaults/shell.toml`.
 
 | Key | Values | Default |
 |---|---|---|
@@ -240,12 +240,17 @@ The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `lau
 | `max_visible` | 1 to 20 | 5 |
 | `[launcher]` `enabled` | bool | true |
 | `terminal` | the program and its arguments, a list | `["foot"]` |
+| `[lock]` `idle_after` | seconds without input before the screen locks, 0 to 86400; 0 never | 300 |
+| `pam_service` | the PAM service the lock screen checks the password with: a file name in `/etc/pam.d` (letters, digits, `-`, `_`, `.`, not starting with `.`, at most 255 bytes) | `"victi-lock"` |
+| `lock_before_sleep` | bool: lock before the system suspends or hibernates | true |
 | `[components]` | `name = { enabled = true, scene = "path" }`; names are letters, digits, `-` and `_`; `scene` is required, `enabled` defaults to true | empty |
 
 Modules: the bar in `victi-shell/bar/` shows the clock only today, so that is the default; the other names are accepted so a file written for the bars to come is valid. A file that sets a side keeps the defaults of the sides it does not set, so moving `clock` to `modules_left` also needs `modules_center = []`; the error says so. The scene path of a component is not checked here; the supervisor resolves it.
 
+`[lock]` is `LockConfig { idle_after, pam_service, lock_before_sleep }`; `idle_timeout()` gives `idle_after` as an `Option<Duration>`, `None` for 0. This crate only defines the keys: the launcher (idle and sleep) and `victi-lock` (PAM) read them. Whether the PAM service file exists is not checked here, since the file is read on the machine that locks.
+
 ## Open
 
-- Lock-screen keys of `shell.toml`; per-device input rules in `limen.toml` (today one `[input.pointer]` and one `[input.touchpad]` for all devices).
+- Per-device input rules in `limen.toml` (today one `[input.pointer]` and one `[input.touchpad]` for all devices).
 - Gesture bindings. Rule matchers beyond app id and title (window role, whether a window is a dialog).
 - Where per-monitor workspace names and rules go when Luau scripting arrives.

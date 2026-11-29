@@ -43,6 +43,15 @@ fn defaults() {
     assert_eq!((c.notifications.timeout_ms, c.notifications.max_visible), (5000, 5));
     assert!(c.launcher.enabled);
     assert_eq!(c.launcher.terminal, ["foot"]);
+    assert_eq!(
+        c.lock,
+        LockConfig {
+            idle_after: 300,
+            pam_service: "victi-lock".into(),
+            lock_before_sleep: true
+        }
+    );
+    assert_eq!(c.lock.idle_timeout(), Some(std::time::Duration::from_secs(300)));
     assert!(c.components.is_empty());
 }
 
@@ -71,6 +80,10 @@ fn good_file_layers_over_defaults() {
     assert_eq!(c.notifications.position, Corner::BottomLeft);
     assert_eq!((c.notifications.timeout_ms, c.notifications.max_visible), (0, 3));
     assert_eq!(c.launcher.terminal, ["foot", "--app-id", "launcher"]);
+    assert_eq!(c.lock.idle_after, 0);
+    assert_eq!(c.lock.idle_timeout(), None, "0 never locks when idle");
+    assert_eq!(c.lock.pam_service, "system-local-login");
+    assert!(c.lock.lock_before_sleep, "unset key keeps its default");
     assert_eq!(c.components.len(), 2);
     let w = &c.components["widgets"];
     assert!(w.enabled, "enabled defaults to true");
@@ -95,6 +108,10 @@ fn bad_files_report_the_line() {
     let e = load_file::<ShellConfig>(&file("bad-shell-component.toml")).unwrap_err();
     assert_eq!(e.line, Some(4));
     assert!(e.message.contains("missing field `scene`"), "{e}");
+    let e = load_file::<ShellConfig>(&file("bad-shell-lock-pam-service.toml")).unwrap_err();
+    assert_eq!(e.line, Some(5));
+    assert!(e.message.contains("pam_service is the name of a file in /etc/pam.d"), "{e}");
+    assert!(e.to_string().contains("bad-shell-lock-pam-service.toml:5:"), "{e}");
 }
 
 #[test]
@@ -104,6 +121,7 @@ fn unknown_keys_are_errors_in_every_table() {
     bad("[bar.clock]\nseconds = true", 2, "unknown field `seconds`");
     bad("[notifications]\ncorner = \"top-left\"", 2, "unknown field `corner`");
     bad("[launcher]\nterm = [\"x\"]", 2, "unknown field `term`");
+    bad("[lock]\nidle-after = 60", 2, "unknown field `idle-after`");
     bad("[components]\nw = { scene = \"a\", extra = 1 }", 2, "unknown field `extra`");
 }
 
@@ -227,4 +245,43 @@ fn serialised_values_round_trip() {
     let c = load_file::<ShellConfig>(&file("good-shell.toml")).unwrap();
     let text = toml::to_string(&c).unwrap();
     assert_eq!(good(&text), c, "{text}");
+}
+
+#[test]
+fn lock_rules() {
+    assert_eq!(good("[lock]").lock, LockConfig::default());
+    let c = good("[lock]\nidle_after = 60\nlock_before_sleep = false");
+    assert_eq!(c.lock.idle_after, 60);
+    assert_eq!(c.lock.idle_timeout(), Some(std::time::Duration::from_secs(60)));
+    assert!(!c.lock.lock_before_sleep);
+    assert_eq!(c.lock.pam_service, "victi-lock", "unset key keeps its default");
+
+    good("[lock]\nidle_after = 0");
+    good("[lock]\nidle_after = 86400");
+    bad("[lock]\nidle_after = -1", 2, "idle_after must be between 0 and 86400, found -1");
+    bad("[lock]\nidle_after = 86401", 2, "idle_after must be between 0 and 86400, found 86401");
+    bad("[lock]\nidle_after = 1.5", 2, "invalid type");
+    bad("[lock]\nidle_after = \"5m\"", 2, "invalid type");
+
+    bad("[lock]\nlock_before_sleep = \"yes\"", 2, "invalid type");
+}
+
+#[test]
+fn pam_service_rules() {
+    for s in ["victi-lock", "login", "system-local-login", "vlock", "my_lock.2", "sddm-greeter"] {
+        assert_eq!(good(&format!("[lock]\npam_service = \"{s}\"")).lock.pam_service, s);
+    }
+    bad("[lock]\npam_service = \"\"", 2, "pam_service must not be empty");
+    bad("[lock]\npam_service = \"  \"", 2, "pam_service must not be empty");
+    for s in ["/etc/pam.d/login", "../login", ".hidden", "..", "victi lock", "victi\\tlock", "lock/x", "lockä"] {
+        bad(
+            &format!("[lock]\npam_service = \"{s}\""),
+            2,
+            "pam_service is the name of a file in /etc/pam.d: letters, digits",
+        );
+    }
+    let long = "a".repeat(256);
+    bad(&format!("[lock]\npam_service = \"{long}\""), 2, "pam_service is the name of a file");
+    good(&format!("[lock]\npam_service = \"{}\"", "a".repeat(255)));
+    bad("[lock]\npam_service = 3", 2, "invalid type");
 }

@@ -1,10 +1,11 @@
-//! `shell.toml`: what the shell shows (bar, notifications, launcher) and the
-//! extra scenes its supervisor starts.
+//! `shell.toml`: what the shell shows (bar, notifications, launcher), when
+//! the screen locks and the extra scenes its supervisor starts.
 
 use std::borrow::Borrow;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::str::FromStr;
+use std::time::Duration;
 
 use serde::de::{self, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -309,6 +310,66 @@ impl Default for LauncherConfig {
     }
 }
 
+// ----------------------------------------------------------------- lock ---
+
+fn idle_after<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    super::ranged_int(d, "idle_after", 0, 86_400)
+}
+
+/// Checks a PAM service name: the name of a file in `/etc/pam.d`.
+fn check_pam_service(s: &str) -> Result<(), String> {
+    if s.trim().is_empty() {
+        return Err("pam_service must not be empty".to_owned());
+    }
+    let plausible = !s.starts_with('.')
+        && s.len() <= 255
+        && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b));
+    if plausible {
+        Ok(())
+    } else {
+        Err(format!(
+            "pam_service is the name of a file in /etc/pam.d: letters, digits, \"-\", \"_\" and \".\", not starting with \".\", found \"{s}\""
+        ))
+    }
+}
+
+fn pam_service<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    let v = String::deserialize(d)?;
+    check_pam_service(&v).map(|()| v).map_err(de::Error::custom)
+}
+
+/// The `[lock]` table: when the screen locks and how the lock screen checks
+/// the password.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct LockConfig {
+    /// Lock after this many seconds without input, up to 86400 (a day); 0 never.
+    #[serde(deserialize_with = "idle_after")]
+    pub idle_after: u32,
+    /// The PAM service the lock screen authenticates with (`/etc/pam.d/<name>`).
+    #[serde(deserialize_with = "pam_service")]
+    pub pam_service: String,
+    /// Lock before the system suspends or hibernates.
+    pub lock_before_sleep: bool,
+}
+
+impl LockConfig {
+    /// `idle_after` as a duration; `None` when it is 0 (never lock when idle).
+    pub fn idle_timeout(&self) -> Option<Duration> {
+        (self.idle_after > 0).then(|| Duration::from_secs(u64::from(self.idle_after)))
+    }
+}
+
+impl Default for LockConfig {
+    fn default() -> Self {
+        LockConfig {
+            idle_after: 300,
+            pam_service: "victi-lock".to_owned(),
+            lock_before_sleep: true,
+        }
+    }
+}
+
 // ----------------------------------------------------------- components ---
 
 /// The name of an extra component: letters, digits, `-` and `_`.
@@ -390,6 +451,7 @@ pub struct ShellConfig {
     pub bar: BarConfig,
     pub notifications: NotificationsConfig,
     pub launcher: LauncherConfig,
+    pub lock: LockConfig,
     /// Extra scenes the supervisor starts, by name.
     pub components: BTreeMap<ComponentName, ComponentConfig>,
 }
@@ -401,6 +463,7 @@ impl Default for ShellConfig {
             bar: BarConfig::default(),
             notifications: NotificationsConfig::default(),
             launcher: LauncherConfig::default(),
+            lock: LockConfig::default(),
             components: BTreeMap::new(),
         }
     }

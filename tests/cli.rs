@@ -116,3 +116,16 @@ fn the_metator_defaults_show_the_frames() {
         assert!(text.contains(part), "{part}");
     }
 }
+
+#[test]
+fn the_shell_defaults_show_the_lock() {
+    let out = run(&["defaults", "shell"]);
+    let text = String::from_utf8_lossy(&out.stdout);
+    for part in ["[lock]", "idle_after = 300", "pam_service = \"victi-lock\"", "lock_before_sleep = true"] {
+        assert!(text.contains(part), "{part}");
+    }
+    let bad = run(&["check", &files("bad-shell-lock-pam-service.toml")]);
+    assert!(!bad.status.success());
+    let stderr = String::from_utf8_lossy(&bad.stderr);
+    assert!(stderr.contains("bad-shell-lock-pam-service.toml:5:"), "{stderr}");
+}

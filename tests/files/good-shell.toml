@@ -20,6 +20,10 @@ max_visible = 3
 [launcher]
 terminal = ["foot", "--app-id", "launcher"]
 
+[lock]
+idle_after = 0
+pam_service = "system-local-login"
+
 [components]
 widgets = { scene = "/usr/share/victi/widgets.scn" }
 osd = { enabled = false, scene = "osd.scn" }

@@ -29,7 +29,7 @@ pub use schema::rules::{Pattern, Rule, RulePosition, WindowSize};
 pub use schema::shared::{Appearance, Color, Scheme, SharedConfig};
 pub use schema::shell::{
     BarConfig, BarModule, BarOutputs, BarPosition, ClockConfig, ComponentConfig, ComponentName,
-    Corner, LauncherConfig, NotificationsConfig, ShellConfig,
+    Corner, LauncherConfig, LockConfig, NotificationsConfig, ShellConfig,
 };
 pub use watch::{ConfigEvent, WatchHandle, watch, watch_channel, watch_with};
 
