@@ -1,0 +1,19 @@
+# switch-layout: the keyboard's next layout, or one by number.
+[[bindings]]
+chord = "Super+Alt+Space"
+action = "switch-layout"
+
+[[bindings]]
+chord = "Super+Alt+N"
+action = "switch-layout"
+keyboard_layout = "next"
+
+[[bindings]]
+chord = "Super+Alt+1"
+action = "switch-layout"
+keyboard_layout = 0
+
+[[bindings]]
+chord = "Super+Alt+2"
+action = "switch-layout"
+keyboard_layout = 1

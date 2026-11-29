@@ -1,0 +1,4 @@
+[[bindings]]
+chord = "Super+Alt+Space"
+action = "switch-layout"
+keyboard_layout = "previous"

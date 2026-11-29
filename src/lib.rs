@@ -26,8 +26,8 @@ pub use schema::limen::{
     OutputMode, PointerConfig, Position, RenderConfig, ScrollMethod, TouchpadConfig, Transform, Vrr, XwaylandConfig,
 };
 pub use schema::metator::{
-    Action, Activation, Binding, Chord, ColumnsConfig, FocusConfig, MetatorConfig, Mode, Modifiers, PointerAction,
-    PointerBinding, PointerButton, PointerChord,
+    Action, Activation, Binding, Chord, ColumnsConfig, FocusConfig, KeyboardLayout, MetatorConfig, Mode, Modifiers,
+    PointerAction, PointerBinding, PointerButton, PointerChord,
 };
 pub use schema::rules::{Pattern, Rule, RulePosition, WindowSize};
 pub use schema::shared::{Appearance, Color, Scheme, SharedConfig};

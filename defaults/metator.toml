@@ -111,15 +111,20 @@ state_file = ""
 #         move-column-to-output-right, snap-left, snap-right, snap-up,
 #         snap-down, toggle-always-on-top, toggle-on-all-workspaces,
 #         move-workspace-to-output-left, move-workspace-to-output-right,
-#         focus-workspace-previous, move-to-scratchpad, toggle-scratchpad
+#         focus-workspace-previous, move-to-scratchpad, toggle-scratchpad,
+#         switch-layout
 # command: only for "spawn": the program and its arguments.
 # workspace: only for "focus-workspace": the workspace number, from 1, or the
 #            name of a workspace from [[workspaces]].
 # layout: only for "set-layout": one of the layouts of [layout].
+# keyboard_layout: only for "switch-layout": "next" (the default when left
+#            out; after the last layout, the first) or a layout's number,
+#            from 0, in the order of limen.toml's [input.keyboard] layout.
 #
 # Not bound below: swap-left and swap-right (move-column-left and
 # move-column-right swap sideways), move-column-to-output-left and -right,
-# set-layout. Write a [[bindings]] for them, but then the list is yours: it
+# set-layout, switch-layout (xkb options such as grp:alt_shift_toggle in
+# limen.toml already switch layouts). Write a [[bindings]] for them, but then the list is yours: it
 # replaces the whole of this one.
 
 [[bindings]]

@@ -85,7 +85,7 @@ action = "spawn"
 command = ["foot"]       # only for spawn
 ```
 
-Actions: `close-window`, `focus-left|right|up|down`, `move-column-left|right`, `toggle-mode`, `toggle-floating`, `switch-workspace-up|down`, `consume-into-column-left|right`, `expel-from-column`, `grow-column`, `shrink-column`, `move-window-to-workspace-up|down`, `focus-output-left|right`, `toggle-maximize`, `toggle-fullscreen`, `move-window-to-output-left|right`, `switcher-next`, `switcher-previous`, `toggle-overview`, `focus-workspace`, `spawn`, and metator's layout, column, snapping, workspace and scratchpad actions (below, "Layouts, stacking and named workspaces in `metator.toml`"). `spawn` takes `command = [...]`, `focus-workspace` takes `workspace = N` (from 1) or `workspace = "name"`, and `set-layout` takes `layout = "grid"`; no other action takes an argument, and an argument on the wrong action is an error.
+Actions: `close-window`, `focus-left|right|up|down`, `move-column-left|right`, `toggle-mode`, `toggle-floating`, `switch-workspace-up|down`, `consume-into-column-left|right`, `expel-from-column`, `grow-column`, `shrink-column`, `move-window-to-workspace-up|down`, `focus-output-left|right`, `toggle-maximize`, `toggle-fullscreen`, `move-window-to-output-left|right`, `switcher-next`, `switcher-previous`, `toggle-overview`, `focus-workspace`, `spawn`, and metator's layout, column, snapping, workspace and scratchpad actions (below, "Layouts, stacking and named workspaces in `metator.toml`"). `spawn` takes `command = [...]`, `focus-workspace` takes `workspace = N` (from 1) or `workspace = "name"`, `set-layout` takes `layout = "grid"`, and `switch-layout` takes `keyboard_layout = "next"` (the default) or `keyboard_layout = N`; no other action takes an argument, and an argument on the wrong action is an error.
 
 Decisions:
 
@@ -215,7 +215,7 @@ snap = "left"                    # "left" | "right" | "top-left" | "top-right" |
 
 ### Actions of metator's own
 
-Every action below is a name for `action = "..."` in `[[bindings]]`, a variant of `Action`, and has the default chord shown (no collision with the other defaults: the duplicate-chord test covers the whole list). `swap-left`, `swap-right`, `move-column-to-output-left` and `-right` have none, and `set-layout` has none because it needs an argument; `[[bindings]]` can bind them.
+Every action below is a name for `action = "..."` in `[[bindings]]`, a variant of `Action`, and has the default chord shown (no collision with the other defaults: the duplicate-chord test covers the whole list). `swap-left`, `swap-right`, `move-column-to-output-left` and `-right` have none, `set-layout` has none because it needs an argument, and `switch-layout` has none because xkb options in limen.toml (`grp:alt_shift_toggle`) already switch layouts; `[[bindings]]` can bind them.
 
 | Action | Default chord |
 |---|---|
@@ -237,6 +237,9 @@ Every action below is a name for `action = "..."` in `[[bindings]]`, a variant o
 | `focus-workspace-previous` | `Super+grave` |
 | `move-to-scratchpad`, `toggle-scratchpad` | `Super+Shift+minus`, `Super+S` |
 | `focus-workspace` with `workspace = "web"` | none (`Action::FocusWorkspaceNamed`; with a number it is `Action::FocusWorkspace`, as before) |
+| `switch-layout` (`keyboard_layout = "next"` or `= N`) | none |
+
+`switch-layout` (`Action::SwitchKeyboardLayout { to: KeyboardLayout }`) switches the keyboard's layout, the xkb group of limen.toml's `[input.keyboard] layout` (`"us,de"`), for every client: `keyboard_layout = "next"` (the default when the key is left out) goes to the next one and after the last to the first, `keyboard_layout = N` to layout N, counting from 0 in that list. A negative number or another word is an error, and so is `keyboard_layout` on another action. metator's socket runs it as `action switch-layout next|N`.
 
 `[[bindings]]` replaces the default list as a whole, as before: a file that binds anything loses these chords with the rest of the defaults unless it writes them again.
 

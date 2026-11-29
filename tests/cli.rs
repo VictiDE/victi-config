@@ -247,3 +247,14 @@ fn check_the_feature_files() {
         assert!(stderr.contains(at), "{stderr}");
     }
 }
+
+#[test]
+fn check_the_switch_layout_files() {
+    let ok = run(&["check", &files("good-metator-switch-layout.toml")]);
+    assert!(ok.status.success(), "{}", String::from_utf8_lossy(&ok.stderr));
+    let bad = run(&["check", &files("bad-metator-switch-layout.toml")]);
+    assert!(!bad.status.success());
+    let stderr = String::from_utf8_lossy(&bad.stderr);
+    assert!(stderr.contains("bad-metator-switch-layout.toml:4:"), "{stderr}");
+    assert!(stderr.contains("keyboard_layout"), "{stderr}");
+}

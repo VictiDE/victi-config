@@ -353,6 +353,13 @@ pub enum Action {
     MoveToScratchpad,
     /// Bring the scratchpad window where the focus is, or hide it again.
     ToggleScratchpad,
+    /// Switch the keyboard to its next layout, or to one by number (xkb's
+    /// groups: `[input.keyboard] layout` of limen.toml, `"us,de"`). Written
+    /// `action = "switch-layout"`, with `keyboard_layout = "next"` (the
+    /// default) or `keyboard_layout = N` (from 0).
+    SwitchKeyboardLayout {
+        to: KeyboardLayout,
+    },
     /// Run a program: the first element is the program, the rest its arguments.
     Spawn {
         command: Vec<String>,
@@ -421,6 +428,57 @@ enum ActionName {
     FocusWorkspacePrevious,
     MoveToScratchpad,
     ToggleScratchpad,
+    SwitchLayout,
+}
+
+/// Which keyboard layout `switch-layout` switches to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum KeyboardLayout {
+    /// The next one; after the last, the first.
+    #[default]
+    Next,
+    /// Layout N, counting from 0 in the keymap's order.
+    Index(u32),
+}
+
+impl Serialize for KeyboardLayout {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self {
+            KeyboardLayout::Next => s.serialize_str("next"),
+            KeyboardLayout::Index(n) => s.serialize_u32(*n),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for KeyboardLayout {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct V;
+        impl de::Visitor<'_> for V {
+            type Value = KeyboardLayout;
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("\"next\" or a keyboard layout's number from 0")
+            }
+            fn visit_i64<E: de::Error>(self, v: i64) -> Result<KeyboardLayout, E> {
+                u32::try_from(v).map(KeyboardLayout::Index).map_err(|_| {
+                    E::custom(format!(
+                        "keyboard_layout is \"next\" or a layout's number from 0 (and must fit in 32 bits), found {v}"
+                    ))
+                })
+            }
+            fn visit_u64<E: de::Error>(self, v: u64) -> Result<KeyboardLayout, E> {
+                self.visit_i64(i64::try_from(v).unwrap_or(i64::MAX))
+            }
+            fn visit_str<E: de::Error>(self, v: &str) -> Result<KeyboardLayout, E> {
+                match v {
+                    "next" => Ok(KeyboardLayout::Next),
+                    _ => Err(E::custom(format!(
+                        "keyboard_layout is \"next\" or a layout's number from 0, found \"{v}\""
+                    ))),
+                }
+            }
+        }
+        d.deserialize_any(V)
+    }
 }
 
 /// One entry of `[[bindings]]`.
@@ -444,6 +502,10 @@ struct RawBinding {
     /// Only for `set-layout`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     layout: Option<LayoutKind>,
+    /// Only for `switch-layout`: `"next"` (also when left out) or a number
+    /// from 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    keyboard_layout: Option<KeyboardLayout>,
 }
 
 /// The `workspace` of `focus-workspace`: `2` or `"web"`.
@@ -510,6 +572,11 @@ impl TryFrom<RawBinding> for Binding {
                 "binding \"{chord}\": only action \"set-layout\" takes a layout"
             ));
         }
+        if r.keyboard_layout.is_some() && r.action != N::SwitchLayout {
+            return Err(format!(
+                "binding \"{chord}\": only action \"switch-layout\" takes a keyboard_layout"
+            ));
+        }
         let action = match (r.action, r.command) {
             (N::Spawn, Some(command)) if !command.is_empty() && !command[0].is_empty() => Action::Spawn { command },
             (N::Spawn, _) => {
@@ -535,6 +602,9 @@ impl TryFrom<RawBinding> for Binding {
                         known.join(", ")
                     ));
                 }
+            },
+            (N::SwitchLayout, _) => Action::SwitchKeyboardLayout {
+                to: r.keyboard_layout.unwrap_or_default(),
             },
             (_, Some(_)) => unreachable!("checked above"),
             (N::CloseWindow, None) => Action::CloseWindow,
@@ -600,6 +670,7 @@ impl TryFrom<RawBinding> for Binding {
 impl From<&Binding> for RawBinding {
     fn from(b: &Binding) -> Self {
         use ActionName as N;
+        let mut keyboard_layout = None;
         let (action, command, workspace, layout) = match &b.action {
             Action::CloseWindow => (N::CloseWindow, None, None, None),
             Action::FocusLeft => (N::FocusLeft, None, None, None),
@@ -663,6 +734,11 @@ impl From<&Binding> for RawBinding {
                 (N::FocusWorkspace, None, Some(WorkspaceRef::Name(name.clone())), None)
             }
             Action::SetLayout { layout } => (N::SetLayout, None, None, Some(*layout)),
+            Action::SwitchKeyboardLayout { to } => {
+                // `next` is what a binding without the key means.
+                keyboard_layout = Some(*to).filter(|to| *to != KeyboardLayout::Next);
+                (N::SwitchLayout, None, None, None)
+            }
             Action::Spawn { command } => (N::Spawn, Some(command.clone()), None, None),
         };
         RawBinding {
@@ -671,6 +747,7 @@ impl From<&Binding> for RawBinding {
             command,
             workspace,
             layout,
+            keyboard_layout,
         }
     }
 }
