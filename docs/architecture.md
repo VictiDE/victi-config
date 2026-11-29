@@ -11,9 +11,9 @@ All under `~/.config/victi/`. A missing file means defaults.
 | File | Read by | Holds |
 |---|---|---|
 | `victi.toml` | everything | appearance shared by all parts: light or dark, accent colour, font, font size, reduced motion, high contrast |
-| `limen.toml` | `limen` (not yet defined) | outputs (mode, scale, position, VRR), input devices, keyboard layouts |
+| `limen.toml` | `limen` | input devices and keyboard layouts, outputs (mode, scale, position, VRR), cursor, motion, renderer, Xwayland |
 | `metator.toml` | `metator` | key and pointer bindings, layout parameters, window rules, the starting mode |
-| `shell.toml` | `victi-shell` (not yet defined) | bar contents, notification behaviour, lock timeouts |
+| `shell.toml` | `victi-shell` | bar contents, notification behaviour, launcher, extra components (lock timeouts are not defined yet) |
 
 ## Layout
 
@@ -95,8 +95,77 @@ Decisions:
 - The watcher watches the directory (so rename-into-place saves are seen), creates it if missing, reads after 100 ms of quiet, and delivers `Updated` only when the value changed or the file became valid again after an error. The first event after start is the initial state.
 - Older versions are migrated in memory when read; rewriting files on disk (`migrate` subcommand, backups) is not built yet.
 
+## `limen.toml`
+
+The compositor. Starts with `version = 1`; every key is optional; unknown keys and wrong values are errors with file, line and column. `LimenConfig` holds `input` (`keyboard`, `pointer`, `touchpad`), `outputs`, `cursor`, `motion`, `render` and `xwayland`; `load_dir::<LimenConfig>`, `load_file`, `load_str` and `watch_channel::<LimenConfig>` work as for the other files. The commented default file is `defaults/limen.toml`.
+
+| Key | Values | Default |
+|---|---|---|
+| `[input.keyboard]` `layout` | xkb layout or comma list, no spaces | `"us"` |
+| `variant`, `options`, `model` | xkb strings, no spaces; empty is the xkb default | `""` |
+| `repeat_delay` | ms, 100 to 5000 | 600 |
+| `repeat_rate` | per second, 1 to 200 | 25 |
+| `numlock` | bool | false |
+| `[input.pointer]`, `[input.touchpad]` `accel_speed` | -1.0 to 1.0 | 0.0 |
+| `accel_profile` | `"adaptive"` or `"flat"` | `"adaptive"` |
+| `natural_scroll` | bool | pointer false, touchpad true |
+| `left_handed` | bool | false |
+| `scroll_factor` | 0.1 to 10 | 1.0 |
+| touchpad `tap`, `tap_drag`, `disable_while_typing` | bool | true |
+| touchpad `click_method` | `"button_areas"` or `"clickfinger"` | `"button_areas"` |
+| touchpad `scroll_method` | `"two_finger"` or `"edge"` | `"two_finger"` |
+| `[cursor]` `theme` | xcursor theme name | `"default"` |
+| `size` | logical pixels, 8 to 256 | 24 |
+| `[motion]` `enabled` | bool | true |
+| `spring_stiffness` | 10 to 10000 | 800 (the compositor's own value) |
+| `damping_ratio` | 0.1 to 5; 1 is critical | 1.0 |
+| `[render]` `gpu` | part of an adapter name, or `"software"` | unset: limen picks |
+| `max_blur_radius` | 1 to 256 | unset: no cap |
+| `[xwayland]` `enabled` | bool | true |
+| `command` | program | `"xwayland-satellite"` |
+
+`[[output]]` entries (none by default; an output with no entry takes its preferred mode, scale 1 and an automatic place):
+
+| Key | Values | Default |
+|---|---|---|
+| `name` | connector name, e.g. `"DP-1"` | |
+| `make`, `model`, `serial` | strings | |
+| `mode` | `"2560x1440@144"`; `"2560x1440"` leaves the refresh rate to the compositor; fractional rates (`@59.94`) are allowed | unset: preferred mode |
+| `scale` | 0.5 to 4.0 | 1.0 |
+| `position` | `{ x = 0, y = 0 }`, logical pixels | unset: automatic |
+| `transform` | `"normal"`, `"90"`, `"180"`, `"270"`, `"flipped"`, `"flipped-90"`, `"flipped-180"`, `"flipped-270"` (always a string) | `"normal"` |
+| `vrr` | `"off"`, `"on"`, `"fullscreen"` | `"off"` |
+| `enabled` | bool | true |
+
+An entry needs at least one of `name`, `make`, `model`, `serial`, and every one it gives must match; two entries may not select the same way. `LimenConfig::output_for(name, make, model, serial)` returns the first matching entry. `mode` is the typed `OutputMode { width, height, refresh: Option<f64> }`.
+
+**Reduced motion.** `reduced_motion` in `victi.toml` (`SharedConfig.appearance`) is the one accessibility switch and wins over `[motion]`: `limen_config.motion.resolve(&shared.appearance)` returns the motion to use, with `enabled = false` whenever `reduced_motion` is on, and never turns motion on that `[motion] enabled = false` turned off. `high_contrast` is not part of `[motion]`.
+
+## `shell.toml`
+
+The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `launcher` and `components`. The commented default file is `defaults/shell.toml`.
+
+| Key | Values | Default |
+|---|---|---|
+| `[bar]` `enabled` | bool | true |
+| `position` | `"top"` or `"bottom"` | `"top"` |
+| `height` | logical pixels, 16 to 256 | 40 (the height of `bar.scn`) |
+| `outputs` | `"all"` or a non-empty list of connector names | `"all"` |
+| `modules_left`, `modules_center`, `modules_right` | lists of `workspaces`, `title`, `clock`, `tray`, `battery`, `network`, `volume`; a module may appear once in all three | `[]`, `["clock"]`, `[]` |
+| `[bar.clock]` `format` | strftime string; `%` must start a known conversion | `"%H:%M"` |
+| `show_date` | bool | false |
+| `[notifications]` `enabled` | bool | true |
+| `position` | `"top-left"`, `"top-right"`, `"bottom-left"`, `"bottom-right"` | `"top-right"` |
+| `timeout_ms` | 0 to 600000; 0 keeps the popup until dismissed | 5000 |
+| `max_visible` | 1 to 20 | 5 |
+| `[launcher]` `enabled` | bool | true |
+| `terminal` | the program and its arguments, a list | `["foot"]` |
+| `[components]` | `name = { enabled = true, scene = "path" }`; names are letters, digits, `-` and `_`; `scene` is required, `enabled` defaults to true | empty |
+
+Modules: the bar in `victi-shell/bar/` shows the clock only today, so that is the default; the other names are accepted so a file written for the bars to come is valid. A file that sets a side keeps the defaults of the sides it does not set, so moving `clock` to `modules_left` also needs `modules_center = []`; the error says so. The scene path of a component is not checked here; the supervisor resolves it.
+
 ## Open
 
-- The exact keys of `limen.toml` and `shell.toml`.
+- Lock-screen keys of `shell.toml`; per-device input rules in `limen.toml` (today one `[input.pointer]` and one `[input.touchpad]` for all devices).
 - Pointer and gesture bindings, window rules.
 - Where per-monitor workspace names and rules go when Luau scripting arrives.
