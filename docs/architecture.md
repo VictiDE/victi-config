@@ -341,7 +341,7 @@ The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `lau
 | `[launcher]` `enabled` | bool | true |
 | `terminal` | the program and its arguments, a list | `["foot"]` |
 | `[lock]` `idle_after` | seconds without input before the screen locks, 0 to 86400; 0 never | 300 |
-| `pam_service` | the PAM service the lock screen checks the password with: a file name in `/etc/pam.d` (letters, digits, `-`, `_`, `.`, not starting with `.`, at most 255 bytes) | `"victi-lock"` |
+| `pam_service` | the PAM service the lock screen checks the password with: a file name in `/etc/pam.d` (letters, digits, `-`, `_`, `.`, not starting with `.`, at most 255 bytes). victi-lock takes only `victi-lock`, `login`, `system-auth`, `system-local-login` and `common-auth` from here and ignores any other name (this file is the user's) | `"victi-lock"` |
 | `lock_before_sleep` | bool: lock before the system suspends or hibernates | true |
 | `[wallpaper]` `enabled` | bool | true |
 | `mode` | `"generated"` (the shell's own gradient), `"picture"` (needs `path`) or `"color"` | `"generated"` |
