@@ -140,7 +140,8 @@ state_file = ""
 #         focus-column, move-column-to-index, move-window-to-workspace,
 #         move-column-to-workspace, move-workspace-to-index, focus-output,
 #         move-window-to-output, move-column-to-output,
-#         move-workspace-to-output, set-column-width, set-window-height
+#         move-workspace-to-output, set-column-width, set-window-height,
+#         toggle-keyboard-shortcuts-inhibit
 # command: only for "spawn": the program and its arguments.
 # workspace: only for "focus-workspace", "move-window-to-workspace" and
 #            "move-column-to-workspace": the workspace number, from 1, or the
@@ -159,6 +160,35 @@ state_file = ""
 #            out; after the last layout, the first) or a layout's number,
 #            from 0, in the order of limen.toml's [input.keyboard] layout.
 #
+# Three switches, each optional; left out, a binding gets the default shown
+# on it below (a binding of your own gets the same rule):
+# repeat: held down, the action runs again and again at the keyboard's repeat
+#         delay and rate (limen.toml [input.keyboard]) until the key is let go.
+#         Default true for the volume and backlight keys and the actions that
+#         move or resize one step (focus-left/right/up/down and their
+#         -or-output, -or-workspace, -or-left/right, -or-top/bottom and
+#         column -or-first/-or-last forms, move-column-left/right and their
+#         -or-to-output forms, move-window-up/down-or-to-workspace-up/down,
+#         swap-*, switch-workspace-up/down, move-*-to-workspace-up/down,
+#         move-workspace-up/down, grow-column, shrink-column, set-column-width
+#         and set-window-height by "+N%" or "-N%",
+#         increase-/decrease-masters); false for the rest.
+# allow_when_locked: the binding also works while the screen is locked. Only
+#         for "spawn" and "switch-layout" (true on any other action is an
+#         error). Default true for switch-layout, the shell's volume,
+#         microphone and brightness orders (victi-shell msg osd ...) and
+#         ["playerctl", "play-pause"] (or play, pause, stop, next, previous);
+#         false for every other program. Setting it on another program lets
+#         anyone at the locked computer run that program with the key: keep it
+#         to programs that cannot open anything (they cannot show a window
+#         over the lock or take its keys, but they run as you).
+# allow_inhibiting: a window that inhibits keyboard shortcuts (a virtual
+#         machine, a remote desktop) gets the chord instead. Default true,
+#         except for the lock, the session menu and
+#         toggle-keyboard-shortcuts-inhibit, which always work.
+# (allow_when_locked and allow_inhibiting take effect with a limen that
+# speaks the window-management protocol's next revision; repeat works now.)
+#
 # Not bound below: swap-left and swap-right (move-column-left and
 # move-column-right swap sideways), move-column-to-output-left and -right,
 # set-layout, switch-layout (xkb options such as grp:alt_shift_toggle in
@@ -176,26 +206,32 @@ action = "close-window"
 [[bindings]]
 chord = "Super+Left"
 action = "focus-left"
+repeat = true
 
 [[bindings]]
 chord = "Super+Right"
 action = "focus-right"
+repeat = true
 
 [[bindings]]
 chord = "Super+Up"
 action = "focus-up"
+repeat = true
 
 [[bindings]]
 chord = "Super+Down"
 action = "focus-down"
+repeat = true
 
 [[bindings]]
 chord = "Super+Shift+Left"
 action = "move-column-left"
+repeat = true
 
 [[bindings]]
 chord = "Super+Shift+Right"
 action = "move-column-right"
+repeat = true
 
 [[bindings]]
 chord = "Super+Space"
@@ -208,10 +244,12 @@ action = "toggle-floating"
 [[bindings]]
 chord = "Super+Page_Up"
 action = "switch-workspace-up"
+repeat = true
 
 [[bindings]]
 chord = "Super+Page_Down"
 action = "switch-workspace-down"
+repeat = true
 
 [[bindings]]
 chord = "Super+bracketleft"
@@ -228,18 +266,22 @@ action = "expel-from-column"
 [[bindings]]
 chord = "Super+equal"
 action = "grow-column"
+repeat = true
 
 [[bindings]]
 chord = "Super+minus"
 action = "shrink-column"
+repeat = true
 
 [[bindings]]
 chord = "Super+Shift+Page_Up"
 action = "move-window-to-workspace-up"
+repeat = true
 
 [[bindings]]
 chord = "Super+Shift+Page_Down"
 action = "move-window-to-workspace-down"
+repeat = true
 
 [[bindings]]
 chord = "Super+Ctrl+Left"
@@ -337,18 +379,22 @@ action = "previous-layout"
 [[bindings]]
 chord = "Super+Shift+Up"
 action = "swap-up"
+repeat = true
 
 [[bindings]]
 chord = "Super+Shift+Down"
 action = "swap-down"
+repeat = true
 
 [[bindings]]
 chord = "Super+I"
 action = "increase-masters"
+repeat = true
 
 [[bindings]]
 chord = "Super+Shift+I"
 action = "decrease-masters"
+repeat = true
 
 [[bindings]]
 chord = "Super+O"
@@ -375,10 +421,12 @@ action = "centre-column"
 [[bindings]]
 chord = "Super+Ctrl+Page_Up"
 action = "move-column-to-workspace-up"
+repeat = true
 
 [[bindings]]
 chord = "Super+Ctrl+Page_Down"
 action = "move-column-to-workspace-down"
+repeat = true
 
 # Free windows: snap to a half, a quarter, maximized, or back; stay on top;
 # show on every workspace.
@@ -568,6 +616,7 @@ command = ["victi-shell", "msg", "launcher", "toggle"]
 chord = "Super+L"
 action = "spawn"
 command = ["victi-lock"]
+allow_inhibiting = false
 
 [[bindings]]
 chord = "Super+N"
@@ -587,31 +636,41 @@ command = ["victi-shell", "msg", "bar", "focus"]
 chord = "XF86AudioRaiseVolume"
 action = "spawn"
 command = ["victi-shell", "msg", "osd", "volume", "up"]
+repeat = true
+allow_when_locked = true
 
 [[bindings]]
 chord = "XF86AudioLowerVolume"
 action = "spawn"
 command = ["victi-shell", "msg", "osd", "volume", "down"]
+repeat = true
+allow_when_locked = true
 
 [[bindings]]
 chord = "XF86AudioMute"
 action = "spawn"
 command = ["victi-shell", "msg", "osd", "volume", "mute"]
+allow_when_locked = true
 
 [[bindings]]
 chord = "XF86AudioMicMute"
 action = "spawn"
 command = ["victi-shell", "msg", "osd", "mic", "mute"]
+allow_when_locked = true
 
 [[bindings]]
 chord = "XF86MonBrightnessUp"
 action = "spawn"
 command = ["victi-shell", "msg", "osd", "brightness", "up"]
+repeat = true
+allow_when_locked = true
 
 [[bindings]]
 chord = "XF86MonBrightnessDown"
 action = "spawn"
 command = ["victi-shell", "msg", "osd", "brightness", "down"]
+repeat = true
+allow_when_locked = true
 
 [[bindings]]
 chord = "Print"
@@ -637,11 +696,20 @@ command = ["victi-shell", "msg", "screenshot", "window"]
 chord = "Super+Escape"
 action = "spawn"
 command = ["victi-shell", "msg", "session"]
+allow_inhibiting = false
 
 [[bindings]]
 chord = "Super+V"
 action = "spawn"
 command = ["victi-shell", "msg", "clipboard"]
+
+# The way out of a window that takes every key (a virtual machine, a remote
+# desktop): its shortcuts inhibitor lets go, and takes effect again on the
+# next press. It always works (allow_inhibiting cannot be true for it).
+[[bindings]]
+chord = "Super+Shift+Escape"
+action = "toggle-keyboard-shortcuts-inhibit"
+allow_inhibiting = false
 
 # Focus.
 [focus]
