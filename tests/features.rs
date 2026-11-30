@@ -158,13 +158,18 @@ fn a_file_without_a_wallpaper_mode_gets_the_shipped_picture() {
     assert_eq!(w.choice_for("HDMI-A-1").mode, WallpaperMode::Generated);
     // `path` with the default picture is allowed and not used.
     assert_eq!(
-        good("[wallpaper]\nmode = \"default\"\npath = \"~/a.png\"\n").wallpaper.mode,
+        good("[wallpaper]\nmode = \"default\"\npath = \"~/a.png\"\n")
+            .wallpaper
+            .mode,
         WallpaperMode::Default
     );
     // The default file says it in words: mode = "default", no path.
     let text = ShellConfig::DEFAULTS_TOML;
     assert!(text.contains("\nmode = \"default\"\n"));
-    assert!(!text.lines().any(|l| !l.starts_with('#') && l.contains("/share/")), "no installed path as a value");
+    assert!(
+        !text.lines().any(|l| !l.starts_with('#') && l.contains("/share/")),
+        "no installed path as a value"
+    );
 }
 
 #[test]
