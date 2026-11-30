@@ -145,9 +145,7 @@ fn written_switches_win_over_the_defaults() {
         "[[bindings]]\nchord = \"Super+Right\"\naction = \"focus-right\"\nrepeat = false\nallow_inhibiting = false\n",
     );
     assert!(!b.repeat && !b.allow_inhibiting);
-    let b = one(
-        "[[bindings]]\nchord = \"Super+Q\"\naction = \"close-window\"\nrepeat = true\n",
-    );
+    let b = one("[[bindings]]\nchord = \"Super+Q\"\naction = \"close-window\"\nrepeat = true\n");
     assert!(b.repeat);
     let b = one(
         "[[bindings]]\nchord = \"XF86AudioMute\"\naction = \"spawn\"\ncommand = [\"victi-shell\", \"msg\", \"osd\", \"volume\", \"mute\"]\nallow_when_locked = false\n",
@@ -198,9 +196,15 @@ fn the_volume_keys_repeat_whatever_they_run() {
         "[\"wpctl\", \"set-volume\", \"@DEFAULT_AUDIO_SINK@\", \"5%+\"]",
     );
     assert!(b.repeat && !b.allow_when_locked);
-    let b = spawn("Super+F12", "[\"victi-shell\", \"msg\", \"osd\", \"brightness\", \"up\"]");
+    let b = spawn(
+        "Super+F12",
+        "[\"victi-shell\", \"msg\", \"osd\", \"brightness\", \"up\"]",
+    );
     assert!(b.repeat && b.allow_when_locked);
-    let b = spawn("XF86AudioMute", "[\"victi-shell\", \"msg\", \"osd\", \"volume\", \"mute\"]");
+    let b = spawn(
+        "XF86AudioMute",
+        "[\"victi-shell\", \"msg\", \"osd\", \"volume\", \"mute\"]",
+    );
     assert!(!b.repeat);
 }
 
@@ -211,15 +215,18 @@ fn the_lock_and_the_session_menu_are_never_inhibited() {
     assert!(!spawn("Super+Escape", "[\"victi-shell\", \"msg\", \"session\", \"open\"]").allow_inhibiting);
     // The launcher belongs to the virtual machine while it has the keys.
     assert!(spawn("Super+D", "[\"victi-shell\", \"msg\", \"launcher\", \"toggle\"]").allow_inhibiting);
-    let toggle = one(
-        "[[bindings]]\nchord = \"Super+Shift+Escape\"\naction = \"toggle-keyboard-shortcuts-inhibit\"\n",
-    );
+    let toggle = one("[[bindings]]\nchord = \"Super+Shift+Escape\"\naction = \"toggle-keyboard-shortcuts-inhibit\"\n");
     assert!(!toggle.allow_inhibiting && !toggle.allow_when_locked && !toggle.repeat);
 }
 
 #[test]
 fn allow_when_locked_is_refused_on_window_actions() {
-    for action in ["close-window", "focus-left", "toggle-fullscreen", "toggle-keyboard-shortcuts-inhibit"] {
+    for action in [
+        "close-window",
+        "focus-left",
+        "toggle-fullscreen",
+        "toggle-keyboard-shortcuts-inhibit",
+    ] {
         bad(
             &format!(
                 "version = 1\n\n[[bindings]]\nchord = \"Super+G\"\naction = \"{action}\"\nallow_when_locked = true\n"
@@ -280,7 +287,13 @@ fn binding_new_gives_the_defaults() {
     let b = Binding::new(
         chord.clone(),
         Action::Spawn {
-            command: vec!["victi-shell".into(), "msg".into(), "osd".into(), "brightness".into(), "down".into()],
+            command: vec![
+                "victi-shell".into(),
+                "msg".into(),
+                "osd".into(),
+                "brightness".into(),
+                "down".into(),
+            ],
         },
     );
     assert!(b.repeat && b.allow_when_locked && b.allow_inhibiting);

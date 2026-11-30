@@ -865,10 +865,26 @@ impl Binding {
             return true;
         }
         match action {
-            FocusLeft | FocusRight | FocusUp | FocusDown | MoveColumnLeft | MoveColumnRight | SwapLeft
-            | SwapRight | SwapUp | SwapDown | SwitchWorkspaceUp | SwitchWorkspaceDown | MoveWindowToWorkspaceUp
-            | MoveWindowToWorkspaceDown | MoveColumnToWorkspaceUp | MoveColumnToWorkspaceDown | GrowColumn
-            | ShrinkColumn | IncreaseMasters | DecreaseMasters => true,
+            FocusLeft
+            | FocusRight
+            | FocusUp
+            | FocusDown
+            | MoveColumnLeft
+            | MoveColumnRight
+            | SwapLeft
+            | SwapRight
+            | SwapUp
+            | SwapDown
+            | SwitchWorkspaceUp
+            | SwitchWorkspaceDown
+            | MoveWindowToWorkspaceUp
+            | MoveWindowToWorkspaceDown
+            | MoveColumnToWorkspaceUp
+            | MoveColumnToWorkspaceDown
+            | GrowColumn
+            | ShrinkColumn
+            | IncreaseMasters
+            | DecreaseMasters => true,
             Spawn { command } => matches!(
                 shell_order(command).as_deref(),
                 Some(["osd", "volume" | "brightness", "up" | "down"])
