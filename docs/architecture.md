@@ -341,6 +341,7 @@ The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `lau
 | `[launcher]` `enabled` | bool | true |
 | `terminal` | the program and its arguments, a list | `["foot"]` |
 | `[lock]` `idle_after` | seconds without input before the screen locks, 0 to 86400; 0 never | 300 |
+| `monitors_off_after` | seconds without input before the monitors are powered off, 0 to 86400; 0 never. Counted from the last input like `idle_after` (so by default: locked at 5 minutes, dark at 10). Any input powers them on; an idle inhibitor (a playing video) keeps them on. The lock daemon times it and asks limen over `wlr-output-power-management` | 600 |
 | `pam_service` | the PAM service the lock screen checks the password with: a file name in `/etc/pam.d` (letters, digits, `-`, `_`, `.`, not starting with `.`, at most 255 bytes). victi-lock takes only `victi-lock`, `login`, `system-auth`, `system-local-login` and `common-auth` from here and ignores any other name (this file is the user's) | `"victi-lock"` |
 | `lock_before_sleep` | bool: lock before the system suspends or hibernates | true |
 | `keep_warm` | seconds the lock screen stays ready on the graphics card after an unlock (its device, pipelines, glyphs), 0 to 3600; 0 lets go of it at once. A lock within that time shows its picture sooner; meanwhile the lock daemon keeps what the driver holds (about 120 to 170 MB) | 60 |
@@ -376,7 +377,7 @@ Modules: the default is the whole bar of `victi-shell/bar/` (`workspaces` and `t
 
 The features (`schema/features.rs`) have the shell's own values as defaults. Files and folders are checked when the shell uses them, not when this crate reads the file: a `path` that is missing or not a picture is the shell's error at the moment it shows it, and the folder of screenshots is made when one is taken. What is checked here is the enums, the ranges, the colours, that `mode = "picture"` has a `path`, that `actions` is not empty or repeated, and that `file_name` is a plain `.png` name. `WallpaperConfig::choice_for(output)` gives an output's own choice or the common one. The keys that are not here on purpose: a place for the on-screen display (the card is anchored in its scene) and keeping the clipboard history on disk (it is in memory only).
 
-`[lock]` is `LockConfig { idle_after, pam_service, lock_before_sleep, keep_warm }`; `idle_timeout()` gives `idle_after` as an `Option<Duration>`, `None` for 0, and `keep_warm_for()` gives `keep_warm` as a `Duration`. This crate only defines the keys: the launcher (idle and sleep) and `victi-lock` (PAM) read them. Whether the PAM service file exists is not checked here, since the file is read on the machine that locks.
+`[lock]` is `LockConfig { idle_after, monitors_off_after, pam_service, lock_before_sleep, keep_warm }`; `idle_timeout()` gives `idle_after` and `monitors_off_timeout()` gives `monitors_off_after` as an `Option<Duration>`, `None` for 0, and `keep_warm_for()` gives `keep_warm` as a `Duration`. This crate only defines the keys: the launcher (idle and sleep) and `victi-lock` (PAM, idle, the monitors' power) read them. Whether the PAM service file exists is not checked here, since the file is read on the machine that locks.
 
 ## Open
 
