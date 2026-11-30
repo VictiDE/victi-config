@@ -17,8 +17,12 @@ gap = 8.0
 outer_gap = 8.0
 # Where the view goes for the active column: "never" (scroll as little as
 # possible), "always" (keep it in the middle, also at the ends of the strip)
-# or "on-overflow" (centre it only when it would not be shown whole).
+# or "on-overflow" (centre it when it does not fit on screen together with the
+# column focus came from).
 centre = "never"
+# A workspace with a single column shows it in the middle, whatever centre
+# says.
+centre_single = false
 # The widths cycle-column-width goes through, as fractions of the usable
 # width: one to eight, each 0.1 to 1, each larger than the one before. A third,
 # a half, two thirds and the whole width.
@@ -94,28 +98,62 @@ state_file = ""
 #         error that lists these.
 # action: close-window, focus-left, focus-right, focus-up, focus-down,
 #         move-column-left, move-column-right, toggle-mode, toggle-floating,
-#         switch-workspace-up, switch-workspace-down,
-#         consume-into-column-left, consume-into-column-right,
-#         expel-from-column, grow-column, shrink-column,
-#         move-window-to-workspace-up, move-window-to-workspace-down,
-#         focus-output-left, focus-output-right, toggle-maximize,
-#         toggle-fullscreen, move-window-to-output-left,
+#         switch-workspace-up, switch-workspace-down, consume-into-column-left,
+#         consume-into-column-right, expel-from-column, grow-column,
+#         shrink-column, move-window-to-workspace-up,
+#         move-window-to-workspace-down, focus-output-left, focus-output-right,
+#         toggle-maximize, toggle-fullscreen, move-window-to-output-left,
 #         move-window-to-output-right, switcher-next, switcher-previous,
-#         toggle-overview, focus-workspace, spawn,
-#         next-layout, previous-layout, set-layout,
-#         swap-left, swap-right, swap-up, swap-down,
-#         increase-masters, decrease-masters, rotate-layout,
-#         cycle-column-width, cycle-column-width-back, toggle-tabbed-column,
-#         centre-column, move-column-to-workspace-up,
-#         move-column-to-workspace-down, move-column-to-output-left,
-#         move-column-to-output-right, snap-left, snap-right, snap-up,
-#         snap-down, toggle-always-on-top, toggle-on-all-workspaces,
-#         move-workspace-to-output-left, move-workspace-to-output-right,
-#         focus-workspace-previous, move-to-scratchpad, toggle-scratchpad,
-#         switch-layout
+#         toggle-overview, focus-workspace, spawn, next-layout, previous-layout,
+#         set-layout, swap-left, swap-right, swap-up, swap-down,
+#         increase-masters, decrease-masters, rotate-layout, cycle-column-width,
+#         cycle-column-width-back, toggle-tabbed-column, centre-column,
+#         move-column-to-workspace-up, move-column-to-workspace-down,
+#         move-column-to-output-left, move-column-to-output-right, snap-left,
+#         snap-right, snap-up, snap-down, toggle-always-on-top,
+#         toggle-on-all-workspaces, move-workspace-to-output-left,
+#         move-workspace-to-output-right, focus-workspace-previous,
+#         move-to-scratchpad, toggle-scratchpad, switch-layout,
+#         focus-column-first, focus-column-last, focus-column-right-or-first,
+#         focus-column-left-or-last, focus-left-or-output,
+#         focus-right-or-output, focus-up-or-output, focus-down-or-output,
+#         focus-up-or-workspace, focus-down-or-workspace, focus-down-or-left,
+#         focus-down-or-right, focus-up-or-left, focus-up-or-right,
+#         focus-down-or-top, focus-up-or-bottom, focus-window-top,
+#         focus-window-bottom, focus-window-previous, focus-floating,
+#         focus-tiling, switch-focus-floating-tiling, move-window-to-floating,
+#         move-window-to-tiling, move-column-to-first, move-column-to-last,
+#         move-window-up-or-to-workspace-up,
+#         move-window-down-or-to-workspace-down,
+#         move-column-left-or-to-output-left,
+#         move-column-right-or-to-output-right, consume-or-expel-left,
+#         consume-or-expel-right, centre-visible-columns,
+#         expand-column-to-available-width, reset-window-height,
+#         move-workspace-up, move-workspace-down, focus-output-up,
+#         focus-output-down, focus-output-next, focus-output-previous,
+#         move-window-to-output-up, move-window-to-output-down,
+#         move-window-to-output-next, move-window-to-output-previous,
+#         move-column-to-output-up, move-column-to-output-down,
+#         move-column-to-output-next, move-column-to-output-previous,
+#         move-workspace-to-output-up, move-workspace-to-output-down,
+#         move-workspace-to-output-next, move-workspace-to-output-previous,
+#         focus-column, move-column-to-index, move-window-to-workspace,
+#         move-column-to-workspace, move-workspace-to-index, focus-output,
+#         move-window-to-output, move-column-to-output,
+#         move-workspace-to-output, set-column-width, set-window-height
 # command: only for "spawn": the program and its arguments.
-# workspace: only for "focus-workspace": the workspace number, from 1, or the
-#            name of a workspace from [[workspaces]].
+# workspace: only for "focus-workspace", "move-window-to-workspace" and
+#            "move-column-to-workspace": the workspace number, from 1, or the
+#            name of a workspace from [[workspaces]]; for
+#            "move-workspace-to-index" the place, from 1.
+# column: only for "focus-column" and "move-column-to-index": the column,
+#            from 1.
+# output: only for "focus-output", "move-window-to-output",
+#            "move-column-to-output" and "move-workspace-to-output": a
+#            connector name such as "DP-1".
+# width: only for "set-column-width"; height: only for "set-window-height":
+#            "50%" sets it (of the usable width, of the column's height),
+#            "+10%" and "-10%" change it.
 # layout: only for "set-layout": one of the layouts of [layout].
 # keyboard_layout: only for "switch-layout": "next" (the default when left
 #            out; after the last layout, the first) or a layout's number,
@@ -124,7 +162,11 @@ state_file = ""
 # Not bound below: swap-left and swap-right (move-column-left and
 # move-column-right swap sideways), move-column-to-output-left and -right,
 # set-layout, switch-layout (xkb options such as grp:alt_shift_toggle in
-# limen.toml already switch layouts). Write a [[bindings]] for them, but then the list is yours: it
+# limen.toml already switch layouts), and of the strip's and the outputs'
+# actions those whose usual chords are taken here (the focus-...-or-...
+# and move-...-or-... ones, consume-or-expel-left and -right, focus-floating,
+# focus-tiling, the outputs up, down, next and previous, the ones that take an
+# argument). Write a [[bindings]] for them, but then the list is yours: it
 # replaces the whole of this one.
 
 [[bindings]]
@@ -385,6 +427,130 @@ action = "move-to-scratchpad"
 [[bindings]]
 chord = "Super+S"
 action = "toggle-scratchpad"
+
+# The strip: its ends, the free width, floating and tiled windows, and
+# windows and whole columns to a workspace by number.
+[[bindings]]
+chord = "Super+Home"
+action = "focus-column-first"
+
+[[bindings]]
+chord = "Super+End"
+action = "focus-column-last"
+
+[[bindings]]
+chord = "Super+Ctrl+Home"
+action = "move-column-to-first"
+
+[[bindings]]
+chord = "Super+Ctrl+End"
+action = "move-column-to-last"
+
+[[bindings]]
+chord = "Super+Ctrl+F"
+action = "expand-column-to-available-width"
+
+[[bindings]]
+chord = "Super+Ctrl+C"
+action = "centre-visible-columns"
+
+[[bindings]]
+chord = "Super+Ctrl+R"
+action = "reset-window-height"
+
+[[bindings]]
+chord = "Super+Shift+V"
+action = "switch-focus-floating-tiling"
+
+[[bindings]]
+chord = "Super+Shift+1"
+action = "move-window-to-workspace"
+workspace = 1
+
+[[bindings]]
+chord = "Super+Shift+2"
+action = "move-window-to-workspace"
+workspace = 2
+
+[[bindings]]
+chord = "Super+Shift+3"
+action = "move-window-to-workspace"
+workspace = 3
+
+[[bindings]]
+chord = "Super+Shift+4"
+action = "move-window-to-workspace"
+workspace = 4
+
+[[bindings]]
+chord = "Super+Shift+5"
+action = "move-window-to-workspace"
+workspace = 5
+
+[[bindings]]
+chord = "Super+Shift+6"
+action = "move-window-to-workspace"
+workspace = 6
+
+[[bindings]]
+chord = "Super+Shift+7"
+action = "move-window-to-workspace"
+workspace = 7
+
+[[bindings]]
+chord = "Super+Shift+8"
+action = "move-window-to-workspace"
+workspace = 8
+
+[[bindings]]
+chord = "Super+Shift+9"
+action = "move-window-to-workspace"
+workspace = 9
+
+[[bindings]]
+chord = "Super+Ctrl+1"
+action = "move-column-to-workspace"
+workspace = 1
+
+[[bindings]]
+chord = "Super+Ctrl+2"
+action = "move-column-to-workspace"
+workspace = 2
+
+[[bindings]]
+chord = "Super+Ctrl+3"
+action = "move-column-to-workspace"
+workspace = 3
+
+[[bindings]]
+chord = "Super+Ctrl+4"
+action = "move-column-to-workspace"
+workspace = 4
+
+[[bindings]]
+chord = "Super+Ctrl+5"
+action = "move-column-to-workspace"
+workspace = 5
+
+[[bindings]]
+chord = "Super+Ctrl+6"
+action = "move-column-to-workspace"
+workspace = 6
+
+[[bindings]]
+chord = "Super+Ctrl+7"
+action = "move-column-to-workspace"
+workspace = 7
+
+[[bindings]]
+chord = "Super+Ctrl+8"
+action = "move-column-to-workspace"
+workspace = 8
+
+[[bindings]]
+chord = "Super+Ctrl+9"
+action = "move-column-to-workspace"
+workspace = 9
 
 [[bindings]]
 chord = "Super+Return"

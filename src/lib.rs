@@ -27,7 +27,7 @@ pub use schema::limen::{
 };
 pub use schema::metator::{
     Action, Activation, Binding, Chord, ColumnsConfig, FocusConfig, KeyboardLayout, MetatorConfig, Mode, Modifiers,
-    PointerAction, PointerBinding, PointerButton, PointerChord,
+    PointerAction, PointerBinding, PointerButton, PointerChord, SizeChange,
 };
 pub use schema::rules::{Pattern, Rule, RulePosition, WindowSize};
 pub use schema::shared::{Appearance, Color, Scheme, SharedConfig};

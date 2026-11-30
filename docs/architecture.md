@@ -166,6 +166,7 @@ ratio = 0.5                      # 0.1 to 0.9
 
 [columns]                        # beside default_width, gap, outer_gap
 centre = "never"                 # "never" | "always" | "on-overflow"
+centre_single = false            # a lone column in the middle, whatever centre says
 presets = [0.3333333333333333, 0.5, 0.6666666666666666, 1.0]   # cycle-column-width
 
 [stacking]
@@ -197,6 +198,7 @@ snap = "left"                    # "left" | "right" | "top-left" | "top-right" |
 | `orientation` | `"left"`, `"top"`, `"right"`, `"bottom"` | `"left"` |
 | `[layout.spiral]` `ratio` | 0.1 to 0.9 | 0.5 |
 | `[columns]` `centre` | `"never"`, `"always"`, `"on-overflow"` | `"never"` |
+| `centre_single` | bool | false |
 | `presets` | 1 to 8 widths, each 0.1 to 1 (as `default_width`), each larger than the one before | a third, a half, two thirds, 1 (written as the numbers `1/3` and `2/3` are in `f64`, so the defaults file is the default in code) |
 | `[stacking]` `snap`, `remember` | bool | true |
 | `snap_edge` | whole pixels, 0 to 256 | 8 |
@@ -208,7 +210,7 @@ snap = "left"                    # "left" | "right" | "top-left" | "top-right" |
 | `layout` | a layout | unset: `[layout] default` |
 | `[[rules]]` `layout`, `always_on_top`, `all_workspaces`, `snap` | a layout, bool, bool, a zone | unset: leave alone |
 
-- **Types.** `LayoutKind` (with `ALL`, `name()` and `Display`), `Orientation`, `Centre`, `SnapZone`; `LayoutConfig` (with `MasterStackConfig` and `SpiralConfig`), `StackingConfig` (`state_path()` gives the file as a path, with `~/` expanded) and `WorkspaceConfig`. `MetatorConfig` has `layout`, `stacking` and `workspaces` next to `columns`; `ColumnsConfig` has `centre` and `presets`; `Rule` has `layout`, `always_on_top`, `all_workspaces` and `snap`. The ranges are the ones metator clamps to; a value outside one is an error here instead of being clamped there.
+- **Types.** `LayoutKind` (with `ALL`, `name()` and `Display`), `Orientation`, `Centre`, `SnapZone`; `LayoutConfig` (with `MasterStackConfig` and `SpiralConfig`), `StackingConfig` (`state_path()` gives the file as a path, with `~/` expanded) and `WorkspaceConfig`. `MetatorConfig` has `layout`, `stacking` and `workspaces` next to `columns`; `ColumnsConfig` has `centre`, `centre_single` and `presets`; `Rule` has `layout`, `always_on_top`, `all_workspaces` and `snap`. The ranges are the ones metator clamps to; a value outside one is an error here instead of being clamped there.
 - **`cycle` does not have to contain `default`**; `next-layout` then goes round the list from wherever the workspace is. Names of layouts are the six above and nothing else (`LayoutKind` is the closed set the consumer implements).
 - **Workspace names** are words: `focus-workspace` takes a number or a name and a name that is a number could never be reached by name, so `name = "2"` is an error (`"2fa"` is fine). A name used twice is reported at the second `name` line. Whether an `output` exists is for metator to find out when outputs appear.
 - **Rules** `layout`, `always_on_top`, `all_workspaces` and `snap` apply as the others do, once, when the window opens; what they do is metator's (docs/architecture.md and docs/layouts.md there).
@@ -238,6 +240,46 @@ Every action below is a name for `action = "..."` in `[[bindings]]`, a variant o
 | `move-to-scratchpad`, `toggle-scratchpad` | `Super+Shift+minus`, `Super+S` |
 | `focus-workspace` with `workspace = "web"` | none (`Action::FocusWorkspaceNamed`; with a number it is `Action::FocusWorkspace`, as before) |
 | `switch-layout` (`keyboard_layout = "next"` or `= N`) | none |
+
+### Actions of the strip, the outputs and floating windows
+
+The verbs niri users expect, in metator's naming. Each is an `action = "..."` name, a variant of `Action` (the same name in CamelCase unless said), and runs from metator's socket too (`action NAME [ARG]`). What each does in the layouts that are not a strip is metator's (its `docs/architecture.md`, "Actions of the strip").
+
+| Action | Argument | Default chord |
+|---|---|---|
+| `focus-column-first`, `focus-column-last` | | `Super+Home`, `Super+End` |
+| `focus-column-right-or-first`, `focus-column-left-or-last` | | none |
+| `focus-column` | `column = N`, from 1 | none |
+| `focus-left-or-output`, `focus-right-or-output`, `focus-up-or-output`, `focus-down-or-output` | | none |
+| `focus-up-or-workspace`, `focus-down-or-workspace` | | none |
+| `focus-down-or-left`, `focus-down-or-right`, `focus-up-or-left`, `focus-up-or-right` | | none |
+| `focus-down-or-top`, `focus-up-or-bottom`, `focus-window-top`, `focus-window-bottom` | | none |
+| `focus-window-previous` | | none |
+| `focus-floating`, `focus-tiling` | | none |
+| `switch-focus-floating-tiling` | | `Super+Shift+V` |
+| `move-window-to-floating`, `move-window-to-tiling` | | none |
+| `move-column-to-first`, `move-column-to-last` | | `Super+Ctrl+Home`, `Super+Ctrl+End` |
+| `move-column-to-index` (`Action::MoveColumnToIndex`) | `column = N`, from 1 | none |
+| `move-window-up-or-to-workspace-up`, `move-window-down-or-to-workspace-down` | | none |
+| `move-column-left-or-to-output-left`, `move-column-right-or-to-output-right` | | none |
+| `consume-or-expel-left`, `consume-or-expel-right` | | none |
+| `centre-visible-columns` | | `Super+Ctrl+C` |
+| `expand-column-to-available-width` | | `Super+Ctrl+F` |
+| `set-column-width` | `width = "50%"`, `"+10%"`, `"-10%"` (`SizeChange`) | none |
+| `set-window-height` | `height = "50%"`, `"+10%"`, `"-10%"` | none |
+| `reset-window-height` | | `Super+Ctrl+R` |
+| `move-window-to-workspace` | `workspace = N` (`Action::MoveWindowToWorkspace`) or `= "web"` (`MoveWindowToWorkspaceNamed`) | `Super+Shift+1` to `9` |
+| `move-column-to-workspace` | the same (`MoveColumnToWorkspace`, `MoveColumnToWorkspaceNamed`) | `Super+Ctrl+1` to `9` |
+| `move-workspace-up`, `move-workspace-down` | | none |
+| `move-workspace-to-index` | `workspace = N`, from 1 (a number only) | none |
+| `focus-output-up`, `-down`, `-next`, `-previous` | | none |
+| `move-window-to-output-up`, `-down`, `-next`, `-previous` | | none |
+| `move-column-to-output-up`, `-down`, `-next`, `-previous` | | none |
+| `move-workspace-to-output-up`, `-down`, `-next`, `-previous` | | none |
+| `focus-output`, `move-window-to-output`, `move-column-to-output`, `move-workspace-to-output` | `output = "DP-1"`, a connector name (`Action::FocusOutputNamed` and so on) | none |
+
+- **Arguments** are keys of the binding beside `action`, as `workspace` is for `focus-workspace`: `column` (a whole number from 1), `output` (not empty), `width` and `height` (`SizeChange`: `Set(1..=100)` from `"50%"`, `Adjust(-100..=100, not 0)` from `"+10%"` and `"-10%"`; whole percent, no pixels: columns are fractions of the usable width). A key on an action that does not take it is an error naming the actions that do, as for `workspace`; `move-workspace-to-index` with a name is an error.
+- **Default chords** only where the defaults had a free and conventional one: niri's for the strip's ends, the free width, centring the visible columns, resetting heights and switching between floating and tiled windows; i3's and sway's `Super+Shift+N` for a window to workspace N, and `Super+Ctrl+N` for its column (as `Super+Ctrl+Page_Up` moves the column where `Super+Shift+Page_Up` moves the window). The duplicate-chord test covers them with the rest.
 
 `switch-layout` (`Action::SwitchKeyboardLayout { to: KeyboardLayout }`) switches the keyboard's layout, the xkb group of limen.toml's `[input.keyboard] layout` (`"us,de"`), for every client: `keyboard_layout = "next"` (the default when the key is left out) goes to the next one and after the last to the first, `keyboard_layout = N` to layout N, counting from 0 in that list. A negative number or another word is an error, and so is `keyboard_layout` on another action. metator's socket runs it as `action switch-layout next|N`.
 
