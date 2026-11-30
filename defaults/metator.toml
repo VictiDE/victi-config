@@ -186,8 +186,8 @@ state_file = ""
 #         machine, a remote desktop) gets the chord instead. Default true,
 #         except for the lock, the session menu and
 #         toggle-keyboard-shortcuts-inhibit, which always work.
-# (allow_when_locked and allow_inhibiting take effect with a limen that
-# speaks the window-management protocol's next revision; repeat works now.)
+# (allow_when_locked and allow_inhibiting are applied by limen: even with
+# allow_when_locked, a key a password could need still goes to the lock.)
 #
 # Not bound below: swap-left and swap-right (move-column-left and
 # move-column-right swap sideways), move-column-to-output-left and -right,
