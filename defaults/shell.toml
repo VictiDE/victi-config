@@ -54,6 +54,9 @@ idle_after = 300
 pam_service = "victi-lock"
 # Lock before the system suspends or hibernates.
 lock_before_sleep = true
+# After an unlock, keep the lock screen ready on the graphics card this many
+# seconds (0 to 3600), so a lock soon after shows sooner; 0 lets go at once.
+keep_warm = 60
 
 [wallpaper]
 enabled = true
