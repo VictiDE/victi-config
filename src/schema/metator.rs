@@ -34,6 +34,9 @@ pub struct ColumnsConfig {
     pub outer_gap: f64,
     /// Where the view goes for the active column.
     pub centre: Centre,
+    /// A workspace with a single column shows it in the middle, whatever
+    /// `centre` says.
+    pub centre_single: bool,
     /// The widths `cycle-column-width` goes through, as fractions of the
     /// usable width: 1 to 8, each 0.1 to 1, ascending.
     #[serde(deserialize_with = "super::layout::presets")]
@@ -55,6 +58,7 @@ impl Default for ColumnsConfig {
             gap: 8.0,
             outer_gap: 8.0,
             centre: Centre::Never,
+            centre_single: false,
             presets: vec![1.0 / 3.0, 0.5, 2.0 / 3.0, 1.0],
         }
     }

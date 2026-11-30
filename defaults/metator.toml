@@ -17,8 +17,12 @@ gap = 8.0
 outer_gap = 8.0
 # Where the view goes for the active column: "never" (scroll as little as
 # possible), "always" (keep it in the middle, also at the ends of the strip)
-# or "on-overflow" (centre it only when it would not be shown whole).
+# or "on-overflow" (centre it when it does not fit on screen together with the
+# column focus came from).
 centre = "never"
+# A workspace with a single column shows it in the middle, whatever centre
+# says.
+centre_single = false
 # The widths cycle-column-width goes through, as fractions of the usable
 # width: one to eight, each 0.1 to 1, each larger than the one before. A third,
 # a half, two thirds and the whole width.

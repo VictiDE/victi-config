@@ -166,6 +166,7 @@ ratio = 0.5                      # 0.1 to 0.9
 
 [columns]                        # beside default_width, gap, outer_gap
 centre = "never"                 # "never" | "always" | "on-overflow"
+centre_single = false            # a lone column in the middle, whatever centre says
 presets = [0.3333333333333333, 0.5, 0.6666666666666666, 1.0]   # cycle-column-width
 
 [stacking]
@@ -197,6 +198,7 @@ snap = "left"                    # "left" | "right" | "top-left" | "top-right" |
 | `orientation` | `"left"`, `"top"`, `"right"`, `"bottom"` | `"left"` |
 | `[layout.spiral]` `ratio` | 0.1 to 0.9 | 0.5 |
 | `[columns]` `centre` | `"never"`, `"always"`, `"on-overflow"` | `"never"` |
+| `centre_single` | bool | false |
 | `presets` | 1 to 8 widths, each 0.1 to 1 (as `default_width`), each larger than the one before | a third, a half, two thirds, 1 (written as the numbers `1/3` and `2/3` are in `f64`, so the defaults file is the default in code) |
 | `[stacking]` `snap`, `remember` | bool | true |
 | `snap_edge` | whole pixels, 0 to 256 | 8 |
@@ -208,7 +210,7 @@ snap = "left"                    # "left" | "right" | "top-left" | "top-right" |
 | `layout` | a layout | unset: `[layout] default` |
 | `[[rules]]` `layout`, `always_on_top`, `all_workspaces`, `snap` | a layout, bool, bool, a zone | unset: leave alone |
 
-- **Types.** `LayoutKind` (with `ALL`, `name()` and `Display`), `Orientation`, `Centre`, `SnapZone`; `LayoutConfig` (with `MasterStackConfig` and `SpiralConfig`), `StackingConfig` (`state_path()` gives the file as a path, with `~/` expanded) and `WorkspaceConfig`. `MetatorConfig` has `layout`, `stacking` and `workspaces` next to `columns`; `ColumnsConfig` has `centre` and `presets`; `Rule` has `layout`, `always_on_top`, `all_workspaces` and `snap`. The ranges are the ones metator clamps to; a value outside one is an error here instead of being clamped there.
+- **Types.** `LayoutKind` (with `ALL`, `name()` and `Display`), `Orientation`, `Centre`, `SnapZone`; `LayoutConfig` (with `MasterStackConfig` and `SpiralConfig`), `StackingConfig` (`state_path()` gives the file as a path, with `~/` expanded) and `WorkspaceConfig`. `MetatorConfig` has `layout`, `stacking` and `workspaces` next to `columns`; `ColumnsConfig` has `centre`, `centre_single` and `presets`; `Rule` has `layout`, `always_on_top`, `all_workspaces` and `snap`. The ranges are the ones metator clamps to; a value outside one is an error here instead of being clamped there.
 - **`cycle` does not have to contain `default`**; `next-layout` then goes round the list from wherever the workspace is. Names of layouts are the six above and nothing else (`LayoutKind` is the closed set the consumer implements).
 - **Workspace names** are words: `focus-workspace` takes a number or a name and a name that is a number could never be reached by name, so `name = "2"` is an error (`"2fa"` is fine). A name used twice is reported at the second `name` line. Whether an `output` exists is for metator to find out when outputs appear.
 - **Rules** `layout`, `always_on_top`, `all_workspaces` and `snap` apply as the others do, once, when the window opens; what they do is metator's (docs/architecture.md and docs/layouts.md there).
