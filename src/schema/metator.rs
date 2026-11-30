@@ -364,6 +364,11 @@ pub enum Action {
     Spawn {
         command: Vec<String>,
     },
+    /// Let the focused window's keyboard shortcuts inhibitor go, or take
+    /// effect again (a virtual machine or remote desktop that asked for
+    /// every key). Its binding always reaches the window manager: it is the
+    /// way out of such a window.
+    ToggleKeyboardShortcutsInhibit,
 }
 
 /// The `action` names as they appear in the file.
@@ -429,6 +434,7 @@ enum ActionName {
     MoveToScratchpad,
     ToggleScratchpad,
     SwitchLayout,
+    ToggleKeyboardShortcutsInhibit,
 }
 
 /// Which keyboard layout `switch-layout` switches to.
@@ -482,10 +488,26 @@ impl<'de> Deserialize<'de> for KeyboardLayout {
 }
 
 /// One entry of `[[bindings]]`.
+///
+/// The three switches have defaults that depend on the binding (see
+/// [`Binding::new`]); a file that leaves them out gets those, and one written
+/// back leaves out every switch that has its default.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Binding {
     pub chord: Chord,
     pub action: Action,
+    /// Held down, the action runs again and again, at the keyboard's repeat
+    /// delay and rate (`[input.keyboard]` of limen.toml), until the key is
+    /// released.
+    pub repeat: bool,
+    /// The binding also works while the session is locked. Only `spawn` and
+    /// `switch-layout` may have it: nothing may change the windows of a
+    /// locked session.
+    pub allow_when_locked: bool,
+    /// A window that inhibits keyboard shortcuts (a virtual machine, a
+    /// remote desktop) gets the chord instead of the window manager. False:
+    /// the binding works whatever window has the keyboard.
+    pub allow_inhibiting: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -493,6 +515,12 @@ pub struct Binding {
 struct RawBinding {
     chord: Chord,
     action: ActionName,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    repeat: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    allow_when_locked: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    allow_inhibiting: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     command: Option<Vec<String>>,
     /// Only for `focus-workspace`: a number, counting from 1, or the name of
@@ -662,8 +690,23 @@ impl TryFrom<RawBinding> for Binding {
             (N::FocusWorkspacePrevious, None) => Action::FocusWorkspacePrevious,
             (N::MoveToScratchpad, None) => Action::MoveToScratchpad,
             (N::ToggleScratchpad, None) => Action::ToggleScratchpad,
+            (N::ToggleKeyboardShortcutsInhibit, None) => Action::ToggleKeyboardShortcutsInhibit,
         };
-        Ok(Binding { chord, action })
+        if r.allow_when_locked == Some(true) && !Binding::may_work_when_locked(&action) {
+            return Err(format!(
+                "binding \"{chord}\": allow_when_locked is only for \"spawn\" and \"switch-layout\" bindings (nothing may change the windows of a locked session)"
+            ));
+        }
+        if r.allow_inhibiting == Some(true) && action == Action::ToggleKeyboardShortcutsInhibit {
+            return Err(format!(
+                "binding \"{chord}\": toggle-keyboard-shortcuts-inhibit cannot have allow_inhibiting = true (it is the way out of a window that inhibits shortcuts)"
+            ));
+        }
+        let mut binding = Binding::new(chord, action);
+        binding.repeat = r.repeat.unwrap_or(binding.repeat);
+        binding.allow_when_locked = r.allow_when_locked.unwrap_or(binding.allow_when_locked);
+        binding.allow_inhibiting = r.allow_inhibiting.unwrap_or(binding.allow_inhibiting);
+        Ok(binding)
     }
 }
 
@@ -740,10 +783,17 @@ impl From<&Binding> for RawBinding {
                 (N::SwitchLayout, None, None, None)
             }
             Action::Spawn { command } => (N::Spawn, Some(command.clone()), None, None),
+            Action::ToggleKeyboardShortcutsInhibit => (N::ToggleKeyboardShortcutsInhibit, None, None, None),
         };
+        // Only the switches that differ from the binding's defaults.
+        let defaults = Binding::new(b.chord.clone(), b.action.clone());
+        let differs = |value: bool, default: bool| (value != default).then_some(value);
         RawBinding {
             chord: b.chord.clone(),
             action,
+            repeat: differs(b.repeat, defaults.repeat),
+            allow_when_locked: differs(b.allow_when_locked, defaults.allow_when_locked),
+            allow_inhibiting: differs(b.allow_inhibiting, defaults.allow_inhibiting),
             command,
             workspace,
             layout,
@@ -764,12 +814,131 @@ impl Serialize for Binding {
     }
 }
 
+/// The keys that are held to change something step by step: their bindings
+/// repeat whatever they run.
+const REPEATING_KEYS: [&str; 4] = [
+    "XF86AudioRaiseVolume",
+    "XF86AudioLowerVolume",
+    "XF86MonBrightnessUp",
+    "XF86MonBrightnessDown",
+];
+
+/// The verbs of `playerctl` that only steer the media player.
+const PLAYERCTL_VERBS: [&str; 6] = ["play-pause", "play", "pause", "stop", "next", "previous"];
+
 impl Binding {
-    fn new(chord: &str, action: Action) -> Self {
+    /// A binding of `chord` to `action`, with the switches' defaults:
+    ///
+    /// - `repeat`: true for the keys held to change something step by step
+    ///   (the volume and backlight keys, and the shell's volume and
+    ///   brightness steps on any chord) and for the actions that move or
+    ///   resize by one step (focus and move in a direction, swap, the
+    ///   workspace above or below, grow and shrink a column, one master more
+    ///   or fewer); false for everything else: toggles, closing, starting
+    ///   programs, layouts, snapping.
+    /// - `allow_when_locked`: true only for `switch-layout` and for the
+    ///   programs that only change the sound, the backlight or the media
+    ///   player: the shell's `victi-shell msg osd` volume, microphone and
+    ///   brightness orders, and `playerctl` with one of play-pause, play,
+    ///   pause, stop, next, previous. Any other program needs it written.
+    /// - `allow_inhibiting`: false for the lock (`victi-lock`), the session
+    ///   menu (`victi-shell msg session`) and
+    ///   `toggle-keyboard-shortcuts-inhibit`; true for everything else, so a
+    ///   virtual machine or a remote desktop gets its own Super chords.
+    pub fn new(chord: Chord, action: Action) -> Binding {
+        let repeat = Binding::default_repeat(&chord, &action);
+        let allow_when_locked = Binding::default_allow_when_locked(&action);
+        let allow_inhibiting = Binding::default_allow_inhibiting(&action);
         Binding {
-            chord: chord.parse().expect("built-in chord is valid"),
+            chord,
             action,
+            repeat,
+            allow_when_locked,
+            allow_inhibiting,
         }
+    }
+
+    /// The default of `repeat` (see [`Binding::new`]).
+    pub fn default_repeat(chord: &Chord, action: &Action) -> bool {
+        use Action::*;
+        if REPEATING_KEYS.contains(&chord.key.as_str()) {
+            return true;
+        }
+        match action {
+            FocusLeft | FocusRight | FocusUp | FocusDown | MoveColumnLeft | MoveColumnRight | SwapLeft
+            | SwapRight | SwapUp | SwapDown | SwitchWorkspaceUp | SwitchWorkspaceDown | MoveWindowToWorkspaceUp
+            | MoveWindowToWorkspaceDown | MoveColumnToWorkspaceUp | MoveColumnToWorkspaceDown | GrowColumn
+            | ShrinkColumn | IncreaseMasters | DecreaseMasters => true,
+            Spawn { command } => matches!(
+                shell_order(command).as_deref(),
+                Some(["osd", "volume" | "brightness", "up" | "down"])
+            ),
+            _ => false,
+        }
+    }
+
+    /// The default of `allow_when_locked` (see [`Binding::new`]).
+    pub fn default_allow_when_locked(action: &Action) -> bool {
+        match action {
+            Action::SwitchKeyboardLayout { .. } => true,
+            Action::Spawn { command } => {
+                let words: Vec<&str> = command.iter().map(String::as_str).collect();
+                let osd = matches!(
+                    shell_order(command).as_deref(),
+                    Some(
+                        ["osd", "volume", "up" | "down" | "mute"]
+                            | ["osd", "mic" | "microphone", "mute"]
+                            | ["osd", "brightness", "up" | "down"]
+                    )
+                );
+                let media = match words.as_slice() {
+                    ["playerctl", options @ .., verb] => {
+                        PLAYERCTL_VERBS.contains(verb) && options.iter().all(|o| o.starts_with('-'))
+                    }
+                    _ => false,
+                };
+                osd || media
+            }
+            _ => false,
+        }
+    }
+
+    /// The default of `allow_inhibiting` (see [`Binding::new`]).
+    pub fn default_allow_inhibiting(action: &Action) -> bool {
+        match action {
+            Action::ToggleKeyboardShortcutsInhibit => false,
+            Action::Spawn { command } => {
+                let lock = command
+                    .first()
+                    .is_some_and(|p| p == "victi-lock" || p.ends_with("/victi-lock"));
+                let session = matches!(shell_order(command).as_deref(), Some(["session", ..]));
+                !(lock || session)
+            }
+            _ => true,
+        }
+    }
+
+    /// Whether `allow_when_locked = true` may be written for the action:
+    /// a program or a keyboard layout, never a change to the windows of the
+    /// locked session.
+    pub fn may_work_when_locked(action: &Action) -> bool {
+        matches!(action, Action::Spawn { .. } | Action::SwitchKeyboardLayout { .. })
+    }
+
+    /// A built-in binding, with the defaults.
+    fn builtin(chord: &str, action: Action) -> Self {
+        Binding::new(chord.parse().expect("built-in chord is valid"), action)
+    }
+}
+
+/// The words after `victi-shell msg` of a command that is one of the
+/// shell's orders.
+fn shell_order(command: &[String]) -> Option<Vec<&str>> {
+    match command {
+        [program, msg, rest @ ..] if program == "victi-shell" && msg == "msg" => {
+            Some(rest.iter().map(String::as_str).collect())
+        }
+        _ => None,
     }
 }
 
@@ -1032,69 +1201,69 @@ impl Default for MetatorConfig {
             stacking: StackingConfig::default(),
             workspaces: Vec::new(),
             bindings: vec![
-                Binding::new("Super+Q", CloseWindow),
-                Binding::new("Super+Left", FocusLeft),
-                Binding::new("Super+Right", FocusRight),
-                Binding::new("Super+Up", FocusUp),
-                Binding::new("Super+Down", FocusDown),
-                Binding::new("Super+Shift+Left", MoveColumnLeft),
-                Binding::new("Super+Shift+Right", MoveColumnRight),
-                Binding::new("Super+Space", ToggleMode),
-                Binding::new("Super+F", ToggleFloating),
-                Binding::new("Super+Page_Up", SwitchWorkspaceUp),
-                Binding::new("Super+Page_Down", SwitchWorkspaceDown),
-                Binding::new("Super+bracketleft", ConsumeIntoColumnLeft),
-                Binding::new("Super+bracketright", ConsumeIntoColumnRight),
-                Binding::new("Super+period", ExpelFromColumn),
-                Binding::new("Super+equal", GrowColumn),
-                Binding::new("Super+minus", ShrinkColumn),
-                Binding::new("Super+Shift+Page_Up", MoveWindowToWorkspaceUp),
-                Binding::new("Super+Shift+Page_Down", MoveWindowToWorkspaceDown),
-                Binding::new("Super+Ctrl+Left", FocusOutputLeft),
-                Binding::new("Super+Ctrl+Right", FocusOutputRight),
-                Binding::new("Super+M", ToggleMaximize),
-                Binding::new("Super+Shift+F", ToggleFullscreen),
-                Binding::new("Super+Ctrl+Shift+Left", MoveWindowToOutputLeft),
-                Binding::new("Super+Ctrl+Shift+Right", MoveWindowToOutputRight),
-                Binding::new("Alt+Tab", SwitcherNext),
-                Binding::new("Alt+Shift+Tab", SwitcherPrevious),
-                Binding::new("Super+Tab", ToggleOverview),
-                Binding::new("Super+1", FocusWorkspace { workspace: 1 }),
-                Binding::new("Super+2", FocusWorkspace { workspace: 2 }),
-                Binding::new("Super+3", FocusWorkspace { workspace: 3 }),
-                Binding::new("Super+4", FocusWorkspace { workspace: 4 }),
-                Binding::new("Super+5", FocusWorkspace { workspace: 5 }),
-                Binding::new("Super+6", FocusWorkspace { workspace: 6 }),
-                Binding::new("Super+7", FocusWorkspace { workspace: 7 }),
-                Binding::new("Super+8", FocusWorkspace { workspace: 8 }),
-                Binding::new("Super+9", FocusWorkspace { workspace: 9 }),
+                Binding::builtin("Super+Q", CloseWindow),
+                Binding::builtin("Super+Left", FocusLeft),
+                Binding::builtin("Super+Right", FocusRight),
+                Binding::builtin("Super+Up", FocusUp),
+                Binding::builtin("Super+Down", FocusDown),
+                Binding::builtin("Super+Shift+Left", MoveColumnLeft),
+                Binding::builtin("Super+Shift+Right", MoveColumnRight),
+                Binding::builtin("Super+Space", ToggleMode),
+                Binding::builtin("Super+F", ToggleFloating),
+                Binding::builtin("Super+Page_Up", SwitchWorkspaceUp),
+                Binding::builtin("Super+Page_Down", SwitchWorkspaceDown),
+                Binding::builtin("Super+bracketleft", ConsumeIntoColumnLeft),
+                Binding::builtin("Super+bracketright", ConsumeIntoColumnRight),
+                Binding::builtin("Super+period", ExpelFromColumn),
+                Binding::builtin("Super+equal", GrowColumn),
+                Binding::builtin("Super+minus", ShrinkColumn),
+                Binding::builtin("Super+Shift+Page_Up", MoveWindowToWorkspaceUp),
+                Binding::builtin("Super+Shift+Page_Down", MoveWindowToWorkspaceDown),
+                Binding::builtin("Super+Ctrl+Left", FocusOutputLeft),
+                Binding::builtin("Super+Ctrl+Right", FocusOutputRight),
+                Binding::builtin("Super+M", ToggleMaximize),
+                Binding::builtin("Super+Shift+F", ToggleFullscreen),
+                Binding::builtin("Super+Ctrl+Shift+Left", MoveWindowToOutputLeft),
+                Binding::builtin("Super+Ctrl+Shift+Right", MoveWindowToOutputRight),
+                Binding::builtin("Alt+Tab", SwitcherNext),
+                Binding::builtin("Alt+Shift+Tab", SwitcherPrevious),
+                Binding::builtin("Super+Tab", ToggleOverview),
+                Binding::builtin("Super+1", FocusWorkspace { workspace: 1 }),
+                Binding::builtin("Super+2", FocusWorkspace { workspace: 2 }),
+                Binding::builtin("Super+3", FocusWorkspace { workspace: 3 }),
+                Binding::builtin("Super+4", FocusWorkspace { workspace: 4 }),
+                Binding::builtin("Super+5", FocusWorkspace { workspace: 5 }),
+                Binding::builtin("Super+6", FocusWorkspace { workspace: 6 }),
+                Binding::builtin("Super+7", FocusWorkspace { workspace: 7 }),
+                Binding::builtin("Super+8", FocusWorkspace { workspace: 8 }),
+                Binding::builtin("Super+9", FocusWorkspace { workspace: 9 }),
                 // metator's own: layouts, columns, snapping, workspaces and the
                 // scratchpad. Their chords are free of the ones above.
-                Binding::new("Super+Shift+Space", NextLayout),
-                Binding::new("Super+Ctrl+Space", PreviousLayout),
-                Binding::new("Super+Shift+Up", SwapUp),
-                Binding::new("Super+Shift+Down", SwapDown),
-                Binding::new("Super+I", IncreaseMasters),
-                Binding::new("Super+Shift+I", DecreaseMasters),
-                Binding::new("Super+O", RotateLayout),
-                Binding::new("Super+R", CycleColumnWidth),
-                Binding::new("Super+Shift+R", CycleColumnWidthBack),
-                Binding::new("Super+W", ToggleTabbedColumn),
-                Binding::new("Super+C", CentreColumn),
-                Binding::new("Super+Ctrl+Page_Up", MoveColumnToWorkspaceUp),
-                Binding::new("Super+Ctrl+Page_Down", MoveColumnToWorkspaceDown),
-                Binding::new("Super+Alt+Left", SnapLeft),
-                Binding::new("Super+Alt+Right", SnapRight),
-                Binding::new("Super+Alt+Up", SnapUp),
-                Binding::new("Super+Alt+Down", SnapDown),
-                Binding::new("Super+Shift+T", ToggleAlwaysOnTop),
-                Binding::new("Super+Shift+A", ToggleOnAllWorkspaces),
-                Binding::new("Super+Alt+Shift+Left", MoveWorkspaceToOutputLeft),
-                Binding::new("Super+Alt+Shift+Right", MoveWorkspaceToOutputRight),
-                Binding::new("Super+grave", FocusWorkspacePrevious),
-                Binding::new("Super+Shift+minus", MoveToScratchpad),
-                Binding::new("Super+S", ToggleScratchpad),
-                Binding::new(
+                Binding::builtin("Super+Shift+Space", NextLayout),
+                Binding::builtin("Super+Ctrl+Space", PreviousLayout),
+                Binding::builtin("Super+Shift+Up", SwapUp),
+                Binding::builtin("Super+Shift+Down", SwapDown),
+                Binding::builtin("Super+I", IncreaseMasters),
+                Binding::builtin("Super+Shift+I", DecreaseMasters),
+                Binding::builtin("Super+O", RotateLayout),
+                Binding::builtin("Super+R", CycleColumnWidth),
+                Binding::builtin("Super+Shift+R", CycleColumnWidthBack),
+                Binding::builtin("Super+W", ToggleTabbedColumn),
+                Binding::builtin("Super+C", CentreColumn),
+                Binding::builtin("Super+Ctrl+Page_Up", MoveColumnToWorkspaceUp),
+                Binding::builtin("Super+Ctrl+Page_Down", MoveColumnToWorkspaceDown),
+                Binding::builtin("Super+Alt+Left", SnapLeft),
+                Binding::builtin("Super+Alt+Right", SnapRight),
+                Binding::builtin("Super+Alt+Up", SnapUp),
+                Binding::builtin("Super+Alt+Down", SnapDown),
+                Binding::builtin("Super+Shift+T", ToggleAlwaysOnTop),
+                Binding::builtin("Super+Shift+A", ToggleOnAllWorkspaces),
+                Binding::builtin("Super+Alt+Shift+Left", MoveWorkspaceToOutputLeft),
+                Binding::builtin("Super+Alt+Shift+Right", MoveWorkspaceToOutputRight),
+                Binding::builtin("Super+grave", FocusWorkspacePrevious),
+                Binding::builtin("Super+Shift+minus", MoveToScratchpad),
+                Binding::builtin("Super+S", ToggleScratchpad),
+                Binding::builtin(
                     "Super+Return",
                     Spawn {
                         command: vec!["foot".to_owned()],
@@ -1102,25 +1271,25 @@ impl Default for MetatorConfig {
                 ),
                 // The shell and the lock: the programs are looked up on the
                 // PATH metator was started with (the session's own first).
-                Binding::new(
+                Binding::builtin(
                     "Super+D",
                     Spawn {
                         command: words(&["victi-shell", "msg", "launcher", "toggle"]),
                     },
                 ),
-                Binding::new(
+                Binding::builtin(
                     "Super+L",
                     Spawn {
                         command: words(&["victi-lock"]),
                     },
                 ),
-                Binding::new(
+                Binding::builtin(
                     "Super+N",
                     Spawn {
                         command: words(&["victi-shell", "msg", "notifications", "centre"]),
                     },
                 ),
-                Binding::new(
+                Binding::builtin(
                     "Super+B",
                     Spawn {
                         command: words(&["victi-shell", "msg", "bar", "focus"]),
@@ -1128,78 +1297,82 @@ impl Default for MetatorConfig {
                 ),
                 // The keys of the shell's features: the volume and backlight
                 // keys, screenshots, the session menu and the clipboard history.
-                Binding::new(
+                Binding::builtin(
                     "XF86AudioRaiseVolume",
                     Spawn {
                         command: words(&["victi-shell", "msg", "osd", "volume", "up"]),
                     },
                 ),
-                Binding::new(
+                Binding::builtin(
                     "XF86AudioLowerVolume",
                     Spawn {
                         command: words(&["victi-shell", "msg", "osd", "volume", "down"]),
                     },
                 ),
-                Binding::new(
+                Binding::builtin(
                     "XF86AudioMute",
                     Spawn {
                         command: words(&["victi-shell", "msg", "osd", "volume", "mute"]),
                     },
                 ),
-                Binding::new(
+                Binding::builtin(
                     "XF86AudioMicMute",
                     Spawn {
                         command: words(&["victi-shell", "msg", "osd", "mic", "mute"]),
                     },
                 ),
-                Binding::new(
+                Binding::builtin(
                     "XF86MonBrightnessUp",
                     Spawn {
                         command: words(&["victi-shell", "msg", "osd", "brightness", "up"]),
                     },
                 ),
-                Binding::new(
+                Binding::builtin(
                     "XF86MonBrightnessDown",
                     Spawn {
                         command: words(&["victi-shell", "msg", "osd", "brightness", "down"]),
                     },
                 ),
-                Binding::new(
+                Binding::builtin(
                     "Print",
                     Spawn {
                         command: words(&["victi-shell", "msg", "screenshot", "region"]),
                     },
                 ),
-                Binding::new(
+                Binding::builtin(
                     "Shift+Print",
                     Spawn {
                         command: words(&["victi-shell", "msg", "screenshot", "output"]),
                     },
                 ),
-                Binding::new(
+                Binding::builtin(
                     "Super+Shift+S",
                     Spawn {
                         command: words(&["victi-shell", "msg", "screenshot", "region"]),
                     },
                 ),
-                Binding::new(
+                Binding::builtin(
                     "Super+Shift+W",
                     Spawn {
                         command: words(&["victi-shell", "msg", "screenshot", "window"]),
                     },
                 ),
-                Binding::new(
+                Binding::builtin(
                     "Super+Escape",
                     Spawn {
                         command: words(&["victi-shell", "msg", "session"]),
                     },
                 ),
-                Binding::new(
+                Binding::builtin(
                     "Super+V",
                     Spawn {
                         command: words(&["victi-shell", "msg", "clipboard"]),
                     },
                 ),
+                // The way out of a window that takes every key (a virtual
+                // machine, a remote desktop): niri's Mod+Escape is the
+                // session menu here.
+                Binding::builtin("Super+Shift+Escape", ToggleKeyboardShortcutsInhibit),
             ],
             focus: FocusConfig::default(),
             pointer_bindings: vec![
