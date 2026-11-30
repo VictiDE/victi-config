@@ -149,6 +149,7 @@ fn the_shell_defaults_show_the_lock() {
     for part in [
         "[lock]",
         "idle_after = 300",
+        "monitors_off_after = 600",
         "pam_service = \"victi-lock\"",
         "lock_before_sleep = true",
         "keep_warm = 60",

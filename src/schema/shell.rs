@@ -428,6 +428,10 @@ fn idle_after<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
     super::ranged_int(d, "idle_after", 0, 86_400)
 }
 
+fn monitors_off_after<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    super::ranged_int(d, "monitors_off_after", 0, 86_400)
+}
+
 fn keep_warm<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
     super::ranged_int(d, "keep_warm", 0, 3_600)
 }
@@ -461,6 +465,13 @@ pub struct LockConfig {
     /// Lock after this many seconds without input, up to 86400 (a day); 0 never.
     #[serde(deserialize_with = "idle_after")]
     pub idle_after: u32,
+    /// Power the monitors off after this many seconds without input, up to
+    /// 86400; 0 never. Counted from the last input, like `idle_after`, so
+    /// with the defaults the screen locks after 5 minutes and goes dark
+    /// after 10. Any input wakes them; a video player that inhibits idling
+    /// keeps them on.
+    #[serde(deserialize_with = "monitors_off_after")]
+    pub monitors_off_after: u32,
     /// The PAM service the lock screen authenticates with (`/etc/pam.d/<name>`).
     #[serde(deserialize_with = "pam_service")]
     pub pam_service: String,
@@ -479,6 +490,11 @@ impl LockConfig {
         (self.idle_after > 0).then(|| Duration::from_secs(u64::from(self.idle_after)))
     }
 
+    /// `monitors_off_after` as a duration; `None` when it is 0 (never).
+    pub fn monitors_off_timeout(&self) -> Option<Duration> {
+        (self.monitors_off_after > 0).then(|| Duration::from_secs(u64::from(self.monitors_off_after)))
+    }
+
     /// `keep_warm` as a duration (zero: let go at once).
     pub fn keep_warm_for(&self) -> Duration {
         Duration::from_secs(u64::from(self.keep_warm))
@@ -489,6 +505,7 @@ impl Default for LockConfig {
     fn default() -> Self {
         LockConfig {
             idle_after: 300,
+            monitors_off_after: 600,
             pam_service: "victi-lock".to_owned(),
             lock_before_sleep: true,
             keep_warm: 60,

@@ -72,6 +72,11 @@ launcher_button = true
 [lock]
 # Lock the screen after this many seconds without input (0 to 86400); 0 never.
 idle_after = 300
+# Power the monitors off after this many seconds without input (0 to 86400);
+# 0 never. Counted from the last input like idle_after. Any key, click or
+# pointer motion powers them on; a playing video that keeps the screen awake
+# keeps them on.
+monitors_off_after = 600
 # The PAM service the lock screen checks the password with: a file name in
 # /etc/pam.d. victi-lock takes only victi-lock, login, system-auth,
 # system-local-login or common-auth, and ignores any other name.

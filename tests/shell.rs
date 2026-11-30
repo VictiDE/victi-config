@@ -50,12 +50,14 @@ fn defaults() {
         c.lock,
         LockConfig {
             idle_after: 300,
+            monitors_off_after: 600,
             pam_service: "victi-lock".into(),
             lock_before_sleep: true,
             keep_warm: 60
         }
     );
     assert_eq!(c.lock.idle_timeout(), Some(std::time::Duration::from_secs(300)));
+    assert_eq!(c.lock.monitors_off_timeout(), Some(std::time::Duration::from_secs(600)));
     assert!(c.components.is_empty());
 }
 
@@ -419,6 +421,17 @@ fn lock_rules() {
     let c = good("[lock]\nkeep_warm = 0");
     assert_eq!(c.lock.keep_warm_for(), std::time::Duration::ZERO);
     good("[lock]\nkeep_warm = 3600");
+    let c = good("[lock]\nmonitors_off_after = 0");
+    assert_eq!(c.lock.monitors_off_timeout(), None, "0 never powers them off");
+    let c = good("[lock]\nmonitors_off_after = 30");
+    assert_eq!(c.lock.monitors_off_timeout(), Some(std::time::Duration::from_secs(30)));
+    good("[lock]\nmonitors_off_after = 86400");
+    bad(
+        "[lock]\nmonitors_off_after = 86401",
+        2,
+        "monitors_off_after must be between 0 and 86400, found 86401",
+    );
+    bad("[lock]\nmonitors_off_after = \"10m\"", 2, "invalid type");
     bad(
         "[lock]\nkeep_warm = 3601",
         2,
