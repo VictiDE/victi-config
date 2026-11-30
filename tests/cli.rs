@@ -198,7 +198,7 @@ fn the_shell_defaults_show_the_features() {
     let text = String::from_utf8_lossy(&shell.stdout);
     for part in [
         "[wallpaper]",
-        "mode = \"generated\"",
+        "mode = \"default\"",
         "[wallpaper.outputs.DP-1]",
         "[osd]",
         "timeout_ms = 1600",
