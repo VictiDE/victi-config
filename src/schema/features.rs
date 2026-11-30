@@ -14,11 +14,20 @@ use super::shared::Color;
 // ------------------------------------------------------------ wallpaper ---
 
 /// What a wallpaper shows.
+///
+/// `Default` is what a file that does not say `mode` gets: the picture
+/// VictiDE ships as its wallpaper, which the shell finds where it is
+/// installed (`PREFIX/share/victi/wallpapers/`) or in its checkout; no path
+/// is written in any file for it. A file that says `mode = "generated"`
+/// keeps the gradient.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum WallpaperMode {
-    /// The shell's own: a soft gradient in the accent's family.
+    /// The shipped default picture (Tide), fitted as `fit` says. Where the
+    /// shell cannot find it, the shell's own gradient instead.
     #[default]
+    Default,
+    /// The shell's own: a soft gradient in the accent's family.
     Generated,
     /// A picture (`path`), fitted as `fit` says.
     Picture,
@@ -84,7 +93,7 @@ pub struct WallpaperOutput {
 impl Default for WallpaperOutput {
     fn default() -> Self {
         WallpaperOutput {
-            mode: WallpaperMode::Generated,
+            mode: WallpaperMode::Default,
             path: String::new(),
             fit: WallpaperFit::Cover,
             color: default_wallpaper_colour(),

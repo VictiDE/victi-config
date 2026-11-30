@@ -345,9 +345,9 @@ The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `lau
 | `lock_before_sleep` | bool: lock before the system suspends or hibernates | true |
 | `keep_warm` | seconds the lock screen stays ready on the graphics card after an unlock (its device, pipelines, glyphs), 0 to 3600; 0 lets go of it at once. A lock within that time shows its picture sooner; meanwhile the lock daemon keeps what the driver holds (about 120 to 170 MB) | 60 |
 | `[wallpaper]` `enabled` | bool | true |
-| `mode` | `"generated"` (the shell's own gradient), `"picture"` (needs `path`) or `"color"` | `"generated"` |
+| `mode` | `"default"` (the picture VictiDE ships, Tide, which the shell finds in `PREFIX/share/victi/wallpapers/` or its checkout; no path in any file; the gradient where it is missing), `"generated"` (the shell's own gradient), `"picture"` (needs `path`) or `"color"`. A file without `mode` gets `"default"`; one that says `"generated"` keeps the gradient | `"default"` |
 | `path` | the picture, a file name (a leading `~` is the home directory); never checked here | `""` |
-| `fit` | `"cover"`, `"contain"`, `"center"` or `"tile"` | `"cover"` |
+| `fit` | `"cover"`, `"contain"`, `"center"` or `"tile"`, for `"picture"` and `"default"` | `"cover"` |
 | `color` | `"#rrggbb"`, for `mode = "color"` | `"#1e2127"` |
 | `background` | `"#rrggbb"` round a contained or centred picture; `""` is the picture's own mean colour | `""` |
 | `span` | bool: one picture across every output that has no choice of its own | false |

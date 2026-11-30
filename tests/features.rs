@@ -30,7 +30,7 @@ fn defaults_are_the_shells_built_in_values() {
     let c = ShellConfig::default();
     let w = &c.wallpaper;
     assert!(w.enabled && !w.span && w.outputs.is_empty());
-    assert_eq!((w.mode, w.fit), (WallpaperMode::Generated, WallpaperFit::Cover));
+    assert_eq!((w.mode, w.fit), (WallpaperMode::Default, WallpaperFit::Cover));
     assert_eq!(
         (w.path.as_str(), w.color, w.background),
         ("", Color::rgb(0x1e, 0x21, 0x27), None)
@@ -140,9 +140,37 @@ fn unknown_keys_are_errors_in_every_new_table() {
     bad("[shell]\nprivate = []", 2, "unknown field `private`");
 }
 
+/// Upgrades: a file that does not say `mode` gets the shipped picture; one
+/// that says `generated` (a copy of an earlier default file, or a choice)
+/// keeps the gradient. The default picture needs no path.
+#[test]
+fn a_file_without_a_wallpaper_mode_gets_the_shipped_picture() {
+    for src in ["", "version = 1\n", "[wallpaper]\n", "[wallpaper]\nfit = \"contain\"\n"] {
+        let w = good(src).wallpaper;
+        assert_eq!(w.mode, WallpaperMode::Default, "{src:?}");
+        assert_eq!(w.path, "", "{src:?}: no path is written for it");
+    }
+    let w = good("[wallpaper]\nmode = \"generated\"\n").wallpaper;
+    assert_eq!(w.mode, WallpaperMode::Generated, "an explicit gradient stays");
+    // An output's own table without `mode` takes the default too.
+    let w = good("[wallpaper]\nmode = \"generated\"\n[wallpaper.outputs.DP-1]\nfit = \"center\"\n").wallpaper;
+    assert_eq!(w.choice_for("DP-1").mode, WallpaperMode::Default);
+    assert_eq!(w.choice_for("HDMI-A-1").mode, WallpaperMode::Generated);
+    // `path` with the default picture is allowed and not used.
+    assert_eq!(
+        good("[wallpaper]\nmode = \"default\"\npath = \"~/a.png\"\n").wallpaper.mode,
+        WallpaperMode::Default
+    );
+    // The default file says it in words: mode = "default", no path.
+    let text = ShellConfig::DEFAULTS_TOML;
+    assert!(text.contains("\nmode = \"default\"\n"));
+    assert!(!text.lines().any(|l| !l.starts_with('#') && l.contains("/share/")), "no installed path as a value");
+}
+
 #[test]
 fn wallpaper_values() {
     for (s, m) in [
+        ("default", WallpaperMode::Default),
         ("generated", WallpaperMode::Generated),
         ("picture", WallpaperMode::Picture),
         ("color", WallpaperMode::Color),
