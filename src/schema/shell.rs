@@ -330,6 +330,98 @@ impl Default for LauncherConfig {
     }
 }
 
+// ----------------------------------------------------------------- dock ---
+
+/// When the dock hides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DockHide {
+    /// Shown while no window on its output's shown workspace covers it;
+    /// otherwise slid below the edge until the pointer comes to the edge.
+    #[default]
+    UnderWindows,
+    /// Always slid away until the pointer comes to the edge.
+    Always,
+    /// Always shown.
+    Never,
+}
+
+/// A desktop file id, as `pinned` lists them: the file's name without
+/// `.desktop` (a written `.desktop` is dropped), with no `/` and no spaces.
+fn check_desktop_id(id: &str) -> Result<String, String> {
+    let id = id.trim();
+    let id = id.strip_suffix(".desktop").unwrap_or(id);
+    if id.is_empty() {
+        return Err("pinned must not contain an empty name".to_owned());
+    }
+    if id.contains('/') || id.chars().any(char::is_whitespace) {
+        return Err(format!(
+            "pinned lists desktop file ids (\"firefox\", \"org.gnome.Nautilus\"), not paths or commands, found \"{id}\""
+        ));
+    }
+    Ok(id.to_owned())
+}
+
+fn pinned<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    let raw = Vec::<String>::deserialize(d)?;
+    let mut out: Vec<String> = Vec::with_capacity(raw.len());
+    for r in raw {
+        let id = check_desktop_id(&r).map_err(de::Error::custom)?;
+        if out.contains(&id) {
+            return Err(de::Error::custom(format!("pinned lists \"{id}\" more than once")));
+        }
+        out.push(id);
+    }
+    Ok(out)
+}
+
+fn icon_size<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    super::ranged_int(d, "icon_size", 24, 128)
+}
+
+fn magnification<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+    super::ranged(d, "magnification", 1.0, 2.5)
+}
+
+/// The `[dock]` table: a strip of programs at the bottom of every output.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct DockConfig {
+    pub enabled: bool,
+    /// Which outputs get a dock: `"all"` or a list of connector names.
+    pub outputs: BarOutputs,
+    /// The programs kept in the dock, in order, by desktop file id.
+    #[serde(deserialize_with = "pinned")]
+    pub pinned: Vec<String>,
+    /// An icon's size at rest, in logical pixels, 24 to 128.
+    #[serde(deserialize_with = "icon_size")]
+    pub icon_size: u32,
+    /// How much the icon under the pointer grows, 1.0 (not at all) to 2.5.
+    #[serde(deserialize_with = "magnification")]
+    pub magnification: f64,
+    pub hide: DockHide,
+    /// The button that opens the launcher, first in the dock.
+    pub launcher_button: bool,
+}
+
+// `magnification` is a finite number (the loader refuses anything else), so
+// equality is total.
+impl Eq for DockConfig {}
+
+impl Default for DockConfig {
+    fn default() -> Self {
+        DockConfig {
+            enabled: true,
+            outputs: BarOutputs::All,
+            pinned: Vec::new(),
+            icon_size: 48,
+            magnification: 1.6,
+            hide: DockHide::UnderWindows,
+            launcher_button: true,
+        }
+    }
+}
+
 // ----------------------------------------------------------------- lock ---
 
 fn idle_after<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
@@ -487,6 +579,7 @@ pub struct ShellConfig {
     pub bar: BarConfig,
     pub notifications: NotificationsConfig,
     pub launcher: LauncherConfig,
+    pub dock: DockConfig,
     pub lock: LockConfig,
     pub wallpaper: WallpaperConfig,
     pub osd: OsdConfig,
@@ -506,6 +599,7 @@ impl Default for ShellConfig {
             bar: BarConfig::default(),
             notifications: NotificationsConfig::default(),
             launcher: LauncherConfig::default(),
+            dock: DockConfig::default(),
             lock: LockConfig::default(),
             wallpaper: WallpaperConfig::default(),
             osd: OsdConfig::default(),

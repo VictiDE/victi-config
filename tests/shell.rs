@@ -299,6 +299,55 @@ fn launcher_rules() {
 }
 
 #[test]
+fn dock_rules() {
+    let d = ShellConfig::default().dock;
+    assert!(d.enabled && d.launcher_button);
+    assert_eq!(d.outputs, BarOutputs::All);
+    assert!(d.pinned.is_empty(), "nothing is guessed to be installed");
+    assert_eq!(
+        (d.icon_size, d.magnification, d.hide),
+        (48, 1.6, DockHide::UnderWindows)
+    );
+    let c = good(
+        "[dock]\npinned = [\"foot\", \"org.mozilla.firefox.desktop\"]\nicon_size = 64\nmagnification = 1.0\nhide = \"never\"\noutputs = [\"DP-1\"]\nlauncher_button = false",
+    );
+    assert_eq!(
+        c.dock.pinned,
+        ["foot", "org.mozilla.firefox"],
+        "a written .desktop is dropped"
+    );
+    assert_eq!((c.dock.icon_size, c.dock.magnification), (64, 1.0));
+    assert_eq!(c.dock.hide, DockHide::Never);
+    assert_eq!(c.dock.outputs, BarOutputs::Named(vec!["DP-1".into()]));
+    assert!(!c.dock.launcher_button);
+    assert_eq!(good("[dock]\nhide = \"always\"").dock.hide, DockHide::Always);
+    bad("[dock]\nicon_size = 8", 2, "icon_size must be between 24 and 128");
+    bad(
+        "[dock]\nmagnification = 3",
+        2,
+        "magnification must be between 1 and 2.5",
+    );
+    bad(
+        "[dock]\nmagnification = 0.5",
+        2,
+        "magnification must be between 1 and 2.5",
+    );
+    bad("[dock]\nhide = \"sometimes\"", 2, "unknown variant");
+    bad("[dock]\npinned = [\"foot\", \"foot.desktop\"]", 2, "more than once");
+    bad("[dock]\npinned = [\"\"]", 2, "empty name");
+    bad("[dock]\npinned = [\"/usr/bin/foot\"]", 2, "desktop file ids");
+    bad("[dock]\npinned = [\"foot --server\"]", 2, "desktop file ids");
+    bad("[dock]\noutputs = []", 2, "must not be an empty list");
+    bad("[dock]\nsize = 3", 2, "unknown field `size`");
+}
+
+#[test]
+fn a_file_from_before_the_dock_loads() {
+    let c = good("version = 1\n[bar]\nheight = 32\n[launcher]\nterminal = [\"foot\"]\n");
+    assert_eq!(c.dock, DockConfig::default());
+}
+
+#[test]
 fn component_rules() {
     assert!(good("[components]").components.is_empty());
     let c = good("[components]\nmy-widget_2 = { scene = \"a.scn\" }");

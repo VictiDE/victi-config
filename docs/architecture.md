@@ -13,7 +13,7 @@ All under `~/.config/victi/`. A missing file means defaults.
 | `victi.toml` | everything | appearance shared by all parts: light or dark, accent colour, font, font size, reduced motion, high contrast |
 | `limen.toml` | `limen` | input devices and keyboard layouts, outputs (mode, scale, position, VRR), cursor, motion, renderer, Xwayland |
 | `metator.toml` | `metator` | key and pointer bindings, layout parameters, focus options, window rules, window frames, the starting mode |
-| `shell.toml` | `victi-shell` | bar contents, notification behaviour, launcher, screen lock, wallpaper, on-screen display, session menu, screenshots, clipboard history, how the scenes run, extra components |
+| `shell.toml` | `victi-shell` | bar contents, notification behaviour, launcher, dock, screen lock, wallpaper, on-screen display, session menu, screenshots, clipboard history, how the scenes run, extra components |
 
 ## Layout
 
@@ -322,7 +322,7 @@ An entry needs at least one of `name`, `make`, `model`, `serial`, and every one 
 
 ## `shell.toml`
 
-The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `launcher`, `lock`, `wallpaper`, `osd`, `session`, `screenshot`, `clipboard`, `shell` and `components`. The commented default file is `defaults/shell.toml`.
+The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `launcher`, `dock`, `lock`, `wallpaper`, `osd`, `session`, `screenshot`, `clipboard`, `shell` and `components`. The commented default file is `defaults/shell.toml`.
 
 | Key | Values | Default |
 |---|---|---|
@@ -340,6 +340,13 @@ The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `lau
 | `do_not_disturb` | bool: start with do not disturb on (critical popups still show); the shell's switch changes it for the running session only | false |
 | `[launcher]` `enabled` | bool | true |
 | `terminal` | the program and its arguments, a list | `["foot"]` |
+| `[dock]` `enabled` | bool | true |
+| `outputs` | `"all"` or a non-empty list of connector names (as `[bar]`) | `"all"` |
+| `pinned` | the programs kept in the dock, in order: desktop file ids (the file name without `.desktop`; a written `.desktop` is dropped), no `/`, no spaces, none twice. The dock's menu and victi-settings write it | `[]` |
+| `icon_size` | an icon's size at rest, logical pixels, 24 to 128 | 48 |
+| `magnification` | how much the icon under the pointer grows, 1.0 (off) to 2.5 | 1.6 |
+| `hide` | `"under-windows"` (shown while no window covers it; otherwise slid below the edge until the pointer comes to it), `"always"`, `"never"` (always shown; windows keep its strip free) | `"under-windows"` |
+| `launcher_button` | bool: the button that opens the launcher, first in the dock | true |
 | `[lock]` `idle_after` | seconds without input before the screen locks, 0 to 86400; 0 never | 300 |
 | `pam_service` | the PAM service the lock screen checks the password with: a file name in `/etc/pam.d` (letters, digits, `-`, `_`, `.`, not starting with `.`, at most 255 bytes). victi-lock takes only `victi-lock`, `login`, `system-auth`, `system-local-login` and `common-auth` from here and ignores any other name (this file is the user's) | `"victi-lock"` |
 | `lock_before_sleep` | bool: lock before the system suspends or hibernates | true |
