@@ -151,6 +151,7 @@ fn the_shell_defaults_show_the_lock() {
         "idle_after = 300",
         "pam_service = \"victi-lock\"",
         "lock_before_sleep = true",
+        "keep_warm = 60",
     ] {
         assert!(text.contains(part), "{part}");
     }

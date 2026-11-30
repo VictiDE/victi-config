@@ -336,6 +336,10 @@ fn idle_after<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
     super::ranged_int(d, "idle_after", 0, 86_400)
 }
 
+fn keep_warm<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    super::ranged_int(d, "keep_warm", 0, 3_600)
+}
+
 /// Checks a PAM service name: the name of a file in `/etc/pam.d`.
 fn check_pam_service(s: &str) -> Result<(), String> {
     if s.trim().is_empty() {
@@ -370,12 +374,22 @@ pub struct LockConfig {
     pub pam_service: String,
     /// Lock before the system suspends or hibernates.
     pub lock_before_sleep: bool,
+    /// Seconds the lock screen stays ready on the graphics card after an
+    /// unlock, so a lock soon after is quick, up to 3600; 0 lets go of it at
+    /// once (the memory and threads the driver holds, until the next lock).
+    #[serde(deserialize_with = "keep_warm")]
+    pub keep_warm: u32,
 }
 
 impl LockConfig {
     /// `idle_after` as a duration; `None` when it is 0 (never lock when idle).
     pub fn idle_timeout(&self) -> Option<Duration> {
         (self.idle_after > 0).then(|| Duration::from_secs(u64::from(self.idle_after)))
+    }
+
+    /// `keep_warm` as a duration (zero: let go at once).
+    pub fn keep_warm_for(&self) -> Duration {
+        Duration::from_secs(u64::from(self.keep_warm))
     }
 }
 
@@ -385,6 +399,7 @@ impl Default for LockConfig {
             idle_after: 300,
             pam_service: "victi-lock".to_owned(),
             lock_before_sleep: true,
+            keep_warm: 60,
         }
     }
 }

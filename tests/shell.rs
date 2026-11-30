@@ -51,7 +51,8 @@ fn defaults() {
         LockConfig {
             idle_after: 300,
             pam_service: "victi-lock".into(),
-            lock_before_sleep: true
+            lock_before_sleep: true,
+            keep_warm: 60
         }
     );
     assert_eq!(c.lock.idle_timeout(), Some(std::time::Duration::from_secs(300)));
@@ -92,6 +93,7 @@ fn good_file_layers_over_defaults() {
     assert_eq!(c.lock.idle_timeout(), None, "0 never locks when idle");
     assert_eq!(c.lock.pam_service, "system-local-login");
     assert!(c.lock.lock_before_sleep, "unset key keeps its default");
+    assert_eq!(c.lock.keep_warm_for(), std::time::Duration::from_secs(60));
     assert_eq!(c.components.len(), 2);
     let w = &c.components["widgets"];
     assert!(w.enabled, "enabled defaults to true");
@@ -364,6 +366,16 @@ fn lock_rules() {
     bad("[lock]\nidle_after = \"5m\"", 2, "invalid type");
 
     bad("[lock]\nlock_before_sleep = \"yes\"", 2, "invalid type");
+
+    let c = good("[lock]\nkeep_warm = 0");
+    assert_eq!(c.lock.keep_warm_for(), std::time::Duration::ZERO);
+    good("[lock]\nkeep_warm = 3600");
+    bad(
+        "[lock]\nkeep_warm = 3601",
+        2,
+        "keep_warm must be between 0 and 3600, found 3601",
+    );
+    bad("[lock]\nkeep_warm = true", 2, "invalid type");
 }
 
 #[test]
