@@ -365,7 +365,7 @@ An entry needs at least one of `name`, `make`, `model`, `serial`, and every one 
 
 ## `shell.toml`
 
-The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `launcher`, `dock`, `lock`, `wallpaper`, `osd`, `session`, `screenshot`, `clipboard`, `night_light`, `shell` and `components`. The commented default file is `defaults/shell.toml`.
+The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `launcher`, `dock`, `lock`, `wallpaper`, `osd`, `session`, `screenshot`, `clipboard`, `night_light`, `shell`, `polkit` and `components`. The commented default file is `defaults/shell.toml`.
 
 | Key | Values | Default |
 |---|---|---|
@@ -427,7 +427,8 @@ The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `lau
 | `from`, `to` | `"HH:MM"` (24 hours; `"7:00"` is read too, written back `"07:00"`): when the evening and the morning fade begin; they must differ while `schedule = "times"` (`TimeOfDay`) | `"21:00"`, `"07:00"` |
 | `transition` | minutes each fade lasts, 0 to 120; 0 changes at once | 20 |
 | `[shell]` `host` | bool: run the scenes in shared `scaena host` processes; false: a process each | true |
-| `[components]` | `name = { enabled = true, scene = "path" }`; names are letters, digits, `-` and `_`; `scene` is required, `enabled` defaults to true; `wallpaper`, `osd`, `session`, `screenshot`, `clipboard`, `night_light` and `host` are taken by the built-in features and are errors here (`BUILTIN_COMPONENTS`) | empty |
+| `[polkit]` `agent` | bool: the shell is the session's polkit authentication agent (victi-shell `polkit/`); it stays passive while another agent holds the session and takes over when that one goes; false: the shell runs none (`PolkitConfig`) | true |
+| `[components]` | `name = { enabled = true, scene = "path" }`; names are letters, digits, `-` and `_`; `scene` is required, `enabled` defaults to true; `wallpaper`, `osd`, `session`, `screenshot`, `clipboard`, `night_light`, `host` and `polkit` are taken by the built-in features and are errors here (`BUILTIN_COMPONENTS`) | empty |
 
 Modules: the default is the whole bar of `victi-shell/bar/` (`workspaces` and `title` left, `clock` in the middle, `tray`, `night_light`, `network`, `volume` and `battery` right); a module whose data source is missing takes no room, so the list is safe on any machine. A file that sets a side keeps the defaults of the sides it does not set, so moving `clock` to `modules_left` also needs `modules_center = []`, and putting `tray` on the left also needs `modules_right` set; the error says so. The scene path of a component is not checked here; the supervisor resolves it.
 

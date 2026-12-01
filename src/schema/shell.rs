@@ -12,8 +12,8 @@ use serde::de::{self, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::features::{
-    ClipboardConfig, HostConfig, NightLightConfig, NightLightSchedule, OsdConfig, ScreenshotConfig, SessionConfig,
-    WallpaperConfig, WallpaperMode,
+    ClipboardConfig, HostConfig, NightLightConfig, NightLightSchedule, OsdConfig, PolkitConfig, ScreenshotConfig,
+    SessionConfig, WallpaperConfig, WallpaperMode,
 };
 
 // ------------------------------------------------------------------ bar ---
@@ -588,8 +588,9 @@ pub struct ComponentConfig {
 }
 
 /// The names of the built-in features: each is a table of its own (and
-/// `host` a key of `[shell]`), so none of them is a name of `[components]`.
-pub const BUILTIN_COMPONENTS: [&str; 7] = [
+/// `host` a key of `[shell]`, `polkit` the table that holds `agent`), so none
+/// of them is a name of `[components]`.
+pub const BUILTIN_COMPONENTS: [&str; 8] = [
     "wallpaper",
     "osd",
     "session",
@@ -597,6 +598,7 @@ pub const BUILTIN_COMPONENTS: [&str; 7] = [
     "clipboard",
     "night_light",
     "host",
+    "polkit",
 ];
 
 // ---------------------------------------------------------------- whole ---
@@ -621,6 +623,8 @@ pub struct ShellConfig {
     pub night_light: NightLightConfig,
     /// How the shell runs its scenes (`[shell]`).
     pub shell: HostConfig,
+    /// The shell's polkit authentication agent (`[polkit]`).
+    pub polkit: PolkitConfig,
     /// Extra scenes the supervisor starts, by name.
     pub components: BTreeMap<ComponentName, ComponentConfig>,
 }
@@ -641,6 +645,7 @@ impl Default for ShellConfig {
             clipboard: ClipboardConfig::default(),
             night_light: NightLightConfig::default(),
             shell: HostConfig::default(),
+            polkit: PolkitConfig::default(),
             components: BTreeMap::new(),
         }
     }
@@ -708,6 +713,8 @@ impl ShellConfig {
                     .unwrap_or(0);
                 let how = if name.as_str() == "host" {
                     "[shell] host = false".to_owned()
+                } else if name.as_str() == "polkit" {
+                    "[polkit] agent = false".to_owned()
                 } else {
                     format!("[{name}] enabled = false")
                 };

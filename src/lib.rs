@@ -16,8 +16,9 @@ pub mod watch;
 pub use error::{ConfigError, ErrorKind};
 pub use load::{ConfigFile, config_dir, load_dir, load_file, load_str};
 pub use schema::features::{
-    ClipboardConfig, HostConfig, NIGHT_LIGHT_KELVIN, NightLightConfig, NightLightSchedule, OsdConfig, ScreenshotConfig,
-    SessionAction, SessionConfig, TimeOfDay, WallpaperConfig, WallpaperFit, WallpaperMode, WallpaperOutput,
+    ClipboardConfig, HostConfig, NIGHT_LIGHT_KELVIN, NightLightConfig, NightLightSchedule, OsdConfig, PolkitConfig,
+    ScreenshotConfig, SessionAction, SessionConfig, TimeOfDay, WallpaperConfig, WallpaperFit, WallpaperMode,
+    WallpaperOutput,
 };
 pub use schema::frames::{FrameButton, FrameButtons, FrameRule, FramesConfig, TiledFrame};
 pub use schema::layout::{Centre, LayoutConfig, LayoutKind, MasterStackConfig, Orientation, SpiralConfig};

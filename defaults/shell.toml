@@ -197,6 +197,14 @@ to = "07:00"
 # How long each fade lasts, in minutes (0 to 120); 0 changes at once.
 transition = 20
 
+[polkit]
+# The shell's own polkit authentication agent: the dialog that asks for a
+# password when a program wants to do something as another user (mounting a
+# disk, pkexec, a system setting). It stays out of the way while another agent
+# (polkit-gnome, polkit-kde-agent) holds the session, and takes over when that
+# one goes. false: the shell runs none.
+agent = true
+
 [shell]
 # Run the scenes in two shared `scaena host` processes. false: a process for
 # each scene (slower to start, a crash takes down one scene only).
