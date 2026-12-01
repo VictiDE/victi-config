@@ -1,5 +1,5 @@
 # shell.toml: the shell (bar, notifications, launcher, dock, lock, wallpaper, on-screen
-# display, session menu, screenshots, clipboard history).
+# display, session menu, screenshots, clipboard history, player).
 # Every key is optional; what is missing takes the value shown here.
 # Unknown keys are an error, so a typo is noticed.
 
@@ -173,6 +173,19 @@ max_bytes = 67108864
 clear_on_lock = true
 # Keep pictures too; false keeps text only.
 keep_pictures = true
+
+[player]
+# The full-screen player (Super+Alt+M, `victi-shell msg player toggle`): the
+# cover, the track, its progress and controls, over the cover blurred.
+enabled = true
+# Synced lyrics from lrclib.net. Off by default. With it on, the artist, title,
+# album and length of what plays are sent to lrclib.net (nothing else), and
+# what it answers is kept in ~/.cache/victi-shell/lyrics. Off, nothing is asked.
+lyrics = false
+# The spectrum of what plays along the bottom edge.
+spectrum = true
+# How many bands the spectrum has (8 to 48).
+bands = 24
 
 [night_light]
 # A warmer screen at night: the shell sets each monitor's gamma ramps (the

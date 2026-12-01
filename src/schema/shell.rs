@@ -12,8 +12,8 @@ use serde::de::{self, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::features::{
-    ClipboardConfig, HostConfig, NightLightConfig, NightLightSchedule, OsdConfig, ScreenshotConfig, SessionConfig,
-    WallpaperConfig, WallpaperMode,
+    ClipboardConfig, HostConfig, NightLightConfig, NightLightSchedule, OsdConfig, PlayerConfig, ScreenshotConfig,
+    SessionConfig, WallpaperConfig, WallpaperMode,
 };
 
 // ------------------------------------------------------------------ bar ---
@@ -589,12 +589,13 @@ pub struct ComponentConfig {
 
 /// The names of the built-in features: each is a table of its own (and
 /// `host` a key of `[shell]`), so none of them is a name of `[components]`.
-pub const BUILTIN_COMPONENTS: [&str; 7] = [
+pub const BUILTIN_COMPONENTS: [&str; 8] = [
     "wallpaper",
     "osd",
     "session",
     "screenshot",
     "clipboard",
+    "player",
     "night_light",
     "host",
 ];
@@ -617,6 +618,8 @@ pub struct ShellConfig {
     pub session: SessionConfig,
     pub screenshot: ScreenshotConfig,
     pub clipboard: ClipboardConfig,
+    /// The full-screen media player (`[player]`).
+    pub player: PlayerConfig,
     /// The night light (`[night_light]`).
     pub night_light: NightLightConfig,
     /// How the shell runs its scenes (`[shell]`).
@@ -639,6 +642,7 @@ impl Default for ShellConfig {
             session: SessionConfig::default(),
             screenshot: ScreenshotConfig::default(),
             clipboard: ClipboardConfig::default(),
+            player: PlayerConfig::default(),
             night_light: NightLightConfig::default(),
             shell: HostConfig::default(),
             components: BTreeMap::new(),
