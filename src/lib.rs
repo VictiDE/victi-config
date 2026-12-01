@@ -39,6 +39,7 @@ pub use schema::shell::{
     BUILTIN_COMPONENTS, BarConfig, BarModule, BarOutputs, BarPosition, ClockConfig, ComponentConfig, ComponentName,
     Corner, DockConfig, DockHide, LauncherConfig, LockConfig, NotificationsConfig, ShellConfig,
 };
+pub use schema::widgets::{WeatherConfig, WeatherUnits, WidgetItem, WidgetOption, WidgetSize, WidgetsConfig};
 pub use schema::workspaces::{SnapZone, StackingConfig, WorkspaceConfig};
 pub use watch::{ConfigEvent, WatchHandle, watch, watch_channel, watch_with};
 

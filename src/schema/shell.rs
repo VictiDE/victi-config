@@ -592,13 +592,14 @@ pub struct ComponentConfig {
 
 /// The names of the built-in features: each is a table of its own (and
 /// `host` a key of `[shell]`), so none of them is a name of `[components]`.
-pub const BUILTIN_COMPONENTS: [&str; 7] = [
+pub const BUILTIN_COMPONENTS: [&str; 8] = [
     "wallpaper",
     "osd",
     "session",
     "screenshot",
     "clipboard",
     "night_light",
+    "widgets",
     "host",
 ];
 
@@ -622,6 +623,8 @@ pub struct ShellConfig {
     pub clipboard: ClipboardConfig,
     /// The night light (`[night_light]`).
     pub night_light: NightLightConfig,
+    /// The desktop widgets (`[widgets]`, `[[widgets.item]]`).
+    pub widgets: super::widgets::WidgetsConfig,
     /// How the shell runs its scenes (`[shell]`).
     pub shell: HostConfig,
     /// Extra scenes the supervisor starts, by name.
@@ -643,6 +646,7 @@ impl Default for ShellConfig {
             screenshot: ScreenshotConfig::default(),
             clipboard: ClipboardConfig::default(),
             night_light: NightLightConfig::default(),
+            widgets: super::widgets::WidgetsConfig::default(),
             shell: HostConfig::default(),
             components: BTreeMap::new(),
         }
@@ -654,6 +658,7 @@ impl ShellConfig {
     /// byte offset in `source` to report it at.
     pub(crate) fn validate(&self, source: &str) -> Result<(), (String, usize)> {
         self.validate_features(source)?;
+        self.widgets.validate(source)?;
         let lists = [
             &self.bar.modules_left,
             &self.bar.modules_center,

@@ -199,6 +199,39 @@ to = "07:00"
 # How long each fade lasts, in minutes (0 to 120); 0 changes at once.
 transition = 20
 
+[widgets]
+# Widgets on the desktop, under the windows: a clock, the calendar, what is
+# playing, the machine's figures... None until one is added: `victi-shell msg
+# widgets edit` (or Settings, Widgets) opens the desktop's edit mode, where
+# widgets are added, moved (they snap to the grid and to each other), sized
+# and removed. Each monitor keeps its own. A monitor without widgets runs
+# nothing for them; false hides every widget and keeps where they were.
+enabled = true
+# The step a widget snaps to as it is moved, in logical pixels (1 to 64).
+grid = 8
+
+[widgets.weather]
+# The weather widget asks Open-Meteo (open-meteo.com) for the weather at
+# `location`. Nothing is asked of the internet until this is true and a
+# location is written here: the place is never found out on its own.
+enabled = false
+# A town ("Berlin") or "latitude, longitude" ("52.52, 13.41").
+location = ""
+# "metric" (degrees Celsius, km/h) or "imperial" (Fahrenheit, mph).
+units = "metric"
+
+# The widgets themselves are [[widgets.item]] tables, which the edit mode
+# writes at the end of this file (the comments stay):
+#
+# [[widgets.item]]
+# id = "clock-1"
+# type = "clock"
+# output = "DP-1"      # the monitor: its make and model, or its connector
+# x = 32               # logical pixels from the monitor's top left corner
+# y = 80
+# size = "m"           # "s", "m", "l" or "xl", as the type allows
+# options = { seconds = false, date = true }
+
 [shell]
 # Run the scenes in two shared `scaena host` processes. false: a process for
 # each scene (slower to start, a crash takes down one scene only).
