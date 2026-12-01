@@ -21,9 +21,9 @@ pub use error::{ConfigError, ErrorKind};
 pub use load::{ConfigFile, config_dir, load_dir, load_file, load_str};
 pub use schema::corners::{HotCorner, HotCornersConfig, corner_name};
 pub use schema::features::{
-    ClipboardConfig, HostConfig, NIGHT_LIGHT_KELVIN, NightLightConfig, NightLightSchedule, OsdConfig, PolkitConfig,
-    ScreenshotConfig, SessionAction, SessionConfig, TimeOfDay, WallpaperConfig, WallpaperFit, WallpaperMode,
-    WallpaperOutput,
+    BluetoothConfig, ClipboardConfig, HostConfig, NIGHT_LIGHT_KELVIN, NetworkConfig, NightLightConfig,
+    NightLightSchedule, OsdConfig, PolkitConfig, ScreenshotConfig, SessionAction, SessionConfig, TimeOfDay,
+    UpdatesConfig, WallpaperConfig, WallpaperFit, WallpaperMode, WallpaperOutput,
 };
 pub use schema::frames::{FrameButton, FrameButtons, FrameRule, FramesConfig, TiledFrame};
 pub use schema::layout::{Centre, LayoutConfig, LayoutKind, MasterStackConfig, Orientation, SpiralConfig};
