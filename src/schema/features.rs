@@ -424,6 +424,40 @@ impl Default for ClipboardConfig {
     }
 }
 
+// --------------------------------------------------------------- player ---
+
+fn bands<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    super::ranged_int(d, "bands", 8, 48)
+}
+
+/// The `[player]` table: the full-screen media player
+/// (`victi-shell msg player toggle`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PlayerConfig {
+    pub enabled: bool,
+    /// Synced lyrics from lrclib.net. Off by default: with it on, the
+    /// artist, title, album and length of what plays are sent there (nothing
+    /// else), and nothing is asked while it is off.
+    pub lyrics: bool,
+    /// The spectrum of what plays along the bottom edge.
+    pub spectrum: bool,
+    /// How many bands the spectrum has, 8 to 48.
+    #[serde(deserialize_with = "bands")]
+    pub bands: u32,
+}
+
+impl Default for PlayerConfig {
+    fn default() -> Self {
+        PlayerConfig {
+            enabled: true,
+            lyrics: false,
+            spectrum: true,
+            bands: 24,
+        }
+    }
+}
+
 // ---------------------------------------------------------- night light ---
 
 /// A time of day on the local clock, written `"HH:MM"` (24 hours; `"7:00"`

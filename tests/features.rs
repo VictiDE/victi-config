@@ -1,5 +1,5 @@
-//! The wallpaper, on-screen display, session menu, screenshot and clipboard
-//! tables of `shell.toml`, `[shell] host`, and the names `[components]` may not take.
+//! The wallpaper, on-screen display, session menu, screenshot, clipboard and
+//! player tables of `shell.toml`, `[shell] host`, and the names `[components]` may not take.
 
 use std::path::{Path, PathBuf};
 
@@ -61,6 +61,16 @@ fn defaults_are_the_shells_built_in_values() {
         }
     );
     assert!(c.shell.host);
+    // The player runs; lyrics, which ask lrclib.net, are off until turned on.
+    assert_eq!(
+        c.player,
+        PlayerConfig {
+            enabled: true,
+            lyrics: false,
+            spectrum: true,
+            bands: 24
+        }
+    );
     assert!(c.polkit.agent);
     assert!(c.network.agent);
     assert!(c.bluetooth.agent);
@@ -81,7 +91,7 @@ fn defaults_are_the_shells_built_in_values() {
 #[test]
 fn empty_tables_are_the_defaults() {
     let c = good(
-        "[wallpaper]\n[osd]\n[session]\n[screenshot]\n[clipboard]\n[night_light]\n[shell]\n[polkit]\n[network]\n[bluetooth]\n[updates]\n",
+        "[wallpaper]\n[osd]\n[session]\n[screenshot]\n[clipboard]\n[player]\n[night_light]\n[shell]\n[polkit]\n[network]\n[bluetooth]\n[updates]\n",
     );
     assert_eq!(c, ShellConfig::default());
 }
@@ -510,6 +520,23 @@ fn night_light_from_and_to_differ_on_a_schedule() {
     );
     // Without a schedule they are not used.
     good("[night_light]\nschedule = \"manual\"\nfrom = \"20:00\"\nto = \"20:00\"");
+}
+
+#[test]
+fn the_player() {
+    let c = good("[player]\nlyrics = true\nspectrum = false\nbands = 8");
+    assert!(c.player.enabled && c.player.lyrics && !c.player.spectrum);
+    assert_eq!(c.player.bands, 8);
+    good("[player]\nbands = 48");
+    assert!(!good("[player]\nenabled = false").player.enabled);
+    bad("[player]\nbands = 7", 2, "bands must be between");
+    bad("[player]\nbands = 49", 2, "bands must be between");
+    bad("[player]\nlyrics = \"yes\"", 2, "invalid type");
+    bad(
+        "[player]\nlyrics_url = \"https://example.com\"",
+        2,
+        "unknown field `lyrics_url`",
+    );
 }
 
 #[test]

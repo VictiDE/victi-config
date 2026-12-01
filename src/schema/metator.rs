@@ -190,6 +190,7 @@ const KEYS: &[(&str, u32)] = &[
     ("XF86AudioPause", 0x1008_ff31),
     ("XF86AudioNext", 0x1008_ff17),
     ("XF86AudioPrev", 0x1008_ff16),
+    ("XF86AudioMedia", 0x1008_ff32),
     ("XF86MonBrightnessUp", 0x1008_ff02),
     ("XF86MonBrightnessDown", 0x1008_ff03),
 ];
@@ -2140,7 +2141,8 @@ impl Default for MetatorConfig {
                     },
                 ),
                 // The keys of the shell's features: the volume and backlight
-                // keys, screenshots, the session menu and the clipboard history.
+                // keys, screenshots, the session menu, the clipboard history
+                // and the player.
                 Binding::builtin(
                     "XF86AudioRaiseVolume",
                     Spawn {
@@ -2211,6 +2213,20 @@ impl Default for MetatorConfig {
                     "Super+V",
                     Spawn {
                         command: words(&["victi-shell", "msg", "clipboard"]),
+                    },
+                ),
+                // The full-screen player: Super+Alt+M, and the keyboard's
+                // media key where it has one.
+                Binding::builtin(
+                    "Super+Alt+M",
+                    Spawn {
+                        command: words(&["victi-shell", "msg", "player", "toggle"]),
+                    },
+                ),
+                Binding::builtin(
+                    "XF86AudioMedia",
+                    Spawn {
+                        command: words(&["victi-shell", "msg", "player", "toggle"]),
                     },
                 ),
                 // The way out of a window that takes every key (a virtual

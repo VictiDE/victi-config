@@ -107,8 +107,8 @@ state_file = ""
 #         bracketleft, bracketright, XF86AudioRaiseVolume,
 #         XF86AudioLowerVolume, XF86AudioMute, XF86AudioMicMute,
 #         XF86AudioPlay, XF86AudioPause, XF86AudioNext, XF86AudioPrev,
-#         XF86MonBrightnessUp, XF86MonBrightnessDown. Any other name is an
-#         error that lists these.
+#         XF86AudioMedia, XF86MonBrightnessUp, XF86MonBrightnessDown. Any
+#         other name is an error that lists these.
 # action: close-window, focus-left, focus-right, focus-up, focus-down,
 #         move-column-left, move-column-right, toggle-mode, set-mode,
 #         toggle-floating,
@@ -651,8 +651,8 @@ action = "spawn"
 command = ["victi-shell", "msg", "bar", "focus"]
 
 # The shell's features. The keys move the volume and the backlight by a step
-# and show it on screen; the screenshot, session menu and clipboard history
-# orders open their tools. Print and Super+Shift+S both take a region.
+# and show it on screen; the screenshot, session menu, clipboard history and
+# player orders open their tools. Print and Super+Shift+S both take a region.
 
 [[bindings]]
 chord = "XF86AudioRaiseVolume"
@@ -724,6 +724,19 @@ allow_inhibiting = false
 chord = "Super+V"
 action = "spawn"
 command = ["victi-shell", "msg", "clipboard"]
+
+# The full-screen player (what plays now, its cover, lyrics if [player] lyrics
+# in shell.toml turns them on): Super+Alt+M, and the media key some
+# keyboards have.
+[[bindings]]
+chord = "Super+Alt+M"
+action = "spawn"
+command = ["victi-shell", "msg", "player", "toggle"]
+
+[[bindings]]
+chord = "XF86AudioMedia"
+action = "spawn"
+command = ["victi-shell", "msg", "player", "toggle"]
 
 # The way out of a window that takes every key (a virtual machine, a remote
 # desktop): its shortcuts inhibitor lets go, and takes effect again on the

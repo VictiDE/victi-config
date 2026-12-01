@@ -25,6 +25,7 @@ fn the_media_and_system_keys_have_the_keysyms_of_xkbcommon() {
         ("XF86AudioPause", 0x1008ff31),
         ("XF86AudioNext", 0x1008ff17),
         ("XF86AudioPrev", 0x1008ff16),
+        ("XF86AudioMedia", 0x1008ff32),
     ] {
         assert_eq!(sym(key), want, "{key}");
         assert_eq!(
@@ -127,6 +128,8 @@ fn the_default_bindings_of_the_shells_features() {
         ("Super+Shift+W", "screenshot window"),
         ("Super+Escape", "session"),
         ("Super+V", "clipboard"),
+        ("Super+Alt+M", "player toggle"),
+        ("XF86AudioMedia", "player toggle"),
     ] {
         let mut want = vec!["victi-shell".to_owned(), "msg".to_owned()];
         want.extend(words.split(' ').map(str::to_owned));

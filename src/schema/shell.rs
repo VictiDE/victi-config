@@ -13,7 +13,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::features::{
     BluetoothConfig, ClipboardConfig, HostConfig, NetworkConfig, NightLightConfig, NightLightSchedule, OsdConfig,
-    PolkitConfig, ScreenshotConfig, SessionConfig, UpdatesConfig, WallpaperConfig, WallpaperMode,
+    PlayerConfig, PolkitConfig, ScreenshotConfig, SessionConfig, UpdatesConfig, WallpaperConfig, WallpaperMode,
 };
 
 // ------------------------------------------------------------------ bar ---
@@ -705,12 +705,13 @@ pub struct ComponentConfig {
 /// `host` a key of `[shell]`, `polkit` the table that holds `agent`,
 /// `netagent` the dialog of `[network] agent` and `[bluetooth] agent`), so none
 /// of them is a name of `[components]`.
-pub const BUILTIN_COMPONENTS: [&str; 9] = [
+pub const BUILTIN_COMPONENTS: [&str; 10] = [
     "wallpaper",
     "osd",
     "session",
     "screenshot",
     "clipboard",
+    "player",
     "night_light",
     "host",
     "polkit",
@@ -735,6 +736,8 @@ pub struct ShellConfig {
     pub session: SessionConfig,
     pub screenshot: ScreenshotConfig,
     pub clipboard: ClipboardConfig,
+    /// The full-screen media player (`[player]`).
+    pub player: PlayerConfig,
     /// The night light (`[night_light]`).
     pub night_light: NightLightConfig,
     /// The desktop widgets (`[widgets]`, `[[widgets.item]]`).
@@ -767,6 +770,7 @@ impl Default for ShellConfig {
             session: SessionConfig::default(),
             screenshot: ScreenshotConfig::default(),
             clipboard: ClipboardConfig::default(),
+            player: PlayerConfig::default(),
             night_light: NightLightConfig::default(),
             widgets: super::widgets::WidgetsConfig::default(),
             shell: HostConfig::default(),

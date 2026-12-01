@@ -63,6 +63,11 @@ fn the_owners_file_means_scrolling_without_an_edit() {
     let mut expected = MetatorConfig::default();
     expected.stacking.magnet = 20;
     expected.notices = c.notices.clone();
+    // The player's keys (Super+Alt+M, the media key) came after 0.2.4: its
+    // file does not have them, and that is no change of the modes either.
+    expected.bindings.retain(
+        |b| !matches!(&b.action, Action::Spawn { command } if command.get(2).map(String::as_str) == Some("player")),
+    );
     let mut c = c;
     // 0.2.4's terminal binding started foot; the defaults now start the
     // shell's terminal (a change of its own, not of the modes).

@@ -210,6 +210,8 @@ fn the_shell_defaults_show_the_features() {
         "file_name = \"Screenshot_%Y-%m-%d_%H-%M-%S.png\"",
         "[clipboard]",
         "max_bytes = 67108864",
+        "[player]",
+        "lyrics = false",
         "[shell]",
         "host = true",
     ] {
