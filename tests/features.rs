@@ -29,7 +29,7 @@ fn good(src: &str) -> ShellConfig {
 fn defaults_are_the_shells_built_in_values() {
     let c = ShellConfig::default();
     let w = &c.wallpaper;
-    assert!(w.enabled && !w.span && w.outputs.is_empty());
+    assert!(w.enabled && !w.span && w.login_screen && w.outputs.is_empty());
     assert_eq!((w.mode, w.fit), (WallpaperMode::Default, WallpaperFit::Cover));
     assert_eq!(
         (w.path.as_str(), w.color, w.background),
@@ -80,6 +80,7 @@ fn a_full_file_loads_and_round_trips() {
     assert_eq!(w.path, "~/Pictures/wall.jpg");
     assert_eq!(w.background, Some(Color::rgb(0x10, 0x20, 0x30)));
     assert!(w.enabled, "unset key keeps its default");
+    assert!(!w.login_screen);
     assert_eq!(w.outputs.len(), 2);
     let dp = &w.outputs["DP-1"];
     assert_eq!(
@@ -138,6 +139,12 @@ fn the_choice_of_an_output() {
 fn unknown_keys_are_errors_in_every_new_table() {
     bad("[wallpaper]\nkind = \"color\"", 2, "unknown field `kind`");
     bad("[wallpaper.outputs.DP-1]\nspan = true", 2, "unknown field `span`");
+    bad(
+        "[wallpaper.outputs.DP-1]\nlogin_screen = false",
+        2,
+        "unknown field `login_screen`",
+    );
+    bad("[wallpaper]\nlogin_screen = \"no\"", 2, "invalid type");
     bad(
         "[wallpaper.outputs.DP-1]\nenabled = false",
         2,

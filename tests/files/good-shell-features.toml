@@ -6,6 +6,7 @@ path = "~/Pictures/wall.jpg"
 fit = "contain"
 background = "#102030"
 span = true
+login_screen = false
 
 [wallpaper.outputs.DP-1]
 mode = "color"

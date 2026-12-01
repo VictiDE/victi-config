@@ -402,6 +402,7 @@ The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `lau
 | `color` | `"#rrggbb"`, for `mode = "color"` | `"#1e2127"` |
 | `background` | `"#rrggbb"` round a contained or centred picture; `""` is the picture's own mean colour | `""` |
 | `span` | bool: one picture across every output that has no choice of its own | false |
+| `login_screen` | bool: the login screen (victi-greeter) and the lock show this wallpaper too: the session publishes a smaller copy of the picture (the name of one VictiDE ships, a colour as it is) in `/var/lib/victi-greeter-public/UID/` and in its own state directory; `false` removes it there and both show their own backdrop (victi-shell `greeter/README.md`, "Wallpapers") | true |
 | `[wallpaper.outputs.NAME]` | one output's own choice by connector name: `mode`, `path`, `fit`, `color`, `background` (its keys default to the table above's defaults, not to its values); a name must not be empty | none |
 | `[osd]` `enabled` | bool | true |
 | `timeout_ms` | how long the card stays after the last change, 100 to 60000 | 1600 |

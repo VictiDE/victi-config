@@ -120,6 +120,11 @@ pub struct WallpaperConfig {
     /// One picture laid across the rectangle of every output (the outputs
     /// that have no choice of their own), each showing its part.
     pub span: bool,
+    /// The wallpaper shown on the login screen (victi-greeter) and the lock
+    /// too: the session publishes a smaller copy of it (or the name of
+    /// VictiDE's own, or the colour) where the login screen can read it.
+    /// It is then seen before anyone logs in; `false` keeps it to the desktop.
+    pub login_screen: bool,
     /// An output's own choice, by its connector name (`[wallpaper.outputs.DP-1]`):
     /// the same keys as above except `enabled` and `span`; keys it leaves out
     /// take the defaults, not this table's values.
@@ -137,6 +142,7 @@ impl Default for WallpaperConfig {
             color: d.color,
             background: d.background,
             span: false,
+            login_screen: true,
             outputs: BTreeMap::new(),
         }
     }
