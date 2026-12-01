@@ -40,7 +40,7 @@ pub use schema::rules::{Pattern, Rule, RulePosition, WindowSize};
 pub use schema::shared::{Appearance, Color, Scheme, SharedConfig};
 pub use schema::shell::{
     BUILTIN_COMPONENTS, BarConfig, BarModule, BarOutputs, BarPosition, ClockConfig, ComponentConfig, ComponentName,
-    Corner, DockConfig, DockHide, LauncherConfig, LockConfig, NotificationsConfig, ShellConfig,
+    Corner, DockConfig, DockHide, FilesConfig, LauncherConfig, LockConfig, NotificationsConfig, ShellConfig,
 };
 pub use schema::widgets::{WeatherConfig, WeatherUnits, WidgetItem, WidgetOption, WidgetSize, WidgetsConfig};
 pub use schema::workspaces::{SnapZone, StackingConfig, WorkspaceConfig};

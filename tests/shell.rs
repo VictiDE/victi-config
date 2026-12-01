@@ -510,3 +510,36 @@ fn a_module_moved_to_another_side_needs_that_side_set_too() {
     assert_eq!(c.bar.modules_left, [BarModule::Tray]);
     assert_eq!(c.bar.modules_center, [BarModule::Clock]);
 }
+
+#[test]
+fn files_of_the_launcher() {
+    let c = ShellConfig::default().launcher.files;
+    assert!(c.enabled, "on by default");
+    assert!(c.folders.is_empty(), "the user folders");
+    assert_eq!(c.home_depth, 2);
+    assert!(!c.hidden && !c.locate);
+    assert_eq!(c.max_files, 500_000);
+    assert!(c.exclude.iter().any(|p| p == "node_modules") && c.exclude.iter().any(|p| p == "*.pyc"));
+    let c = good(
+        "[launcher.files]\nenabled = false\nfolders = [\"~\", \"~/Work\", \"/data/photos\"]\nhome_depth = 0\n\
+         exclude = [\"*.log\"]\nhidden = true\nmax_files = 1000\nlocate = true\n",
+    )
+    .launcher
+    .files;
+    assert!(!c.enabled && c.hidden && c.locate);
+    assert_eq!(c.folders, ["~", "~/Work", "/data/photos"]);
+    assert_eq!((c.home_depth, c.max_files), (0, 1000));
+    assert_eq!(c.exclude, ["*.log"], "a list written replaces the default one");
+    // The rest of [launcher] keeps its defaults.
+    assert!(good("[launcher.files]\nhidden = true\n").launcher.enabled);
+    bad("[launcher.files]\nfolders = [\"Documents\"]", 2, "is not a full path");
+    bad("[launcher.files]\nfolders = [\"~user/x\"]", 2, "is not a full path");
+    bad("[launcher.files]\nexclude = [\" \"]", 2, "a pattern cannot be empty");
+    bad(
+        "[launcher.files]\nhome_depth = 9",
+        2,
+        "home_depth must be between 0 and 8",
+    );
+    bad("[launcher.files]\nmax_files = 10", 2, "max_files must be between 1000");
+    bad("[launcher.files]\ncontent = true", 2, "unknown field `content`");
+}

@@ -51,6 +51,37 @@ enabled = true
 # apps), which `victi-shell terminal` opens.
 terminal = []
 
+[launcher.files]
+# Typing in the launcher finds files by their names too (never by what is in
+# them), below the applications. The shell keeps a list of the names in the
+# folders below, in memory and in ~/.cache/victi-shell/files.idx (readable by
+# you alone; nothing leaves this machine), and follows changes as they
+# happen. Off: no list, nothing read, nothing kept.
+enabled = true
+# The folders searched, all the way down: ["~/Documents", "/data/photos"].
+# Empty: your own folders (Desktop, Documents, Downloads, Music, Pictures,
+# Videos, wherever ~/.config/user-dirs.dirs puts them) and the home folder
+# itself to `home_depth`. Other disks and network folders are entered only
+# when listed here.
+folders = []
+# How deep the home folder itself is searched while `folders` is empty, 0 to
+# 8: 2 is what is in it and in the folders directly in it. 0: not at all.
+home_depth = 2
+# Names left out, with everything under a folder of such a name. `*` is any
+# letters, `?` one; a pattern with a `/` is matched against the whole path
+# (`~/` is the home folder, `**` crosses folders). A list written here
+# replaces this one. A folder holding a file named `.noindex`, or a
+# CACHEDIR.TAG, is left out too.
+exclude = ["node_modules", "target", "__pycache__", ".git", ".hg", ".svn", "venv", ".venv", "Cache", "cache", "*.pyc", "*.o", "*.class", "*.swp", "*~", "*.tmp", "*.part", "*.crdownload"]
+# Hidden files and folders (a name starting with a dot) too.
+hidden = false
+# At most this many files and folders are kept (1000 to 10000000; about 45
+# bytes of memory each).
+max_files = 500000
+# Also ask plocate, where it is installed, for files of the home folder
+# outside these folders (its list is the system's, made once a day).
+locate = false
+
 [dock]
 # A glass strip of programs at the bottom of each output: the launcher's
 # button, the programs kept in it, then the ones running that are not. It

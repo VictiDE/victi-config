@@ -329,6 +329,8 @@ pub struct LauncherConfig {
     /// `victi-shell terminal`).
     #[serde(deserialize_with = "terminal")]
     pub terminal: Vec<String>,
+    /// Finding files by name (`[launcher.files]`).
+    pub files: FilesConfig,
 }
 
 impl Default for LauncherConfig {
@@ -336,6 +338,112 @@ impl Default for LauncherConfig {
         LauncherConfig {
             enabled: true,
             terminal: Vec::new(),
+            files: FilesConfig::default(),
+        }
+    }
+}
+
+fn folders<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    let v = Vec::<String>::deserialize(d)?;
+    for f in &v {
+        // A folder is a whole path, or one in the home folder; a relative
+        // one would depend on where the shell happened to start.
+        if !(f == "~" || f.starts_with("~/") || f.starts_with('/')) || f.contains('\0') {
+            return Err(de::Error::custom(format!(
+                "folders: \"{f}\" is not a full path (start it with / or ~/)"
+            )));
+        }
+    }
+    Ok(v)
+}
+
+fn exclude<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    let v = Vec::<String>::deserialize(d)?;
+    if v.iter().any(|p| p.trim().is_empty() || p.contains('\0')) {
+        return Err(de::Error::custom("exclude: a pattern cannot be empty"));
+    }
+    Ok(v)
+}
+
+fn home_depth<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    super::ranged_int(d, "home_depth", 0, 8)
+}
+
+fn max_files<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    super::ranged_int(d, "max_files", 1000, 10_000_000)
+}
+
+/// The `[launcher.files]` table: the launcher finds files by their names
+/// (never by what is in them) in an index the shell keeps of these folders,
+/// on this machine only (`$XDG_CACHE_HOME/victi-shell/files.idx`, readable by
+/// the user alone), kept up to date as files come and go.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct FilesConfig {
+    /// Off: no index, no folder read, nothing kept on disk.
+    pub enabled: bool,
+    /// The folders searched, all the way down: full paths or `~/…`. Empty:
+    /// the person's own folders (the XDG user folders: Desktop, Documents,
+    /// Downloads, Music, Pictures, Videos, wherever `user-dirs.dirs` puts
+    /// them), with the home folder itself to `home_depth`.
+    #[serde(deserialize_with = "folders")]
+    pub folders: Vec<String>,
+    /// How deep the home folder itself is searched, 0 to 8 (0: not at all;
+    /// 1: what is directly in it). Only when `folders` is empty.
+    #[serde(deserialize_with = "home_depth")]
+    pub home_depth: u32,
+    /// Names left out, and everything under a folder of such a name: globs
+    /// (`*` any letters, `?` one); one with a `/` is matched against the
+    /// whole path, `~/` for the home folder, `**` crossing folders. A list
+    /// written here replaces this default list.
+    #[serde(deserialize_with = "exclude")]
+    pub exclude: Vec<String>,
+    /// Hidden files and folders (a name starting with a dot) too.
+    pub hidden: bool,
+    /// At most this many files and folders are kept, 1000 to 10000000.
+    #[serde(deserialize_with = "max_files")]
+    pub max_files: u32,
+    /// Also ask `plocate` (where it is installed) for files of the home folder
+    /// outside these folders.
+    pub locate: bool,
+}
+
+impl FilesConfig {
+    /// What `exclude` leaves out unless it is written: the folders programs
+    /// make for themselves (builds, version control, caches) and files no one
+    /// looks for by name.
+    pub const DEFAULT_EXCLUDE: [&'static str; 18] = [
+        "node_modules",
+        "target",
+        "__pycache__",
+        ".git",
+        ".hg",
+        ".svn",
+        "venv",
+        ".venv",
+        "Cache",
+        "cache",
+        "*.pyc",
+        "*.o",
+        "*.class",
+        "*.swp",
+        "*~",
+        "*.tmp",
+        "*.part",
+        "*.crdownload",
+    ];
+}
+
+impl Default for FilesConfig {
+    fn default() -> Self {
+        FilesConfig {
+            enabled: true,
+            folders: Vec::new(),
+            home_depth: 2,
+            exclude: FilesConfig::DEFAULT_EXCLUDE.iter().map(|s| (*s).to_owned()).collect(),
+            hidden: false,
+            max_files: 500_000,
+            locate: false,
         }
     }
 }

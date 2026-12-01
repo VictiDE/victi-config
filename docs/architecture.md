@@ -433,6 +433,13 @@ The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `lau
 | `do_not_disturb` | bool: start with do not disturb on (critical popups still show); the shell's switch changes it for the running session only | false |
 | `[launcher]` `enabled` | bool | true |
 | `terminal` | the program and its arguments, a list; empty: the default terminal (`xdg-terminals.list`, which Settings' Default apps writes), run as `victi-shell terminal` | `[]` |
+| `[launcher.files]` `enabled` | bool: the launcher finds files by name too, from the shell's own index of `folders` (`$XDG_CACHE_HOME/victi-shell/files.idx`, 0600); off: no index, no folder read | true |
+| `folders` | full paths or `~/…`, searched all the way down; empty: the XDG user folders (Desktop, Documents, Downloads, Music, Pictures, Videos, as `user-dirs.dirs` says) and the home folder to `home_depth` | `[]` |
+| `home_depth` | 0 to 8: how deep the home folder itself is searched while `folders` is empty (0: not at all) | 2 |
+| `exclude` | globs of names left out (`*`, `?`; with a `/`, of whole paths, `~/` and `**`); a list written replaces the default one | `FilesConfig::DEFAULT_EXCLUDE`: build, VCS and cache folders, `*.pyc`, `*.o`, `*.swp`, `*~`, partial downloads |
+| `hidden` | bool: names starting with a dot too | false |
+| `max_files` | 1000 to 10000000 | 500000 |
+| `locate` | bool: also ask `plocate` for files of the home folder outside `folders` | false |
 | `[dock]` `enabled` | bool | true |
 | `outputs` | `"all"` or a non-empty list of connector names (as `[bar]`) | `"all"` |
 | `pinned` | the programs kept in the dock, in order: desktop file ids (the file name without `.desktop`; a written `.desktop` is dropped), no `/`, no spaces, none twice. The dock's menu and victi-settings write it | `[]` |
