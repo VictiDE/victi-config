@@ -94,8 +94,8 @@ state_file = ""
 #         bracketleft, bracketright, XF86AudioRaiseVolume,
 #         XF86AudioLowerVolume, XF86AudioMute, XF86AudioMicMute,
 #         XF86AudioPlay, XF86AudioPause, XF86AudioNext, XF86AudioPrev,
-#         XF86MonBrightnessUp, XF86MonBrightnessDown. Any other name is an
-#         error that lists these.
+#         XF86AudioMedia, XF86MonBrightnessUp, XF86MonBrightnessDown. Any
+#         other name is an error that lists these.
 # action: close-window, focus-left, focus-right, focus-up, focus-down,
 #         move-column-left, move-column-right, toggle-mode, toggle-floating,
 #         switch-workspace-up, switch-workspace-down, consume-into-column-left,
