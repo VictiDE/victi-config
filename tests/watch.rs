@@ -101,11 +101,11 @@ fn limen_and_shell_files_are_watched() {
     assert_eq!(l.cursor.size, 48);
     assert!(srx.recv_timeout(Duration::from_millis(500)).is_err());
 
-    fs::write(dir.path().join("shell.toml"), "[bar]\nheight = 30\n").unwrap();
+    fs::write(dir.path().join("shell.toml"), "[bar]\nheight = 34\n").unwrap();
     let ConfigEvent::Updated(s) = next(&srx) else {
         panic!("expected an update")
     };
-    assert_eq!(s.bar.height, 30);
+    assert_eq!(s.bar.height, 34);
     assert!(lrx.recv_timeout(Duration::from_millis(500)).is_err());
 
     // An invalid file is an error that names the file and line; the old value stays.

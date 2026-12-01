@@ -9,8 +9,11 @@ version = 1
 enabled = true
 # "top" or "bottom".
 position = "top"
-# Logical pixels (16 to 256).
-height = 40
+# The height of the bar's islands, in logical pixels (16 to 256). They float
+# 8 px from the edge, and the bar keeps that much room for windows: the
+# islands' height and 8 px either side (46 at 30). It grows when the text
+# needs more (a large font size).
+height = 30
 # "all", or a list of output names: ["DP-1", "eDP-1"].
 outputs = "all"
 # What each side shows, in order. Known modules: workspaces, title, clock,
@@ -60,10 +63,10 @@ outputs = "all"
 # menu adds and removes them too.
 pinned = []
 # An icon's size at rest, in logical pixels (24 to 128).
-icon_size = 48
+icon_size = 44
 # How much the icon under the pointer grows (1.0 to 2.5); 1.0 is off.
 # Reduced motion turns it off as well.
-magnification = 1.6
+magnification = 1.4
 # "under-windows": shown while no window covers it, otherwise slid below the
 # edge until the pointer is brought to the bottom edge; "always": always
 # slid away until then; "never": always shown (windows then keep its strip

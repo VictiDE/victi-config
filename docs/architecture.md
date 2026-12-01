@@ -373,7 +373,7 @@ The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `lau
 |---|---|---|
 | `[bar]` `enabled` | bool | true |
 | `position` | `"top"` or `"bottom"` | `"top"` |
-| `height` | logical pixels, 16 to 256 | 40 (the height of `bar.scn`) |
+| `height` | the islands' height, logical pixels, 16 to 256; the bar keeps it and 8 px either side (46 at 30) and grows it when the text needs more | 30 (bar.scn's `island_h`) |
 | `outputs` | `"all"` or a non-empty list of connector names | `"all"` |
 | `modules_left`, `modules_center`, `modules_right` | lists of `workspaces`, `title`, `clock`, `tray`, `battery`, `network`, `volume`, `night_light`; a module may appear once in all three | `["workspaces", "title"]`, `["clock"]`, `["tray", "night_light", "network", "volume", "battery"]` |
 | `[bar.clock]` `format` | strftime string; `%` must start a known conversion | `"%H:%M"` |
@@ -388,8 +388,8 @@ The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `lau
 | `[dock]` `enabled` | bool | true |
 | `outputs` | `"all"` or a non-empty list of connector names (as `[bar]`) | `"all"` |
 | `pinned` | the programs kept in the dock, in order: desktop file ids (the file name without `.desktop`; a written `.desktop` is dropped), no `/`, no spaces, none twice. The dock's menu and victi-settings write it | `[]` |
-| `icon_size` | an icon's size at rest, logical pixels, 24 to 128 | 48 |
-| `magnification` | how much the icon under the pointer grows, 1.0 (off) to 2.5 | 1.6 |
+| `icon_size` | an icon's size at rest, logical pixels, 24 to 128 | 44 |
+| `magnification` | how much the icon under the pointer grows, 1.0 (off) to 2.5 | 1.4 |
 | `hide` | `"under-windows"` (shown while no window covers it; otherwise slid below the edge until the pointer comes to it), `"always"`, `"never"` (always shown; windows keep its strip free) | `"under-windows"` |
 | `launcher_button` | bool: the button that opens the launcher, first in the dock | true |
 | `[lock]` `idle_after` | seconds without input before the screen locks, 0 to 86400; 0 never | 300 |
