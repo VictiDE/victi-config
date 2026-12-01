@@ -33,7 +33,7 @@ fn defaults() {
     let c = ShellConfig::default();
     assert_eq!(c.version, 1);
     assert!(c.bar.enabled);
-    assert_eq!((c.bar.position, c.bar.height), (BarPosition::Top, 40));
+    assert_eq!((c.bar.position, c.bar.height), (BarPosition::Top, 30));
     assert_eq!(c.bar.outputs, BarOutputs::All);
     use BarModule::*;
     assert_eq!(c.bar.modules_left, [Workspaces, Title]);
@@ -45,7 +45,7 @@ fn defaults() {
     assert_eq!((c.notifications.timeout_ms, c.notifications.max_visible), (5000, 5));
     assert!(!c.notifications.do_not_disturb);
     assert!(c.launcher.enabled);
-    assert_eq!(c.launcher.terminal, ["foot"]);
+    assert!(c.launcher.terminal.is_empty(), "the default terminal");
     assert_eq!(
         c.lock,
         LockConfig {
@@ -303,7 +303,7 @@ fn launcher_rules() {
         good("[launcher]\nterminal = [\"alacritty\", \"-e\"]").launcher.terminal,
         ["alacritty", "-e"]
     );
-    bad("[launcher]\nterminal = []", 2, "terminal needs a non-empty command");
+    assert!(good("[launcher]\nterminal = []").launcher.terminal.is_empty());
     bad("[launcher]\nterminal = [\"\"]", 2, "terminal needs a non-empty command");
     bad("[launcher]\nterminal = \"foot\"", 2, "invalid type");
     bad("[launcher]\nenabled = 0", 2, "invalid type");
@@ -317,7 +317,7 @@ fn dock_rules() {
     assert!(d.pinned.is_empty(), "nothing is guessed to be installed");
     assert_eq!(
         (d.icon_size, d.magnification, d.hide),
-        (48, 1.6, DockHide::UnderWindows)
+        (44, 1.4, DockHide::UnderWindows)
     );
     let c = good(
         "[dock]\npinned = [\"foot\", \"org.mozilla.firefox.desktop\"]\nicon_size = 64\nmagnification = 1.0\nhide = \"never\"\noutputs = [\"DP-1\"]\nlauncher_button = false",

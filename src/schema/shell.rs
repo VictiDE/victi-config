@@ -226,7 +226,8 @@ impl Default for ClockConfig {
 pub struct BarConfig {
     pub enabled: bool,
     pub position: BarPosition,
-    /// Logical pixels, 16 to 256.
+    /// The height of the bar's islands, logical pixels, 16 to 256. The bar
+    /// keeps that and a gap of 8 px on either side (46 px at 30).
     #[serde(deserialize_with = "bar_height")]
     pub height: u32,
     pub outputs: BarOutputs,
@@ -241,7 +242,7 @@ impl Default for BarConfig {
         BarConfig {
             enabled: true,
             position: BarPosition::Top,
-            height: 40,
+            height: 30,
             outputs: BarOutputs::All,
             modules_left: vec![BarModule::Workspaces, BarModule::Title],
             modules_center: vec![BarModule::Clock],
@@ -310,7 +311,8 @@ impl Default for NotificationsConfig {
 
 fn terminal<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
     let v = Vec::<String>::deserialize(d)?;
-    if v.first().is_none_or(|p| p.trim().is_empty()) {
+    // Empty: the default terminal. A program named must be a program.
+    if v.first().is_some_and(|p| p.trim().is_empty()) {
         Err(de::Error::custom("terminal needs a non-empty command"))
     } else {
         Ok(v)
@@ -322,7 +324,9 @@ fn terminal<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
 #[serde(default, deny_unknown_fields)]
 pub struct LauncherConfig {
     pub enabled: bool,
-    /// The program and its arguments, for entries that run in a terminal.
+    /// The program and its arguments, for entries that run in a terminal;
+    /// empty, the default terminal (`xdg-terminals.list`, through
+    /// `victi-shell terminal`).
     #[serde(deserialize_with = "terminal")]
     pub terminal: Vec<String>,
 }
@@ -331,7 +335,7 @@ impl Default for LauncherConfig {
     fn default() -> Self {
         LauncherConfig {
             enabled: true,
-            terminal: vec!["foot".to_owned()],
+            terminal: Vec::new(),
         }
     }
 }
@@ -420,8 +424,8 @@ impl Default for DockConfig {
             enabled: true,
             outputs: BarOutputs::All,
             pinned: Vec::new(),
-            icon_size: 48,
-            magnification: 1.6,
+            icon_size: 44,
+            magnification: 1.4,
             hide: DockHide::UnderWindows,
             launcher_button: true,
         }
@@ -621,6 +625,8 @@ pub struct ShellConfig {
     pub clipboard: ClipboardConfig,
     /// The night light (`[night_light]`).
     pub night_light: NightLightConfig,
+    /// The desktop widgets (`[widgets]`, `[[widgets.item]]`).
+    pub widgets: super::widgets::WidgetsConfig,
     /// How the shell runs its scenes (`[shell]`).
     pub shell: HostConfig,
     /// The shell's polkit authentication agent (`[polkit]`).
@@ -644,6 +650,7 @@ impl Default for ShellConfig {
             screenshot: ScreenshotConfig::default(),
             clipboard: ClipboardConfig::default(),
             night_light: NightLightConfig::default(),
+            widgets: super::widgets::WidgetsConfig::default(),
             shell: HostConfig::default(),
             polkit: PolkitConfig::default(),
             components: BTreeMap::new(),
@@ -656,6 +663,7 @@ impl ShellConfig {
     /// byte offset in `source` to report it at.
     pub(crate) fn validate(&self, source: &str) -> Result<(), (String, usize)> {
         self.validate_features(source)?;
+        self.widgets.validate(source)?;
         let lists = [
             &self.bar.modules_left,
             &self.bar.modules_center,

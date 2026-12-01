@@ -26,6 +26,8 @@ victi-config/
       shared.rs  limen.rs  metator.rs  rules.rs  frames.rs  shell.rs  features.rs
     load.rs            read, validate, layer over defaults
     watch.rs           file changes -> a new validated value, or an error
+    xdg/               the freedesktop files: applications, mimeapps.list,
+                       xdg-terminals.list, Exec lines
     migrate.rs         one step per schema version
     error.rs           file, line, what was expected
     bin/victi-config.rs   `check`, `defaults` (later: `migrate`, `schema`)
@@ -365,13 +367,13 @@ An entry needs at least one of `name`, `make`, `model`, `serial`, and every one 
 
 ## `shell.toml`
 
-The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `launcher`, `dock`, `lock`, `wallpaper`, `osd`, `session`, `screenshot`, `clipboard`, `night_light`, `shell`, `polkit` and `components`. The commented default file is `defaults/shell.toml`.
+The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `launcher`, `dock`, `lock`, `wallpaper`, `osd`, `session`, `screenshot`, `clipboard`, `night_light`, `widgets`, `shell`, `polkit` and `components`. The commented default file is `defaults/shell.toml`.
 
 | Key | Values | Default |
 |---|---|---|
 | `[bar]` `enabled` | bool | true |
 | `position` | `"top"` or `"bottom"` | `"top"` |
-| `height` | logical pixels, 16 to 256 | 40 (the height of `bar.scn`) |
+| `height` | the islands' height, logical pixels, 16 to 256; the bar keeps it and 8 px either side (46 at 30) and grows it when the text needs more | 30 (bar.scn's `island_h`) |
 | `outputs` | `"all"` or a non-empty list of connector names | `"all"` |
 | `modules_left`, `modules_center`, `modules_right` | lists of `workspaces`, `title`, `clock`, `tray`, `battery`, `network`, `volume`, `night_light`; a module may appear once in all three | `["workspaces", "title"]`, `["clock"]`, `["tray", "night_light", "network", "volume", "battery"]` |
 | `[bar.clock]` `format` | strftime string; `%` must start a known conversion | `"%H:%M"` |
@@ -382,12 +384,12 @@ The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `lau
 | `max_visible` | 1 to 20 | 5 |
 | `do_not_disturb` | bool: start with do not disturb on (critical popups still show); the shell's switch changes it for the running session only | false |
 | `[launcher]` `enabled` | bool | true |
-| `terminal` | the program and its arguments, a list | `["foot"]` |
+| `terminal` | the program and its arguments, a list; empty: the default terminal (`xdg-terminals.list`, which Settings' Default apps writes), run as `victi-shell terminal` | `[]` |
 | `[dock]` `enabled` | bool | true |
 | `outputs` | `"all"` or a non-empty list of connector names (as `[bar]`) | `"all"` |
 | `pinned` | the programs kept in the dock, in order: desktop file ids (the file name without `.desktop`; a written `.desktop` is dropped), no `/`, no spaces, none twice. The dock's menu and victi-settings write it | `[]` |
-| `icon_size` | an icon's size at rest, logical pixels, 24 to 128 | 48 |
-| `magnification` | how much the icon under the pointer grows, 1.0 (off) to 2.5 | 1.6 |
+| `icon_size` | an icon's size at rest, logical pixels, 24 to 128 | 44 |
+| `magnification` | how much the icon under the pointer grows, 1.0 (off) to 2.5 | 1.4 |
 | `hide` | `"under-windows"` (shown while no window covers it; otherwise slid below the edge until the pointer comes to it), `"always"`, `"never"` (always shown; windows keep its strip free) | `"under-windows"` |
 | `launcher_button` | bool: the button that opens the launcher, first in the dock | true |
 | `[lock]` `idle_after` | seconds without input before the screen locks, 0 to 86400; 0 never | 300 |
@@ -426,9 +428,15 @@ The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `lau
 | `schedule` | `"times"` (from `from` to `to` every day, local time) or `"manual"` (always, while `enabled`); no sunset or location | `"times"` |
 | `from`, `to` | `"HH:MM"` (24 hours; `"7:00"` is read too, written back `"07:00"`): when the evening and the morning fade begin; they must differ while `schedule = "times"` (`TimeOfDay`) | `"21:00"`, `"07:00"` |
 | `transition` | minutes each fade lasts, 0 to 120; 0 changes at once | 20 |
+| `[widgets]` `enabled` | bool: show the desktop widgets; false hides them and keeps where they were | true |
+| `grid` | the step a widget snaps to as it is moved, logical pixels, 1 to 64 | 8 |
+| `[widgets.weather]` `enabled` | bool: the weather widget may ask Open-Meteo (the only widget that asks the internet anything); nothing is asked until this is true **and** `location` is written (`WeatherConfig::allowed`) | false |
+| `location` | a town or `"latitude, longitude"`, as typed; never found out by itself | `""` |
+| `units` | `"metric"` or `"imperial"` | `"metric"` |
+| `[[widgets.item]]` | one widget: `id` (1 to 64 of letters, digits, `-`, `_`; unique), `type` (a name; one this version does not know is kept), `output` (the monitor: make and model, or with the connector, or the connector), `x`, `y` (logical pixels from the output's corner, ±100000), `size` (`"s"`, `"m"`, `"l"`, `"xl"`: 2 × 2, 4 × 2, 4 × 4, 6 × 4 cells of 72 px with 16 between; `WidgetSize`), `options` (a table of switches, integers, words and lists of words; `WidgetOption`) | none |
 | `[shell]` `host` | bool: run the scenes in shared `scaena host` processes; false: a process each | true |
 | `[polkit]` `agent` | bool: the shell is the session's polkit authentication agent (victi-shell `polkit/`); it stays passive while another agent holds the session and takes over when that one goes; false: the shell runs none (`PolkitConfig`) | true |
-| `[components]` | `name = { enabled = true, scene = "path" }`; names are letters, digits, `-` and `_`; `scene` is required, `enabled` defaults to true; `wallpaper`, `osd`, `session`, `screenshot`, `clipboard`, `night_light`, `host` and `polkit` are taken by the built-in features and are errors here (`BUILTIN_COMPONENTS`) | empty |
+| `[components]` | `name = { enabled = true, scene = "path" }`; names are letters, digits, `-` and `_`; `scene` is required, `enabled` defaults to true; `wallpaper`, `osd`, `session`, `screenshot`, `clipboard`, `night_light`, `host` and `polkit` are taken by the built-in features (not `widgets`: a component of that name, from before `[widgets]`, still loads) and are errors here (`BUILTIN_COMPONENTS`) | empty |
 
 Modules: the default is the whole bar of `victi-shell/bar/` (`workspaces` and `title` left, `clock` in the middle, `tray`, `night_light`, `network`, `volume` and `battery` right); a module whose data source is missing takes no room, so the list is safe on any machine. A file that sets a side keeps the defaults of the sides it does not set, so moving `clock` to `modules_left` also needs `modules_center = []`, and putting `tray` on the left also needs `modules_right` set; the error says so. The scene path of a component is not checked here; the supervisor resolves it.
 
@@ -436,7 +444,26 @@ The features (`schema/features.rs`) have the shell's own values as defaults. Fil
 
 `[night_light]` is `NightLightConfig { enabled, temperature, schedule, from, to, transition }`; `from` and `to` are `TimeOfDay` (hour and minute, `minutes()` since midnight, written `"HH:MM"`). This crate only defines the keys: victi-shell's supervisor reads them and sets the gamma ramps of every output through `wlr-gamma-control` (victi-shell `docs/architecture.md`, "The night light"); what the times mean across midnight and daylight-saving changes is said there. The schedule is fixed times only; sunset and sunrise from a location are not here, on purpose for now.
 
+`[widgets]` is `WidgetsConfig { enabled, grid, weather, items }` (`schema/widgets.rs`). This crate only reads and checks the keys: victi-shell writes `[[widgets.item]]` itself from its edit mode (with `toml_edit`, the comments kept) and decides what each type shows, its sizes, its options' defaults and which output an item's `output` names (victi-shell `docs/architecture.md`, "The desktop widgets"). Unknown types and options are kept, so a file written by a later version loses nothing here.
+
 `[lock]` is `LockConfig { idle_after, monitors_off_after, pam_service, lock_before_sleep, keep_warm }`; `idle_timeout()` gives `idle_after` and `monitors_off_timeout()` gives `monitors_off_after` as an `Option<Duration>`, `None` for 0, and `keep_warm_for()` gives `keep_warm` as a `Duration`. This crate only defines the keys: the launcher (idle and sleep) and `victi-lock` (PAM, idle, the monitors' power) read them. Whether the PAM service file exists is not checked here, since the file is read on the machine that locks.
+
+## The freedesktop files (`xdg`)
+
+`src/xdg/` reads what every program, VictiDE's or not, picks another program by. They are not VictiDE's files and are not validated or watched here: the module reads them when asked, and its writers return a file's new text for the caller to write (Settings, atomically, in `$XDG_CONFIG_HOME`; never a system file).
+
+| | Standard | Files | Used by |
+|---|---|---|---|
+| `Dirs`, `Applications`, `Entry` | Base Directory, Desktop Entry | `applications/` of `$XDG_DATA_HOME` and `$XDG_DATA_DIRS` (folders inside them give ids such as `kde-okular.desktop`); the first entry of an id wins, `Hidden=true` deletes it; installed = `Type=Application`, the program of `Exec` and `TryExec` on the `PATH`; shown = installed, not `NoDisplay`, `OnlyShowIn`/`NotShowIn` against `XDG_CURRENT_DESKTOP` | all below |
+| `mimeapps` | MIME Applications Associations | `$desktop-mimeapps.list` and `mimeapps.list` of `$XDG_CONFIG_HOME`, `$XDG_CONFIG_DIRS`, then of each `applications/` (with `defaults.list` and the folder's `mimeinfo.cache` order) | Settings (Default apps), the shell (a screenshot's Open) |
+| `terminals` | xdg-terminal-exec (proposed) | `$desktop-xdg-terminals.list` and `xdg-terminals.list` of `$XDG_CONFIG_HOME`, `$XDG_CONFIG_DIRS`, `xdg-terminal-exec/` of the data folders; entries in `TerminalEmulator` | Settings, `victi-shell terminal` (metator's Super+Return, the launcher's and dock's `Terminal=true` entries) |
+| `exec` | Desktop Entry, "The Exec key" | — | the shell, Settings |
+
+**The default of a type** is the first entry of the `[Default Applications]` lists, file by file in that order, that is installed; with none, the first association (added associations and the folders' own entries, less removed ones, level by level). The specification also asks that a default be associated with its type; GLib (xdg-desktop-portal's OpenURI, GTK programs) and xdg-utils (`xdg-open`) do not check it, and this module gives their answer, so a link opens in the same program whoever opens it. `tests/xdg.rs` checks the answers against `gio mime` and `xdg-mime query default` on the same folders, when they are installed. The one difference, on purpose: a default whose entry the user deleted (`Hidden=true`) is passed over here; GLib and xdg-utils still name it.
+
+**Writing a default** (`mimeapps::with_default`): every type of the group gets `TYPE=ID;` in `[Default Applications]` (the line replaced where it is, else added after the group's last key, else the group made at the end), the id first in `[Added Associations]` of the types its entry does not list (so it is associated, as the specification asks), and out of `[Removed Associations]` of the group's types. Every other line, comment and blank line keeps its place. A desktop-specific file of the user's (`victi-mimeapps.list`) overrides `mimeapps.list`, so where it names a default of the group already, that line is changed too (`with_default_where_named`); it is never made.
+
+**The terminal** is the first entry the lists name that is installed and a `TerminalEmulator` (its `OnlyShowIn` aside); else foot when installed (VictiDE's terminal before there was a choice), else the first `TerminalEmulator` entry this desktop shows by folder and id, those a list excludes (`-ID`) apart. A command runs in it after `X-TerminalArgExec` (`-e` when the entry does not say). `terminals::with_first` puts an id first in a list, keeping the rest.
 
 ## Open
 

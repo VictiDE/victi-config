@@ -8,6 +8,7 @@ pub mod metator;
 pub mod rules;
 pub mod shared;
 pub mod shell;
+pub mod widgets;
 pub mod workspaces;
 
 use serde::de::{Deserialize, Deserializer, Error};
