@@ -12,7 +12,9 @@ version = 1
 # toggle-mode (Super+Space) goes scrolling, tiling, stacking, scrolling.
 # (Files from before scrolling was a mode of its own said mode = "tiling" for
 # scrolling columns, with [layout] default = "columns" or no default: they
-# still mean scrolling.)
+# still mean scrolling. Left out, mode is scrolling, unless [layout] default
+# below names a tiling layout, which such a file meant as tiling: keep this
+# line.)
 mode = "scrolling"
 
 # Scrolling mode: its columns.
