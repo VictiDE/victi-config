@@ -33,7 +33,7 @@ fn defaults() {
     let c = ShellConfig::default();
     assert_eq!(c.version, 1);
     assert!(c.bar.enabled);
-    assert_eq!((c.bar.position, c.bar.height), (BarPosition::Top, 40));
+    assert_eq!((c.bar.position, c.bar.height), (BarPosition::Top, 30));
     assert_eq!(c.bar.outputs, BarOutputs::All);
     use BarModule::*;
     assert_eq!(c.bar.modules_left, [Workspaces, Title]);

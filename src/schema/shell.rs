@@ -226,7 +226,8 @@ impl Default for ClockConfig {
 pub struct BarConfig {
     pub enabled: bool,
     pub position: BarPosition,
-    /// Logical pixels, 16 to 256.
+    /// The height of the bar's islands, logical pixels, 16 to 256. The bar
+    /// keeps that and a gap of 8 px on either side (46 px at 30).
     #[serde(deserialize_with = "bar_height")]
     pub height: u32,
     pub outputs: BarOutputs,
@@ -241,7 +242,7 @@ impl Default for BarConfig {
         BarConfig {
             enabled: true,
             position: BarPosition::Top,
-            height: 40,
+            height: 30,
             outputs: BarOutputs::All,
             modules_left: vec![BarModule::Workspaces, BarModule::Title],
             modules_center: vec![BarModule::Clock],
@@ -420,8 +421,8 @@ impl Default for DockConfig {
             enabled: true,
             outputs: BarOutputs::All,
             pinned: Vec::new(),
-            icon_size: 48,
-            magnification: 1.6,
+            icon_size: 44,
+            magnification: 1.4,
             hide: DockHide::UnderWindows,
             launcher_button: true,
         }
