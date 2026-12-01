@@ -242,6 +242,39 @@ transition = 20
 # one goes. false: the shell runs none.
 agent = true
 
+[network]
+# The shell's own dialog for network passwords: NetworkManager's secret agent,
+# which asks for a Wi-Fi network's password the first time it is joined (or
+# again after a wrong one), and for a VPN's when it asks every time. It stays
+# out of the way while another agent (nm-applet) runs, and takes over when
+# that one goes. false: the shell asks for none, and joining a new secured
+# network fails unless another agent runs.
+agent = true
+
+[bluetooth]
+# The same dialog as BlueZ's default pairing agent: the code a device that
+# pairs by itself shows, its PIN, or whether a paired device may use a
+# service. It stays out of the way while another agent (blueman-applet) runs.
+agent = true
+
+[updates]
+# A count of the system's pending updates in the bar, with "Update…", which
+# opens a terminal that installs them (the shell never installs anything, and
+# runs nothing as root). Off by default: looking asks the package mirrors
+# (checkupdates downloads the package lists into a copy of its own). Never
+# looks while the connection is metered or the battery is below 20 %.
+check = false
+# Hours between two looks (1 to 168).
+interval = 6
+# What counts the updates: a line for each ("name old -> new"), as pacman-
+# contrib's checkupdates prints them.
+command = ["checkupdates"]
+# A second count for the AUR, an AUR helper's (["paru", "-Qua"],
+# ["yay", "-Qua"]); [] for none.
+aur_command = []
+# What "Update…" runs: the default terminal with pacman in it.
+action = ["victi-shell", "terminal", "--", "sudo", "pacman", "-Syu"]
+
 [widgets]
 # Widgets on the desktop, under the windows: a clock, the calendar, what is
 # playing, the machine's figures... None until one is added: `victi-shell msg

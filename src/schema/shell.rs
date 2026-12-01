@@ -12,8 +12,8 @@ use serde::de::{self, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::features::{
-    ClipboardConfig, HostConfig, NightLightConfig, NightLightSchedule, OsdConfig, PolkitConfig, ScreenshotConfig,
-    SessionConfig, WallpaperConfig, WallpaperMode,
+    BluetoothConfig, ClipboardConfig, HostConfig, NetworkConfig, NightLightConfig, NightLightSchedule, OsdConfig,
+    PolkitConfig, ScreenshotConfig, SessionConfig, UpdatesConfig, WallpaperConfig, WallpaperMode,
 };
 
 // ------------------------------------------------------------------ bar ---
@@ -702,9 +702,10 @@ pub struct ComponentConfig {
 }
 
 /// The names of the built-in features: each is a table of its own (and
-/// `host` a key of `[shell]`, `polkit` the table that holds `agent`), so none
+/// `host` a key of `[shell]`, `polkit` the table that holds `agent`,
+/// `netagent` the dialog of `[network] agent` and `[bluetooth] agent`), so none
 /// of them is a name of `[components]`.
-pub const BUILTIN_COMPONENTS: [&str; 8] = [
+pub const BUILTIN_COMPONENTS: [&str; 9] = [
     "wallpaper",
     "osd",
     "session",
@@ -713,6 +714,7 @@ pub const BUILTIN_COMPONENTS: [&str; 8] = [
     "night_light",
     "host",
     "polkit",
+    "netagent",
 ];
 
 // ---------------------------------------------------------------- whole ---
@@ -741,6 +743,12 @@ pub struct ShellConfig {
     pub shell: HostConfig,
     /// The shell's polkit authentication agent (`[polkit]`).
     pub polkit: PolkitConfig,
+    /// The shell's NetworkManager secret agent (`[network]`).
+    pub network: NetworkConfig,
+    /// The shell as BlueZ's pairing agent (`[bluetooth]`).
+    pub bluetooth: BluetoothConfig,
+    /// The count of pending updates (`[updates]`).
+    pub updates: UpdatesConfig,
     /// Extra scenes the supervisor starts, by name.
     pub components: BTreeMap<ComponentName, ComponentConfig>,
 }
@@ -763,6 +771,9 @@ impl Default for ShellConfig {
             widgets: super::widgets::WidgetsConfig::default(),
             shell: HostConfig::default(),
             polkit: PolkitConfig::default(),
+            network: NetworkConfig::default(),
+            bluetooth: BluetoothConfig::default(),
+            updates: UpdatesConfig::default(),
             components: BTreeMap::new(),
         }
     }
@@ -833,6 +844,8 @@ impl ShellConfig {
                     "[shell] host = false".to_owned()
                 } else if name.as_str() == "polkit" {
                     "[polkit] agent = false".to_owned()
+                } else if name.as_str() == "netagent" {
+                    "[network] agent = false and [bluetooth] agent = false".to_owned()
                 } else {
                     format!("[{name}] enabled = false")
                 };

@@ -415,7 +415,7 @@ An entry needs at least one of `name`, `make`, `model`, `serial`, and every one 
 
 ## `shell.toml`
 
-The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `launcher`, `dock`, `lock`, `wallpaper`, `osd`, `session`, `screenshot`, `clipboard`, `night_light`, `widgets`, `shell`, `polkit` and `components`. The commented default file is `defaults/shell.toml`.
+The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `launcher`, `dock`, `lock`, `wallpaper`, `osd`, `session`, `screenshot`, `clipboard`, `night_light`, `widgets`, `shell`, `polkit`, `network`, `bluetooth`, `updates` and `components`. The commented default file is `defaults/shell.toml`.
 
 | Key | Values | Default |
 |---|---|---|
@@ -492,7 +492,14 @@ The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `lau
 | `[[widgets.item]]` | one widget: `id` (1 to 64 of letters, digits, `-`, `_`; unique), `type` (a name; one this version does not know is kept), `output` (the monitor: make and model, or with the connector, or the connector), `x`, `y` (logical pixels from the output's corner, ±100000), `size` (`"s"`, `"m"`, `"l"`, `"xl"`: 2 × 2, 4 × 2, 4 × 4, 6 × 4 cells of 72 px with 16 between; `WidgetSize`), `options` (a table of switches, integers, words and lists of words; `WidgetOption`) | none |
 | `[shell]` `host` | bool: run the scenes in shared `scaena host` processes; false: a process each | true |
 | `[polkit]` `agent` | bool: the shell is the session's polkit authentication agent (victi-shell `polkit/`); it stays passive while another agent holds the session and takes over when that one goes; false: the shell runs none (`PolkitConfig`) | true |
-| `[components]` | `name = { enabled = true, scene = "path" }`; names are letters, digits, `-` and `_`; `scene` is required, `enabled` defaults to true; `wallpaper`, `osd`, `session`, `screenshot`, `clipboard`, `night_light`, `host` and `polkit` are taken by the built-in features (not `widgets`: a component of that name, from before `[widgets]`, still loads) and are errors here (`BUILTIN_COMPONENTS`) | empty |
+| `[network]` `agent` | bool: the shell is the session's NetworkManager secret agent (victi-shell `netagent/`: it asks for a network's password); passive while another agent runs (nm-applet), taking over when it goes; false: the shell asks for none (`NetworkConfig`) | true |
+| `[bluetooth]` `agent` | bool: the same dialog is BlueZ's default pairing agent; passive while another runs (blueman-applet) (`BluetoothConfig`) | true |
+| `[updates]` `check` | bool: count the pending updates (the bar's indicator and sheet); off by default because the default command asks the mirrors (`UpdatesConfig`) | false |
+| `interval` | hours between two looks, 1 to 168 | 6 |
+| `command` | what counts them, a non-empty list: a program printing a line an update (`name old -> new`), exiting 0, or 2 for none (checkupdates) | `["checkupdates"]` |
+| `aur_command` | a second count (an AUR helper's, `["paru", "-Qua"]`); empty for none | `[]` |
+| `action` | what "Update…" runs, a non-empty list | `["victi-shell", "terminal", "--", "sudo", "pacman", "-Syu"]` |
+| `[components]` | `name = { enabled = true, scene = "path" }`; names are letters, digits, `-` and `_`; `scene` is required, `enabled` defaults to true; `wallpaper`, `osd`, `session`, `screenshot`, `clipboard`, `night_light`, `host`, `polkit` and `netagent` are taken by the built-in features (not `widgets`: a component of that name, from before `[widgets]`, still loads) and are errors here (`BUILTIN_COMPONENTS`) | empty |
 
 Modules: the default is the whole bar of `victi-shell/bar/` (`workspaces` and `title` left, `clock` in the middle, `tray`, `night_light`, `network`, `volume` and `battery` right); a module whose data source is missing takes no room, so the list is safe on any machine. A file that sets a side keeps the defaults of the sides it does not set, so moving `clock` to `modules_left` also needs `modules_center = []`, and putting `tray` on the left also needs `modules_right` set; the error says so. The scene path of a component is not checked here; the supervisor resolves it.
 
