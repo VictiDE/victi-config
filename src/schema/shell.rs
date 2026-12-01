@@ -592,14 +592,13 @@ pub struct ComponentConfig {
 
 /// The names of the built-in features: each is a table of its own (and
 /// `host` a key of `[shell]`), so none of them is a name of `[components]`.
-pub const BUILTIN_COMPONENTS: [&str; 8] = [
+pub const BUILTIN_COMPONENTS: [&str; 7] = [
     "wallpaper",
     "osd",
     "session",
     "screenshot",
     "clipboard",
     "night_light",
-    "widgets",
     "host",
 ];
 

@@ -130,12 +130,9 @@ fn what_is_refused_and_where() {
     // An item missing what places it.
     let e = load("[[widgets.item]]\nid = \"a\"\ntype = \"clock\"\noutput = \"DP-1\"\nx = 0").unwrap_err();
     assert!(e.message.contains("missing field `y`"), "{e}");
-    // `widgets` is a table of its own, not a component's name.
-    bad(
-        "[components]\nwidgets = { scene = \"w.scn\" }",
-        2,
-        "[widgets] enabled = false",
-    );
+    // A component of one's own may still be called `widgets` (a file from
+    // before [widgets] keeps loading); it is a scene of its own.
+    good("[components]\nwidgets = { scene = \"w.scn\" }");
 }
 
 #[test]
