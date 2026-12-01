@@ -61,11 +61,12 @@ fn defaults_are_the_shells_built_in_values() {
         }
     );
     assert!(c.shell.host);
+    assert!(c.polkit.agent);
 }
 
 #[test]
 fn empty_tables_are_the_defaults() {
-    let c = good("[wallpaper]\n[osd]\n[session]\n[screenshot]\n[clipboard]\n[night_light]\n[shell]\n");
+    let c = good("[wallpaper]\n[osd]\n[session]\n[screenshot]\n[clipboard]\n[night_light]\n[shell]\n[polkit]\n");
     assert_eq!(c, ShellConfig::default());
 }
 
@@ -156,6 +157,7 @@ fn unknown_keys_are_errors_in_every_new_table() {
     bad("[clipboard]\npersist = true", 2, "unknown field `persist`");
     bad("[shell]\nprivate = []", 2, "unknown field `private`");
     bad("[night_light]\nlatitude = 52.0", 2, "unknown field `latitude`");
+    bad("[polkit]\nenabled = false", 2, "unknown field `enabled`");
 }
 
 /// Upgrades: a file that does not say `mode` gets the shipped picture; one
@@ -495,6 +497,19 @@ fn shell_host() {
     assert!(good("[shell]").shell.host);
     assert!(!good("[shell]\nhost = false").shell.host);
     bad("[shell]\nhost = \"off\"", 2, "invalid type");
+}
+
+#[test]
+fn polkit_agent() {
+    assert!(good("[polkit]").polkit.agent);
+    assert!(!good("[polkit]\nagent = false").polkit.agent);
+    bad("[polkit]\nagent = \"no\"", 2, "invalid type");
+    // Turning the agent off is the table's, not a component's.
+    bad(
+        "[components]\npolkit = { enabled = false, scene = \"p.scn\" }",
+        2,
+        "[polkit] agent = false",
+    );
 }
 
 #[test]

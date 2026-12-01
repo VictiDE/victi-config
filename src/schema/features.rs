@@ -563,3 +563,22 @@ impl Default for HostConfig {
         HostConfig { host: true }
     }
 }
+
+// --------------------------------------------------------------- polkit ---
+
+/// The `[polkit]` table: the shell's own polkit authentication agent, the
+/// dialog that asks for a password when a program wants to do something as
+/// another user (victi-shell `polkit/`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PolkitConfig {
+    /// Be the session's agent. false: the shell runs none, and another
+    /// agent (polkit-gnome, polkit-kde-agent) may be started instead.
+    pub agent: bool,
+}
+
+impl Default for PolkitConfig {
+    fn default() -> Self {
+        PolkitConfig { agent: true }
+    }
+}
