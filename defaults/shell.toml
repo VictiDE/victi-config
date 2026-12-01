@@ -43,8 +43,10 @@ do_not_disturb = false
 
 [launcher]
 enabled = true
-# The program and its arguments, for entries that run in a terminal.
-terminal = ["foot"]
+# The program and its arguments, for entries that run in a terminal. Empty:
+# the default terminal (xdg-terminals.list, chosen in Settings, Default
+# apps), which `victi-shell terminal` opens.
+terminal = []
 
 [dock]
 # A glass strip of programs at the bottom of each output: the launcher's

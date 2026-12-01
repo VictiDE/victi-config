@@ -600,13 +600,16 @@ chord = "Super+Ctrl+9"
 action = "move-column-to-workspace"
 workspace = 9
 
+# The default terminal, the shell and the lock. metator starts these with
+# its own PATH, so the session puts its victi-shell and victi-lock first on
+# it. `victi-shell terminal` opens the terminal xdg-terminals.list names
+# (chosen in Settings, Default apps; foot without one): a command of your
+# own here, such as ["kitty"], opens that one instead.
 [[bindings]]
 chord = "Super+Return"
 action = "spawn"
-command = ["foot"]
+command = ["victi-shell", "terminal"]
 
-# The shell and the lock. metator starts these with its own PATH, so the
-# session puts its victi-shell and victi-lock first on it.
 [[bindings]]
 chord = "Super+D"
 action = "spawn"

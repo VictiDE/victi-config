@@ -1904,14 +1904,16 @@ impl Default for MetatorConfig {
                 Binding::builtin("Super+Ctrl+7", MoveColumnToWorkspace { workspace: 7 }),
                 Binding::builtin("Super+Ctrl+8", MoveColumnToWorkspace { workspace: 8 }),
                 Binding::builtin("Super+Ctrl+9", MoveColumnToWorkspace { workspace: 9 }),
+                // The default terminal (xdg-terminals.list, which Settings'
+                // Default apps writes), opened by the shell's command, and
+                // the shell and the lock: the programs are looked up on the
+                // PATH metator was started with (the session's own first).
                 Binding::builtin(
                     "Super+Return",
                     Spawn {
-                        command: vec!["foot".to_owned()],
+                        command: words(&["victi-shell", "terminal"]),
                     },
                 ),
-                // The shell and the lock: the programs are looked up on the
-                // PATH metator was started with (the session's own first).
                 Binding::builtin(
                     "Super+D",
                     Spawn {

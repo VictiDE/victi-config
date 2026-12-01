@@ -45,7 +45,7 @@ fn defaults() {
     assert_eq!((c.notifications.timeout_ms, c.notifications.max_visible), (5000, 5));
     assert!(!c.notifications.do_not_disturb);
     assert!(c.launcher.enabled);
-    assert_eq!(c.launcher.terminal, ["foot"]);
+    assert!(c.launcher.terminal.is_empty(), "the default terminal");
     assert_eq!(
         c.lock,
         LockConfig {
@@ -303,7 +303,7 @@ fn launcher_rules() {
         good("[launcher]\nterminal = [\"alacritty\", \"-e\"]").launcher.terminal,
         ["alacritty", "-e"]
     );
-    bad("[launcher]\nterminal = []", 2, "terminal needs a non-empty command");
+    assert!(good("[launcher]\nterminal = []").launcher.terminal.is_empty());
     bad("[launcher]\nterminal = [\"\"]", 2, "terminal needs a non-empty command");
     bad("[launcher]\nterminal = \"foot\"", 2, "invalid type");
     bad("[launcher]\nenabled = 0", 2, "invalid type");

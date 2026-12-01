@@ -276,5 +276,6 @@ fn the_default_bindings_include_the_shell_and_the_lock() {
     assert_eq!(spawn("Super+L"), ["victi-lock"]);
     assert_eq!(spawn("Super+N"), ["victi-shell", "msg", "notifications", "centre"]);
     assert_eq!(spawn("Super+B"), ["victi-shell", "msg", "bar", "focus"]);
-    assert_eq!(spawn("Super+Return"), ["foot"]);
+    // The default terminal (xdg-terminals.list), through the shell.
+    assert_eq!(spawn("Super+Return"), ["victi-shell", "terminal"]);
 }
