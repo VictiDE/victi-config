@@ -434,8 +434,9 @@ The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `lau
 | `[launcher]` `enabled` | bool | true |
 | `terminal` | the program and its arguments, a list; empty: the default terminal (`xdg-terminals.list`, which Settings' Default apps writes), run as `victi-shell terminal` | `[]` |
 | `[launcher.files]` `enabled` | bool: the launcher finds files by name too, from the shell's own index of `folders` (`$XDG_CACHE_HOME/victi-shell/files.idx`, 0600); off: no index, no folder read | true |
-| `folders` | full paths or `~/…`, searched all the way down; empty: the XDG user folders (Desktop, Documents, Downloads, Music, Pictures, Videos, as `user-dirs.dirs` says) and the home folder to `home_depth` | `[]` |
-| `home_depth` | 0 to 8: how deep the home folder itself is searched while `folders` is empty (0: not at all) | 2 |
+| `user_folders` | bool: the XDG user folders (Desktop, Documents, Downloads, Music, Pictures, Videos, as `user-dirs.dirs` says) all the way down, and the home folder to `home_depth` | true |
+| `home_depth` | 0 to 8: how deep the home folder itself is searched with `user_folders` (0: not at all) | 2 |
+| `folders` | more folders, full paths or `~/…`, searched all the way down (other disks and network folders only when listed here) | `[]` |
 | `exclude` | globs of names left out (`*`, `?`; with a `/`, of whole paths, `~/` and `**`); a list written replaces the default one | `FilesConfig::DEFAULT_EXCLUDE`: build, VCS and cache folders, `*.pyc`, `*.o`, `*.swp`, `*~`, partial downloads |
 | `hidden` | bool: names starting with a dot too | false |
 | `max_files` | 1000 to 10000000 | 500000 |

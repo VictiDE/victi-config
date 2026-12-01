@@ -382,16 +382,17 @@ fn max_files<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
 pub struct FilesConfig {
     /// Off: no index, no folder read, nothing kept on disk.
     pub enabled: bool,
-    /// The folders searched, all the way down: full paths or `~/…`. Empty:
-    /// the person's own folders (the XDG user folders: Desktop, Documents,
+    /// The person's own folders (the XDG user folders: Desktop, Documents,
     /// Downloads, Music, Pictures, Videos, wherever `user-dirs.dirs` puts
-    /// them), with the home folder itself to `home_depth`.
-    #[serde(deserialize_with = "folders")]
-    pub folders: Vec<String>,
-    /// How deep the home folder itself is searched, 0 to 8 (0: not at all;
-    /// 1: what is directly in it). Only when `folders` is empty.
+    /// them) all the way down, and the home folder itself to `home_depth`.
+    pub user_folders: bool,
+    /// How deep the home folder itself is searched with `user_folders`, 0
+    /// to 8 (0: not at all; 1: what is directly in it).
     #[serde(deserialize_with = "home_depth")]
     pub home_depth: u32,
+    /// More folders searched, all the way down: full paths or `~/…`.
+    #[serde(deserialize_with = "folders")]
+    pub folders: Vec<String>,
     /// Names left out, and everything under a folder of such a name: globs
     /// (`*` any letters, `?` one); one with a `/` is matched against the
     /// whole path, `~/` for the home folder, `**` crossing folders. A list
@@ -438,8 +439,9 @@ impl Default for FilesConfig {
     fn default() -> Self {
         FilesConfig {
             enabled: true,
-            folders: Vec::new(),
+            user_folders: true,
             home_depth: 2,
+            folders: Vec::new(),
             exclude: FilesConfig::DEFAULT_EXCLUDE.iter().map(|s| (*s).to_owned()).collect(),
             hidden: false,
             max_files: 500_000,

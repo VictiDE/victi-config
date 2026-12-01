@@ -58,15 +58,16 @@ terminal = []
 # you alone; nothing leaves this machine), and follows changes as they
 # happen. Off: no list, nothing read, nothing kept.
 enabled = true
-# The folders searched, all the way down: ["~/Documents", "/data/photos"].
-# Empty: your own folders (Desktop, Documents, Downloads, Music, Pictures,
-# Videos, wherever ~/.config/user-dirs.dirs puts them) and the home folder
-# itself to `home_depth`. Other disks and network folders are entered only
-# when listed here.
-folders = []
-# How deep the home folder itself is searched while `folders` is empty, 0 to
-# 8: 2 is what is in it and in the folders directly in it. 0: not at all.
+# Your own folders (Desktop, Documents, Downloads, Music, Pictures, Videos,
+# wherever ~/.config/user-dirs.dirs puts them) all the way down, and the home
+# folder itself to `home_depth`.
+user_folders = true
+# How deep the home folder itself is searched, 0 to 8: 2 is what is in it and
+# in the folders directly in it. 0: not at all.
 home_depth = 2
+# More folders, searched all the way down: ["~/Work", "/data/photos"]. Other
+# disks and network folders are entered only when listed here.
+folders = []
 # Names left out, with everything under a folder of such a name. `*` is any
 # letters, `?` one; a pattern with a `/` is matched against the whole path
 # (`~/` is the home folder, `**` crosses folders). A list written here
