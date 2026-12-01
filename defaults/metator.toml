@@ -723,6 +723,44 @@ follows_mouse = false
 # focused output and marks it urgent otherwise; "urgent" only marks it.
 on_activation = "smart"
 
+# Hot corners: the pointer resting in a corner of a monitor runs an action.
+# None is set: add a [[hot_corners.corner]] for each corner you want.
+[hot_corners]
+# Every corner on or off (the list is kept either way).
+enabled = true
+# The corner's square, in logical pixels (1 to 64).
+size = 3
+# How long the pointer rests there before the action runs, in milliseconds
+# (0 to 5000), for the corners that do not set their own.
+delay = 200
+#
+# corner:        "top-left", "top-right", "bottom-left" or "bottom-right".
+# on_output:     only that monitor's corner (a connector name such as "DP-1");
+#                every monitor's when left out.
+# action:        any action of [[bindings]] above, with the same arguments
+#                (command for "spawn", workspace, output, ...).
+# delay:         its own delay, in milliseconds.
+# in_fullscreen: also over a fullscreen window (a game, a film). Default false.
+# inner:         also where another monitor continues past the corner (between
+#                two monitors side by side); the pointer must then stop on the
+#                corner's last pixel before the other monitor. Default false:
+#                such corners do nothing, so crossing to the other monitor near
+#                its top or bottom never runs one.
+#
+# A corner runs once each time the pointer comes into it (leave and come back
+# to run it again), never while a pointer button is held or a window is being
+# moved or resized, at the lock screen, while a menu or the launcher holds the
+# pointer, or while a game has locked or confined the pointer.
+#
+# [[hot_corners.corner]]
+# corner = "top-left"
+# action = "toggle-overview"
+#
+# [[hot_corners.corner]]
+# corner = "bottom-right"
+# action = "spawn"
+# command = ["victi-shell", "msg", "launcher", "toggle"]
+
 # Pointer bindings: hold the button, drag. If you write any
 # [[pointer_bindings]], they replace this whole list.
 #

@@ -1,5 +1,6 @@
 //! The typed content of each file.
 
+pub mod corners;
 pub mod features;
 pub mod frames;
 pub mod layout;

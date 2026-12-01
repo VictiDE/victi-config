@@ -150,6 +150,30 @@ opacity = 0.95
 - **Default bindings for the shell and the lock** (`spawn`, the programs found on the PATH metator was started with, which the session sets to its own first): `Super+D` `victi-shell msg launcher toggle`, `Super+L` `victi-lock`, `Super+N` `victi-shell msg notifications centre`, `Super+B` `victi-shell msg bar focus`. A `[[bindings]]` list in a file replaces them with the rest.
 - **Default bindings for the shell's features** (`spawn`, as above): `XF86AudioRaiseVolume`, `XF86AudioLowerVolume`, `XF86AudioMute` `victi-shell msg osd volume up|down|mute`; `XF86AudioMicMute` `osd mic mute`; `XF86MonBrightnessUp`, `XF86MonBrightnessDown` `osd brightness up|down`; `Print` and `Super+Shift+S` `screenshot region`; `Shift+Print` `screenshot output`; `Super+Shift+W` `screenshot window`; `Super+Escape` `session` (the session menu); `Super+V` `clipboard` (the clipboard history). Every chord was free: none of the earlier defaults moved.
 
+## Hot corners in `metator.toml`
+
+`[hot_corners]` (`HotCornersConfig`, `src/schema/corners.rs`): the pointer resting in a corner of a monitor runs an action. No corner is configured by default (the feature is offered, not a default action); `defaults/metator.toml` shows two, commented.
+
+```toml
+[hot_corners]
+enabled = true                   # every corner on or off; the list is kept
+size = 3                         # the corner's square, logical pixels, 1 to 64
+delay = 200                      # ms the pointer rests first, 0 to 5000
+
+[[hot_corners.corner]]
+corner = "top-left"              # "top-left" | "top-right" | "bottom-left" | "bottom-right"
+on_output = "DP-1"               # only that monitor's corner; every monitor's when left out
+action = "toggle-overview"       # any [[bindings]] action, with its arguments
+delay = 300                      # its own delay
+in_fullscreen = false            # also over a fullscreen window (default false)
+inner = false                    # also where another monitor continues past the corner (default false)
+```
+
+- **The action is a binding's**: `action` and its arguments (`command` for `spawn`, `workspace`, `column`, `output`, `width`, `height`, `layout`, `keyboard_layout`) are read by the bindings' own parser (`metator::action_of`, shared by `[[bindings]]` and `[[hot_corners.corner]]`), with the same messages, each beginning `corner "top-left"` (and `of DP-1` for one output) and said at the entry's `corner = ...` line. So the selector of the monitor is `on_output`, not `output`, which is the argument of `focus-output` and the `move-...-to-output` actions.
+- Two entries for the same corner of the same monitor (or both of every monitor) are an error at the second one's header; the same corner of one monitor and of all is not (the monitor's own entry wins in metator).
+- `HotCornersConfig::delay_of` gives an entry's delay. `corner_name` gives the file's name of a `Corner` (the same enum as the notifications' corner).
+- What metator does with them (when a corner runs, the corners two monitors share, how the pointer reaches it without waking metator on every motion) is in metator's `docs/architecture.md`, "Hot corners".
+
 ## Layouts, stacking and named workspaces in `metator.toml`
 
 Same file, same rules: snake_case keys, kebab-case values, `deny_unknown_fields`, errors with file, line and column. Everything has a default, so a file without these tables is metator as it was; `defaults/metator.toml` has them all, commented.
