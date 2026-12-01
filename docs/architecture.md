@@ -367,7 +367,7 @@ An entry needs at least one of `name`, `make`, `model`, `serial`, and every one 
 
 ## `shell.toml`
 
-The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `launcher`, `dock`, `lock`, `wallpaper`, `osd`, `session`, `screenshot`, `clipboard`, `night_light`, `shell` and `components`. The commented default file is `defaults/shell.toml`.
+The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `launcher`, `dock`, `lock`, `wallpaper`, `osd`, `session`, `screenshot`, `clipboard`, `night_light`, `widgets`, `shell` and `components`. The commented default file is `defaults/shell.toml`.
 
 | Key | Values | Default |
 |---|---|---|
@@ -428,14 +428,22 @@ The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `lau
 | `schedule` | `"times"` (from `from` to `to` every day, local time) or `"manual"` (always, while `enabled`); no sunset or location | `"times"` |
 | `from`, `to` | `"HH:MM"` (24 hours; `"7:00"` is read too, written back `"07:00"`): when the evening and the morning fade begin; they must differ while `schedule = "times"` (`TimeOfDay`) | `"21:00"`, `"07:00"` |
 | `transition` | minutes each fade lasts, 0 to 120; 0 changes at once | 20 |
+| `[widgets]` `enabled` | bool: show the desktop widgets; false hides them and keeps where they were | true |
+| `grid` | the step a widget snaps to as it is moved, logical pixels, 1 to 64 | 8 |
+| `[widgets.weather]` `enabled` | bool: the weather widget may ask Open-Meteo (the only widget that asks the internet anything); nothing is asked until this is true **and** `location` is written (`WeatherConfig::allowed`) | false |
+| `location` | a town or `"latitude, longitude"`, as typed; never found out by itself | `""` |
+| `units` | `"metric"` or `"imperial"` | `"metric"` |
+| `[[widgets.item]]` | one widget: `id` (1 to 64 of letters, digits, `-`, `_`; unique), `type` (a name; one this version does not know is kept), `output` (the monitor: make and model, or with the connector, or the connector), `x`, `y` (logical pixels from the output's corner, ±100000), `size` (`"s"`, `"m"`, `"l"`, `"xl"`: 2 × 2, 4 × 2, 4 × 4, 6 × 4 cells of 72 px with 16 between; `WidgetSize`), `options` (a table of switches, integers, words and lists of words; `WidgetOption`) | none |
 | `[shell]` `host` | bool: run the scenes in shared `scaena host` processes; false: a process each | true |
-| `[components]` | `name = { enabled = true, scene = "path" }`; names are letters, digits, `-` and `_`; `scene` is required, `enabled` defaults to true; `wallpaper`, `osd`, `session`, `screenshot`, `clipboard`, `night_light` and `host` are taken by the built-in features and are errors here (`BUILTIN_COMPONENTS`) | empty |
+| `[components]` | `name = { enabled = true, scene = "path" }`; names are letters, digits, `-` and `_`; `scene` is required, `enabled` defaults to true; `wallpaper`, `osd`, `session`, `screenshot`, `clipboard`, `night_light` and `host` are taken by the built-in features (not `widgets`: a component of that name, from before `[widgets]`, still loads) and are errors here (`BUILTIN_COMPONENTS`) | empty |
 
 Modules: the default is the whole bar of `victi-shell/bar/` (`workspaces` and `title` left, `clock` in the middle, `tray`, `night_light`, `network`, `volume` and `battery` right); a module whose data source is missing takes no room, so the list is safe on any machine. A file that sets a side keeps the defaults of the sides it does not set, so moving `clock` to `modules_left` also needs `modules_center = []`, and putting `tray` on the left also needs `modules_right` set; the error says so. The scene path of a component is not checked here; the supervisor resolves it.
 
 The features (`schema/features.rs`) have the shell's own values as defaults. Files and folders are checked when the shell uses them, not when this crate reads the file: a `path` that is missing or not a picture is the shell's error at the moment it shows it, and the folder of screenshots is made when one is taken. What is checked here is the enums, the ranges, the colours, that `mode = "picture"` has a `path`, that `actions` is not empty or repeated, and that `file_name` is a plain `.png` name. `WallpaperConfig::choice_for(output)` gives an output's own choice or the common one. The keys that are not here on purpose: a place for the on-screen display (the card is anchored in its scene) and keeping the clipboard history on disk (it is in memory only).
 
 `[night_light]` is `NightLightConfig { enabled, temperature, schedule, from, to, transition }`; `from` and `to` are `TimeOfDay` (hour and minute, `minutes()` since midnight, written `"HH:MM"`). This crate only defines the keys: victi-shell's supervisor reads them and sets the gamma ramps of every output through `wlr-gamma-control` (victi-shell `docs/architecture.md`, "The night light"); what the times mean across midnight and daylight-saving changes is said there. The schedule is fixed times only; sunset and sunrise from a location are not here, on purpose for now.
+
+`[widgets]` is `WidgetsConfig { enabled, grid, weather, items }` (`schema/widgets.rs`). This crate only reads and checks the keys: victi-shell writes `[[widgets.item]]` itself from its edit mode (with `toml_edit`, the comments kept) and decides what each type shows, its sizes, its options' defaults and which output an item's `output` names (victi-shell `docs/architecture.md`, "The desktop widgets"). Unknown types and options are kept, so a file written by a later version loses nothing here.
 
 `[lock]` is `LockConfig { idle_after, monitors_off_after, pam_service, lock_before_sleep, keep_warm }`; `idle_timeout()` gives `idle_after` and `monitors_off_timeout()` gives `monitors_off_after` as an `Option<Duration>`, `None` for 0, and `keep_warm_for()` gives `keep_warm` as a `Duration`. This crate only defines the keys: the launcher (idle and sleep) and `victi-lock` (PAM, idle, the monitors' power) read them. Whether the PAM service file exists is not checked here, since the file is read on the machine that locks.
 
