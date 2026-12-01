@@ -65,7 +65,7 @@ fn defaults_are_the_shells_built_in_values() {
 
 #[test]
 fn empty_tables_are_the_defaults() {
-    let c = good("[wallpaper]\n[osd]\n[session]\n[screenshot]\n[clipboard]\n[shell]\n");
+    let c = good("[wallpaper]\n[osd]\n[session]\n[screenshot]\n[clipboard]\n[night_light]\n[shell]\n");
     assert_eq!(c, ShellConfig::default());
 }
 
@@ -110,6 +110,16 @@ fn a_full_file_loads_and_round_trips() {
     );
     assert!(!c.clipboard.clear_on_lock && !c.clipboard.keep_pictures);
     assert!(!c.shell.host);
+    let n = &c.night_light;
+    assert!(n.enabled);
+    assert_eq!(
+        (n.temperature, n.schedule, n.transition),
+        (3400, NightLightSchedule::Times, 45)
+    );
+    assert_eq!(
+        (n.from.to_string(), n.to.to_string()),
+        ("22:30".to_owned(), "06:45".to_owned())
+    );
     let text = toml::to_string(&c).unwrap();
     assert_eq!(good(&text), c, "{text}");
     let d = ShellConfig::default();
@@ -138,6 +148,7 @@ fn unknown_keys_are_errors_in_every_new_table() {
     bad("[screenshot]\ndirectory = \"x\"", 2, "unknown field `directory`");
     bad("[clipboard]\npersist = true", 2, "unknown field `persist`");
     bad("[shell]\nprivate = []", 2, "unknown field `private`");
+    bad("[night_light]\nlatitude = 52.0", 2, "unknown field `latitude`");
 }
 
 /// Upgrades: a file that does not say `mode` gets the shipped picture; one
@@ -401,6 +412,75 @@ fn clipboard_ranges() {
     let e = load_file::<ShellConfig>(&file("bad-shell-clipboard-bytes.toml")).unwrap_err();
     assert_eq!(e.line, Some(5), "{e}");
     assert!(e.to_string().contains("bad-shell-clipboard-bytes.toml:5:"), "{e}");
+}
+
+#[test]
+fn night_light_defaults_and_ranges() {
+    let n = ShellConfig::default().night_light;
+    assert!(!n.enabled);
+    assert_eq!(
+        (n.temperature, n.schedule, n.transition),
+        (4000, NightLightSchedule::Times, 20)
+    );
+    assert_eq!(
+        (n.from, n.to),
+        (TimeOfDay::new(21, 0).unwrap(), TimeOfDay::new(7, 0).unwrap())
+    );
+    assert_eq!(n.from.minutes(), 21 * 60);
+    assert_eq!(NIGHT_LIGHT_KELVIN, (2500, 6500));
+    good("[night_light]\ntemperature = 2500");
+    good("[night_light]\ntemperature = 6500");
+    bad(
+        "[night_light]\ntemperature = 2499",
+        2,
+        "temperature must be between 2500 and 6500, found 2499",
+    );
+    bad("[night_light]\ntemperature = 10000", 2, "temperature must be between");
+    bad("[night_light]\ntemperature = 4000.5", 2, "invalid type");
+    good("[night_light]\ntransition = 0");
+    good("[night_light]\ntransition = 120");
+    bad(
+        "[night_light]\ntransition = 121",
+        2,
+        "transition must be between 0 and 120",
+    );
+    bad("[night_light]\nschedule = \"sunset\"", 2, "unknown variant `sunset`");
+    assert_eq!(
+        good("[night_light]\nschedule = \"manual\"").night_light.schedule,
+        NightLightSchedule::Manual
+    );
+    bad("[night_light]\nenabled = \"yes\"", 2, "invalid type");
+}
+
+#[test]
+fn night_light_times_of_day() {
+    for (text, h, m) in [("00:00", 0, 0), ("23:59", 23, 59), ("7:05", 7, 5), ("07:05", 7, 5)] {
+        let c = good(&format!("[night_light]\nfrom = \"{text}\""));
+        assert_eq!(c.night_light.from, TimeOfDay::new(h, m).unwrap(), "{text}");
+    }
+    for text in [
+        "24:00", "12:60", "12", "12:5", "1200", "-1:00", "12:00:00", "", " 9:00", "123:00", "ab:cd",
+    ] {
+        bad(
+            &format!("[night_light]\nto = \"{text}\""),
+            2,
+            "a time of day is \"HH:MM\" from \"00:00\" to \"23:59\"",
+        );
+    }
+    bad("[night_light]\nfrom = 2100", 2, "invalid type");
+    assert_eq!(TimeOfDay::new(24, 0), None);
+    assert_eq!(TimeOfDay::new(9, 5).unwrap().to_string(), "09:05");
+}
+
+#[test]
+fn night_light_from_and_to_differ_on_a_schedule() {
+    bad(
+        "[night_light]\nfrom = \"20:00\"\nto = \"20:00\"",
+        1,
+        "night_light: from and to are both \"20:00\"; they must differ",
+    );
+    // Without a schedule they are not used.
+    good("[night_light]\nschedule = \"manual\"\nfrom = \"20:00\"\nto = \"20:00\"");
 }
 
 #[test]

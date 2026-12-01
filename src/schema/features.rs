@@ -418,6 +418,129 @@ impl Default for ClipboardConfig {
     }
 }
 
+// ---------------------------------------------------------- night light ---
+
+/// A time of day on the local clock, written `"HH:MM"` (24 hours; `"7:00"`
+/// is read too).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TimeOfDay {
+    hour: u8,
+    minute: u8,
+}
+
+impl TimeOfDay {
+    /// `None` past 23:59.
+    pub const fn new(hour: u8, minute: u8) -> Option<TimeOfDay> {
+        if hour < 24 && minute < 60 {
+            Some(TimeOfDay { hour, minute })
+        } else {
+            None
+        }
+    }
+
+    pub const fn hour(self) -> u8 {
+        self.hour
+    }
+
+    pub const fn minute(self) -> u8 {
+        self.minute
+    }
+
+    /// Minutes since midnight, 0 to 1439.
+    pub const fn minutes(self) -> u32 {
+        self.hour as u32 * 60 + self.minute as u32
+    }
+}
+
+impl FromStr for TimeOfDay {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        let bad = || format!("a time of day is \"HH:MM\" from \"00:00\" to \"23:59\", found \"{s}\"");
+        let (h, m) = s.split_once(':').ok_or_else(bad)?;
+        let digits = |t: &str, most: usize| !t.is_empty() && t.len() <= most && t.bytes().all(|b| b.is_ascii_digit());
+        if !digits(h, 2) || !digits(m, 2) || m.len() != 2 {
+            return Err(bad());
+        }
+        let (h, m) = (h.parse::<u8>().map_err(|_| bad())?, m.parse::<u8>().map_err(|_| bad())?);
+        TimeOfDay::new(h, m).ok_or_else(bad)
+    }
+}
+
+impl fmt::Display for TimeOfDay {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:02}:{:02}", self.hour, self.minute)
+    }
+}
+
+impl Serialize for TimeOfDay {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_str(self)
+    }
+}
+
+impl<'de> Deserialize<'de> for TimeOfDay {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        String::deserialize(d)?.parse().map_err(de::Error::custom)
+    }
+}
+
+/// When the night light is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum NightLightSchedule {
+    /// Always, while `enabled` (the bar's switch and `victi-shell msg
+    /// night-light` turn it off for the session).
+    Manual,
+    /// From `from` to `to` every day, local time, fading over `transition`.
+    #[default]
+    Times,
+}
+
+/// The temperatures `[night_light] temperature` may take, in kelvin. 6500 K
+/// is the screen's own white (no tint).
+pub const NIGHT_LIGHT_KELVIN: (u32, u32) = (2500, 6500);
+
+fn night_temperature<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    super::ranged_int(d, "temperature", NIGHT_LIGHT_KELVIN.0, NIGHT_LIGHT_KELVIN.1)
+}
+
+fn night_transition<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    super::ranged_int(d, "transition", 0, 120)
+}
+
+/// The `[night_light]` table: a warmer screen at night, through the
+/// compositor's gamma ramps (`wlr-gamma-control`), applied by victi-shell.
+/// No location or sunset times: the schedule is two times of day.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct NightLightConfig {
+    pub enabled: bool,
+    /// The colour temperature at night, in kelvin, 2500 to 6500.
+    #[serde(deserialize_with = "night_temperature")]
+    pub temperature: u32,
+    pub schedule: NightLightSchedule,
+    /// When the evening fade begins, for `schedule = "times"`.
+    pub from: TimeOfDay,
+    /// When the morning fade begins, for `schedule = "times"`.
+    pub to: TimeOfDay,
+    /// How long each fade lasts, in minutes, 0 to 120; 0 changes at once.
+    #[serde(deserialize_with = "night_transition")]
+    pub transition: u32,
+}
+
+impl Default for NightLightConfig {
+    fn default() -> Self {
+        NightLightConfig {
+            enabled: false,
+            temperature: 4000,
+            schedule: NightLightSchedule::Times,
+            from: TimeOfDay { hour: 21, minute: 0 },
+            to: TimeOfDay { hour: 7, minute: 0 },
+            transition: 20,
+        }
+    }
+}
+
 // ----------------------------------------------------------------- host ---
 
 /// The `[shell]` table: how the shell runs its scenes.

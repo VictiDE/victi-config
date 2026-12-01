@@ -38,7 +38,7 @@ fn defaults() {
     use BarModule::*;
     assert_eq!(c.bar.modules_left, [Workspaces, Title]);
     assert_eq!(c.bar.modules_center, [Clock]);
-    assert_eq!(c.bar.modules_right, [Tray, Network, Volume, Battery]);
+    assert_eq!(c.bar.modules_right, [Tray, NightLight, Network, Volume, Battery]);
     assert_eq!((c.bar.clock.format.as_str(), c.bar.clock.show_date), ("%H:%M", true));
     assert!(c.notifications.enabled);
     assert_eq!(c.notifications.position, Corner::TopRight);
@@ -176,19 +176,28 @@ fn bar_rules() {
 
 #[test]
 fn bar_modules() {
-    for m in ["workspaces", "title", "clock", "tray", "battery", "network", "volume"] {
+    for m in [
+        "workspaces",
+        "title",
+        "clock",
+        "tray",
+        "battery",
+        "network",
+        "volume",
+        "night_light",
+    ] {
         let c = good(&format!(
             "[bar]\nmodules_center = []\nmodules_right = []\nmodules_left = [\"{m}\"]"
         ));
         assert_eq!(c.bar.modules_left[0].to_string(), m);
         assert_eq!(m.parse::<BarModule>().unwrap().name(), m);
     }
-    assert_eq!(BarModule::ALL.len(), 7);
+    assert_eq!(BarModule::ALL.len(), 8);
     let e = "[bar]\nmodules_center = [\"clock\", \"Clock\"]";
     bad(
         e,
         2,
-        "unknown bar module \"Clock\" (known: workspaces, title, clock, tray, battery, network, volume)",
+        "unknown bar module \"Clock\" (known: workspaces, title, clock, tray, battery, network, volume, night_light)",
     );
     bad("[bar]\nmodules_right = [\"\"]", 2, "unknown bar module \"\"");
     bad("[bar]\nmodules_left = \"clock\"", 2, "invalid type");

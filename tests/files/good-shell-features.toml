@@ -37,5 +37,13 @@ max_bytes = 10485760
 clear_on_lock = false
 keep_pictures = false
 
+[night_light]
+enabled = true
+temperature = 3400
+schedule = "times"
+from = "22:30"
+to = "6:45"
+transition = 45
+
 [shell]
 host = false

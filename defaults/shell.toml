@@ -14,12 +14,13 @@ height = 40
 # "all", or a list of output names: ["DP-1", "eDP-1"].
 outputs = "all"
 # What each side shows, in order. Known modules: workspaces, title, clock,
-# tray, battery, network, volume. A module may appear once. A module whose
-# data source is missing (no battery, no sound server, no tray items, no
-# window manager) takes no room, so this list is safe on any machine.
+# tray, battery, network, volume, night_light (the night light's switch). A
+# module may appear once. A module whose data source is missing (no battery,
+# no sound server, no tray items, no window manager, no gamma control) takes
+# no room, so this list is safe on any machine.
 modules_left = ["workspaces", "title"]
 modules_center = ["clock"]
-modules_right = ["tray", "network", "volume", "battery"]
+modules_right = ["tray", "night_light", "network", "volume", "battery"]
 
 [bar.clock]
 # A strftime string.
@@ -172,6 +173,23 @@ max_bytes = 67108864
 clear_on_lock = true
 # Keep pictures too; false keeps text only.
 keep_pictures = true
+
+[night_light]
+# A warmer screen at night: the shell sets each monitor's gamma ramps (the
+# display applies them, so screenshots and screen sharing are not tinted).
+# The bar's switch and `victi-shell msg night-light on|off|toggle` change it
+# for the moment, until the next scheduled change.
+enabled = false
+# The colour temperature at night, in kelvin (2500 to 6500); 6500 is no tint.
+temperature = 4000
+# "times": from `from` to `to` every day, on the local clock; "manual":
+# always on while enabled. No sunset or location (yet).
+schedule = "times"
+# "HH:MM", 24 hours. Each is when a fade begins; they must differ.
+from = "21:00"
+to = "07:00"
+# How long each fade lasts, in minutes (0 to 120); 0 changes at once.
+transition = 20
 
 [shell]
 # Run the scenes in two shared `scaena host` processes. false: a process for

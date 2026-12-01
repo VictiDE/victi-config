@@ -12,7 +12,8 @@ use serde::de::{self, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::features::{
-    ClipboardConfig, HostConfig, OsdConfig, ScreenshotConfig, SessionConfig, WallpaperConfig, WallpaperMode,
+    ClipboardConfig, HostConfig, NightLightConfig, NightLightSchedule, OsdConfig, ScreenshotConfig, SessionConfig,
+    WallpaperConfig, WallpaperMode,
 };
 
 // ------------------------------------------------------------------ bar ---
@@ -36,11 +37,13 @@ pub enum BarModule {
     Battery,
     Network,
     Volume,
+    /// The night light's switch (`[night_light]`).
+    NightLight,
 }
 
 impl BarModule {
     /// Every module, in the order they are documented.
-    pub const ALL: [BarModule; 7] = [
+    pub const ALL: [BarModule; 8] = [
         BarModule::Workspaces,
         BarModule::Title,
         BarModule::Clock,
@@ -48,6 +51,7 @@ impl BarModule {
         BarModule::Battery,
         BarModule::Network,
         BarModule::Volume,
+        BarModule::NightLight,
     ];
 
     /// The name used in the file.
@@ -60,6 +64,7 @@ impl BarModule {
             BarModule::Battery => "battery",
             BarModule::Network => "network",
             BarModule::Volume => "volume",
+            BarModule::NightLight => "night_light",
         }
     }
 }
@@ -242,6 +247,7 @@ impl Default for BarConfig {
             modules_center: vec![BarModule::Clock],
             modules_right: vec![
                 BarModule::Tray,
+                BarModule::NightLight,
                 BarModule::Network,
                 BarModule::Volume,
                 BarModule::Battery,
@@ -583,7 +589,15 @@ pub struct ComponentConfig {
 
 /// The names of the built-in features: each is a table of its own (and
 /// `host` a key of `[shell]`), so none of them is a name of `[components]`.
-pub const BUILTIN_COMPONENTS: [&str; 6] = ["wallpaper", "osd", "session", "screenshot", "clipboard", "host"];
+pub const BUILTIN_COMPONENTS: [&str; 7] = [
+    "wallpaper",
+    "osd",
+    "session",
+    "screenshot",
+    "clipboard",
+    "night_light",
+    "host",
+];
 
 // ---------------------------------------------------------------- whole ---
 
@@ -603,6 +617,8 @@ pub struct ShellConfig {
     pub session: SessionConfig,
     pub screenshot: ScreenshotConfig,
     pub clipboard: ClipboardConfig,
+    /// The night light (`[night_light]`).
+    pub night_light: NightLightConfig,
     /// How the shell runs its scenes (`[shell]`).
     pub shell: HostConfig,
     /// Extra scenes the supervisor starts, by name.
@@ -623,6 +639,7 @@ impl Default for ShellConfig {
             session: SessionConfig::default(),
             screenshot: ScreenshotConfig::default(),
             clipboard: ClipboardConfig::default(),
+            night_light: NightLightConfig::default(),
             shell: HostConfig::default(),
             components: BTreeMap::new(),
         }
@@ -733,6 +750,16 @@ impl ShellConfig {
                     at,
                 ));
             }
+        }
+        let n = &self.night_light;
+        if n.schedule == NightLightSchedule::Times && n.from == n.to {
+            return Err((
+                format!(
+                    "night_light: from and to are both \"{}\"; they must differ (schedule = \"manual\" keeps it on all day)",
+                    n.from
+                ),
+                offset_of(source, "[night_light]", "night_light"),
+            ));
         }
         Ok(())
     }

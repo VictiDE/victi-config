@@ -168,7 +168,7 @@ fn the_defaults_show_the_whole_session() {
     let text = String::from_utf8_lossy(&shell.stdout);
     for part in [
         "modules_left = [\"workspaces\", \"title\"]",
-        "modules_right = [\"tray\", \"network\", \"volume\", \"battery\"]",
+        "modules_right = [\"tray\", \"night_light\", \"network\", \"volume\", \"battery\"]",
         "show_date = true",
         "do_not_disturb = false",
     ] {
