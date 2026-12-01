@@ -520,3 +520,109 @@ fn the_defaults_file_describes_primary() {
     let t = LimenConfig::DEFAULTS_TOML;
     assert!(t.contains("primary = false") && t.contains("the main monitor"));
 }
+
+#[test]
+fn animation_shaders() {
+    let c = LimenConfig::default();
+    assert_eq!(c.motion.shaders, ShadersConfig::default());
+    assert_eq!(c.motion.shaders.open, None);
+    assert_eq!(
+        (c.motion.shaders.open_duration, c.motion.shaders.close_duration),
+        (250, 200)
+    );
+    assert_eq!(c.motion.shaders.open_curve, Curve::EaseOut);
+
+    let m = good(concat!(
+        "[motion.shaders]\nopen = \"open.wgsl\"\nclose = '''\n",
+        "fn close_color(c: vec2<f32>, a: WindowAnim) -> vec4<f32> { return vec4<f32>(0.0); }\n'''\n",
+        "open_duration = 50\nclose_duration = 5000\nopen_curve = \"spring\"\nclose_curve = [0.3, -0.5, 0.7, 1.6]",
+    ))
+    .motion
+    .shaders;
+    assert_eq!(m.open.as_deref(), Some("open.wgsl"));
+    assert!(m.close.as_deref().unwrap().contains("fn close_color"));
+    assert_eq!(m.resize, None);
+    assert_eq!((m.open_duration, m.close_duration), (50, 5000));
+    assert_eq!(m.open_curve, Curve::Spring);
+    assert_eq!(m.close_curve, Curve::Bezier([0.3, -0.5, 0.7, 1.6]));
+    assert_eq!(m.open_curve.bezier(), None);
+    assert_eq!(Curve::EaseOut.bezier(), Some([0.0, 0.0, 0.58, 1.0]));
+    for name in ["linear", "ease", "ease-in", "ease-out", "ease-in-out"] {
+        let c = good(&format!("[motion.shaders]\nopen_curve = \"{name}\""))
+            .motion
+            .shaders
+            .open_curve;
+        assert!(c.bezier().is_some(), "{name}");
+    }
+
+    bad(
+        "[motion.shaders]\nopen = \"\"",
+        2,
+        "a shader is a file name or WGSL source",
+    );
+    bad("[motion.shaders]\nopen = 3", 2, "invalid type");
+    bad(
+        "[motion.shaders]\nopen_duration = 49",
+        2,
+        "between 50 and 5000, found 49",
+    );
+    bad("[motion.shaders]\nclose_duration = 5001", 2, "between 50 and 5000");
+    bad(
+        "[motion.shaders]\nopen_curve = \"bouncy\"",
+        2,
+        "unknown curve \"bouncy\"",
+    );
+    bad("[motion.shaders]\nopen_curve = [0.1, 0.2, 0.3]", 2, "four numbers");
+    bad(
+        "[motion.shaders]\nopen_curve = [1.5, 0, 0.5, 1]",
+        2,
+        "x1 and x2 must be between 0 and 1",
+    );
+    bad(
+        "[motion.shaders]\nopen_curve = [0.5, 0, 0.5, 4]",
+        2,
+        "y1 and y2 must be between -2 and 3",
+    );
+    bad("[motion.shaders]\nwobble = 1", 2, "unknown field `wobble`");
+    let huge = format!(
+        "[motion.shaders]\nopen = \"{{{}\"",
+        "x".repeat(ShadersConfig::MAX_SOURCE)
+    );
+    bad(&huge, 2, "at most 65536 bytes");
+
+    // What a value names.
+    let dir = Path::new("/home/u/.config/victi");
+    assert_eq!(
+        ShadersConfig::source("shaders/open.wgsl", dir),
+        ShaderSource::File(dir.join("shaders/open.wgsl"))
+    );
+    assert_eq!(
+        ShadersConfig::source("/opt/s.wgsl", dir),
+        ShaderSource::File("/opt/s.wgsl".into())
+    );
+    assert!(matches!(
+        ShadersConfig::source("fn a() {}", dir),
+        ShaderSource::Inline(_)
+    ));
+    assert!(matches!(
+        ShadersConfig::source("// a\n// b", dir),
+        ShaderSource::Inline(_)
+    ));
+
+    // Off with motion: `resolve` keeps the shaders and turns `enabled` off.
+    let shared = Appearance {
+        reduced_motion: true,
+        ..Default::default()
+    };
+    let r = good("[motion.shaders]\nopen = \"o.wgsl\"").motion.resolve(&shared);
+    assert!(!r.enabled);
+    assert_eq!(r.shaders.open.as_deref(), Some("o.wgsl"));
+
+    // A curve written back reads the same.
+    for curve in [Curve::EaseInOut, Curve::Spring, Curve::Bezier([0.2, -1.0, 0.4, 2.5])] {
+        let mut config = LimenConfig::default();
+        config.motion.shaders.close_curve = curve;
+        let text = toml::to_string(&config).unwrap();
+        assert_eq!(good(&text).motion.shaders.close_curve, curve, "{text}");
+    }
+}

@@ -29,7 +29,7 @@ fn good(src: &str) -> ShellConfig {
 fn defaults_are_the_shells_built_in_values() {
     let c = ShellConfig::default();
     let w = &c.wallpaper;
-    assert!(w.enabled && !w.span && w.outputs.is_empty());
+    assert!(w.enabled && !w.span && w.login_screen && w.outputs.is_empty());
     assert_eq!((w.mode, w.fit), (WallpaperMode::Default, WallpaperFit::Cover));
     assert_eq!(
         (w.path.as_str(), w.color, w.background),
@@ -71,11 +71,28 @@ fn defaults_are_the_shells_built_in_values() {
             bands: 24
         }
     );
+    assert!(c.polkit.agent);
+    assert!(c.network.agent);
+    assert!(c.bluetooth.agent);
+    assert_eq!(
+        c.updates,
+        UpdatesConfig {
+            check: false,
+            interval: 6,
+            command: vec!["checkupdates".into()],
+            aur_command: vec![],
+            action: ["victi-shell", "terminal", "--", "sudo", "pacman", "-Syu"]
+                .map(String::from)
+                .to_vec(),
+        }
+    );
 }
 
 #[test]
 fn empty_tables_are_the_defaults() {
-    let c = good("[wallpaper]\n[osd]\n[session]\n[screenshot]\n[clipboard]\n[player]\n[night_light]\n[shell]\n");
+    let c = good(
+        "[wallpaper]\n[osd]\n[session]\n[screenshot]\n[clipboard]\n[player]\n[night_light]\n[shell]\n[polkit]\n[network]\n[bluetooth]\n[updates]\n",
+    );
     assert_eq!(c, ShellConfig::default());
 }
 
@@ -90,6 +107,7 @@ fn a_full_file_loads_and_round_trips() {
     assert_eq!(w.path, "~/Pictures/wall.jpg");
     assert_eq!(w.background, Some(Color::rgb(0x10, 0x20, 0x30)));
     assert!(w.enabled, "unset key keeps its default");
+    assert!(!w.login_screen);
     assert_eq!(w.outputs.len(), 2);
     let dp = &w.outputs["DP-1"];
     assert_eq!(
@@ -120,6 +138,10 @@ fn a_full_file_loads_and_round_trips() {
     );
     assert!(!c.clipboard.clear_on_lock && !c.clipboard.keep_pictures);
     assert!(!c.shell.host);
+    assert!(!c.network.agent && c.bluetooth.agent);
+    assert!(c.updates.check);
+    assert_eq!(c.updates.interval, 12);
+    assert_eq!(c.updates.aur_command, ["paru", "-Qua"]);
     let n = &c.night_light;
     assert!(n.enabled);
     assert_eq!(
@@ -149,6 +171,12 @@ fn unknown_keys_are_errors_in_every_new_table() {
     bad("[wallpaper]\nkind = \"color\"", 2, "unknown field `kind`");
     bad("[wallpaper.outputs.DP-1]\nspan = true", 2, "unknown field `span`");
     bad(
+        "[wallpaper.outputs.DP-1]\nlogin_screen = false",
+        2,
+        "unknown field `login_screen`",
+    );
+    bad("[wallpaper]\nlogin_screen = \"no\"", 2, "invalid type");
+    bad(
         "[wallpaper.outputs.DP-1]\nenabled = false",
         2,
         "unknown field `enabled`",
@@ -159,6 +187,7 @@ fn unknown_keys_are_errors_in_every_new_table() {
     bad("[clipboard]\npersist = true", 2, "unknown field `persist`");
     bad("[shell]\nprivate = []", 2, "unknown field `private`");
     bad("[night_light]\nlatitude = 52.0", 2, "unknown field `latitude`");
+    bad("[polkit]\nenabled = false", 2, "unknown field `enabled`");
 }
 
 /// Upgrades: a file that does not say `mode` gets the shipped picture; one
@@ -515,6 +544,55 @@ fn shell_host() {
     assert!(good("[shell]").shell.host);
     assert!(!good("[shell]\nhost = false").shell.host);
     bad("[shell]\nhost = \"off\"", 2, "invalid type");
+}
+
+#[test]
+fn polkit_agent() {
+    assert!(good("[polkit]").polkit.agent);
+    assert!(!good("[polkit]\nagent = false").polkit.agent);
+    bad("[polkit]\nagent = \"no\"", 2, "invalid type");
+    // Turning the agent off is the table's, not a component's.
+    bad(
+        "[components]\npolkit = { enabled = false, scene = \"p.scn\" }",
+        2,
+        "[polkit] agent = false",
+    );
+}
+
+#[test]
+fn network_and_bluetooth_agents() {
+    let c = good("[network]\nagent = false\n[bluetooth]\nagent = false");
+    assert!(!c.network.agent && !c.bluetooth.agent);
+    assert!(good("[network]").network.agent);
+    assert!(good("[bluetooth]").bluetooth.agent);
+    bad("[network]\nagent = 1", 2, "invalid type");
+    bad("[bluetooth]\nenabled = true", 2, "unknown field `enabled`");
+    // The dialog is turned off by its tables, not as a component.
+    bad(
+        "[components]\nnetagent = { enabled = false, scene = \"n.scn\" }",
+        2,
+        "[network] agent = false and [bluetooth] agent = false",
+    );
+}
+
+#[test]
+fn updates() {
+    let c = good(
+        "[updates]\ncheck = true\ninterval = 1\ncommand = [\"fake-check\", \"--all\"]\naur_command = [\"paru\", \"-Qua\"]\naction = [\"foot\", \"-e\", \"sudo\", \"pacman\", \"-Syu\"]",
+    );
+    assert!(c.updates.check);
+    assert_eq!(c.updates.interval, 1);
+    assert_eq!(c.updates.command, ["fake-check", "--all"]);
+    assert_eq!(c.updates.aur_command, ["paru", "-Qua"]);
+    assert_eq!(c.updates.action, ["foot", "-e", "sudo", "pacman", "-Syu"]);
+    assert_eq!(good("[updates]\ninterval = 168").updates.interval, 168);
+    bad("[updates]\ninterval = 0", 2, "interval");
+    bad("[updates]\ninterval = 169", 2, "interval");
+    bad("[updates]\ncommand = []", 2, "command needs a non-empty command");
+    bad("[updates]\ncommand = [\"\"]", 2, "command needs a non-empty command");
+    bad("[updates]\naction = []", 2, "action needs a non-empty command");
+    bad("[updates]\ncheck = \"yes\"", 2, "invalid type");
+    bad("[updates]\nnotify = true", 2, "unknown field `notify`");
 }
 
 #[test]

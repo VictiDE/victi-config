@@ -1,5 +1,6 @@
 //! The typed content of each file.
 
+pub mod corners;
 pub mod features;
 pub mod frames;
 pub mod layout;
@@ -8,6 +9,7 @@ pub mod metator;
 pub mod rules;
 pub mod shared;
 pub mod shell;
+pub mod widgets;
 pub mod workspaces;
 
 use serde::de::{Deserialize, Deserializer, Error};

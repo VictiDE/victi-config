@@ -9,19 +9,21 @@ const USAGE: &str = "usage:
   victi-config check [FILE...]   validate files (default: the files in the config directory)
   victi-config defaults <name>   print a default file; name is victi, metator, limen or shell";
 
-fn check_one(path: &Path) -> Result<(), ConfigError> {
+/// Checks one file; what loading read differently from how it is written
+/// (an older `metator.toml`), as notes.
+fn check_one(path: &Path) -> Result<Vec<String>, ConfigError> {
     // The file is recognised by its name: `victi.toml`, `metator.toml`,
     // `limen.toml`, `shell.toml`, or anything containing "victi" / "metator" /
     // "limen" / "shell" (e.g. `bad-metator-key.toml`).
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
     if name.contains("metator") {
-        load_file::<MetatorConfig>(path).map(drop)
+        load_file::<MetatorConfig>(path).map(|c| c.notices)
     } else if name.contains("limen") {
-        load_file::<LimenConfig>(path).map(drop)
+        load_file::<LimenConfig>(path).map(|_| Vec::new())
     } else if name.contains("shell") {
-        load_file::<ShellConfig>(path).map(drop)
+        load_file::<ShellConfig>(path).map(|_| Vec::new())
     } else if name.contains("victi") {
-        load_file::<SharedConfig>(path).map(drop)
+        load_file::<SharedConfig>(path).map(|_| Vec::new())
     } else {
         Err(ConfigError::unknown_file(path))
     }
@@ -50,7 +52,12 @@ fn main() -> ExitCode {
             let mut failed = false;
             for f in &files {
                 match check_one(f) {
-                    Ok(()) => println!("{}: ok", f.display()),
+                    Ok(notes) => {
+                        println!("{}: ok", f.display());
+                        for note in notes {
+                            println!("  note: {note}");
+                        }
+                    }
                     Err(e) => {
                         eprintln!("{e}");
                         failed = true;

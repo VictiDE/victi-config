@@ -498,7 +498,7 @@ fn damping<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
 /// The `[motion]` table: the springs that animate windows and layers.
 ///
 /// `reduced_motion` in `victi.toml` wins over this table: see [`MotionConfig::resolve`].
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct MotionConfig {
     /// `false` makes every change instant.
@@ -509,6 +509,9 @@ pub struct MotionConfig {
     /// 1.0 settles without overshoot; below that it bounces. 0.1 to 5.
     #[serde(deserialize_with = "damping")]
     pub damping_ratio: f64,
+    /// `[motion.shaders]`: windows opening, closing and resizing drawn
+    /// through shaders the user writes.
+    pub shaders: ShadersConfig,
 }
 
 impl Default for MotionConfig {
@@ -517,6 +520,7 @@ impl Default for MotionConfig {
             enabled: true,
             spring_stiffness: 800.0,
             damping_ratio: 1.0,
+            shaders: ShadersConfig::default(),
         }
     }
 }
@@ -524,11 +528,213 @@ impl Default for MotionConfig {
 impl MotionConfig {
     /// The motion to use given the shared accessibility setting: with
     /// `appearance.reduced_motion` on, animation is off whatever `enabled` says.
+    /// Off, the compositor uses no animation shader either.
     pub fn resolve(&self, appearance: &Appearance) -> MotionConfig {
         MotionConfig {
             enabled: self.enabled && !appearance.reduced_motion,
-            ..*self
+            ..self.clone()
         }
+    }
+}
+
+/// How the progress of an animation shader's animation runs from 0 to 1:
+/// a CSS cubic Bézier (by name or as `[x1, y1, x2, y2]`), or `"spring"`, the
+/// `[motion]` spring.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Curve {
+    Linear,
+    Ease,
+    EaseIn,
+    EaseOut,
+    EaseInOut,
+    /// `x1` and `x2` within 0 to 1; `y1` and `y2` within -2 to 3 (a curve
+    /// that overshoots).
+    Bezier([f64; 4]),
+    /// `[motion]`'s spring from 0 to 1: the duration is the spring's.
+    Spring,
+}
+
+impl Curve {
+    const NAMES: [(&'static str, Curve); 6] = [
+        ("linear", Curve::Linear),
+        ("ease", Curve::Ease),
+        ("ease-in", Curve::EaseIn),
+        ("ease-out", Curve::EaseOut),
+        ("ease-in-out", Curve::EaseInOut),
+        ("spring", Curve::Spring),
+    ];
+
+    /// The control points of a Bézier curve (CSS's values for the names);
+    /// `None` for the spring.
+    pub fn bezier(&self) -> Option<[f64; 4]> {
+        match self {
+            Curve::Linear => Some([0.0, 0.0, 1.0, 1.0]),
+            Curve::Ease => Some([0.25, 0.1, 0.25, 1.0]),
+            Curve::EaseIn => Some([0.42, 0.0, 1.0, 1.0]),
+            Curve::EaseOut => Some([0.0, 0.0, 0.58, 1.0]),
+            Curve::EaseInOut => Some([0.42, 0.0, 0.58, 1.0]),
+            Curve::Bezier(points) => Some(*points),
+            Curve::Spring => None,
+        }
+    }
+
+    fn name(&self) -> Option<&'static str> {
+        Self::NAMES.iter().find(|(_, c)| c == self).map(|(n, _)| *n)
+    }
+}
+
+impl Serialize for Curve {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match (self.name(), self) {
+            (Some(name), _) => s.serialize_str(name),
+            (None, Curve::Bezier(points)) => points.serialize(s),
+            (None, _) => unreachable!("every curve but a Bézier has a name"),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Curve {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> de::Visitor<'de> for V {
+            type Value = Curve;
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("a curve: \"linear\", \"ease\", \"ease-in\", \"ease-out\", \"ease-in-out\", \"spring\" or [x1, y1, x2, y2]")
+            }
+            fn visit_str<E: de::Error>(self, v: &str) -> Result<Curve, E> {
+                Curve::NAMES
+                    .iter()
+                    .find(|(n, _)| *n == v)
+                    .map(|(_, c)| *c)
+                    .ok_or_else(|| {
+                        E::custom(format!(
+                            "unknown curve {v:?}: {}",
+                            Curve::NAMES.map(|(n, _)| n).join(", ")
+                        ))
+                    })
+            }
+            fn visit_seq<A: de::SeqAccess<'de>>(self, mut seq: A) -> Result<Curve, A::Error> {
+                let mut points = Vec::with_capacity(4);
+                while let Some(v) = seq.next_element::<f64>()? {
+                    points.push(v);
+                }
+                let [x1, y1, x2, y2] = points[..] else {
+                    return Err(de::Error::custom(format!(
+                        "a cubic Bézier curve has four numbers [x1, y1, x2, y2], found {}",
+                        points.len()
+                    )));
+                };
+                if !points.iter().all(|v| v.is_finite()) {
+                    return Err(de::Error::custom("a curve's numbers must be finite"));
+                }
+                if !(0.0..=1.0).contains(&x1) || !(0.0..=1.0).contains(&x2) {
+                    return Err(de::Error::custom(format!(
+                        "a curve's x1 and x2 must be between 0 and 1, found {x1} and {x2}"
+                    )));
+                }
+                if !(-2.0..=3.0).contains(&y1) || !(-2.0..=3.0).contains(&y2) {
+                    return Err(de::Error::custom(format!(
+                        "a curve's y1 and y2 must be between -2 and 3, found {y1} and {y2}"
+                    )));
+                }
+                Ok(Curve::Bezier([x1, y1, x2, y2]))
+            }
+        }
+        d.deserialize_any(V)
+    }
+}
+
+fn shader<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    let v = String::deserialize(d)?;
+    if v.trim().is_empty() {
+        return Err(de::Error::custom(
+            "a shader is a file name or WGSL source, not empty (leave the key out for none)",
+        ));
+    }
+    if v.len() > ShadersConfig::MAX_SOURCE {
+        return Err(de::Error::custom(format!(
+            "an inline shader is at most {} bytes, found {}",
+            ShadersConfig::MAX_SOURCE,
+            v.len()
+        )));
+    }
+    Ok(Some(v))
+}
+
+fn shader_duration<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    super::ranged_int(d, "a shader animation's duration (ms)", 50, 5000)
+}
+
+/// Where an animation shader comes from: [`ShadersConfig::source`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ShaderSource {
+    /// WGSL written in the file itself.
+    Inline(String),
+    /// A file of WGSL.
+    File(std::path::PathBuf),
+}
+
+/// The `[motion.shaders]` table: windows opening, closing and resizing
+/// drawn through a WGSL function the user writes (the compositor's
+/// `docs/animation-shaders.md` has the interface). Each shader is optional;
+/// without one, that animation is the compositor's own.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ShadersConfig {
+    /// `fn open_color(coords: vec2<f32>, anim: WindowAnim) -> vec4<f32>`: a
+    /// file (relative to the settings folder, `~/...` or absolute) or the
+    /// WGSL itself (a value with a newline or a `{`).
+    #[serde(deserialize_with = "shader", skip_serializing_if = "Option::is_none")]
+    pub open: Option<String>,
+    /// `fn close_color(...)`, as `open`.
+    #[serde(deserialize_with = "shader", skip_serializing_if = "Option::is_none")]
+    pub close: Option<String>,
+    /// `fn resize_color(...)`, as `open`. A resize follows the window's
+    /// spring: it has no duration of its own.
+    #[serde(deserialize_with = "shader", skip_serializing_if = "Option::is_none")]
+    pub resize: Option<String>,
+    /// How long a window takes to open, in milliseconds (50 to 5000).
+    #[serde(deserialize_with = "shader_duration")]
+    pub open_duration: u32,
+    /// How long a window takes to close, in milliseconds (50 to 5000).
+    #[serde(deserialize_with = "shader_duration")]
+    pub close_duration: u32,
+    pub open_curve: Curve,
+    pub close_curve: Curve,
+}
+
+impl Default for ShadersConfig {
+    fn default() -> Self {
+        ShadersConfig {
+            open: None,
+            close: None,
+            resize: None,
+            open_duration: 250,
+            close_duration: 200,
+            open_curve: Curve::EaseOut,
+            close_curve: Curve::EaseOut,
+        }
+    }
+}
+
+impl ShadersConfig {
+    /// The largest shader, inline or in a file, in bytes.
+    pub const MAX_SOURCE: usize = 64 * 1024;
+
+    /// What a shader value names: WGSL when it has a newline or a `{`, else
+    /// a file, relative to `dir` (the settings folder) unless it is
+    /// absolute or starts with `~/` (the home folder, from `$HOME`).
+    pub fn source(value: &str, dir: &std::path::Path) -> ShaderSource {
+        if value.contains('\n') || value.contains('{') {
+            return ShaderSource::Inline(value.to_owned());
+        }
+        let value = value.trim();
+        if let Some(rest) = value.strip_prefix("~/")
+            && let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty())
+        {
+            return ShaderSource::File(std::path::PathBuf::from(home).join(rest));
+        }
+        ShaderSource::File(dir.join(value))
     }
 }
 

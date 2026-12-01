@@ -1,0 +1,801 @@
+# metator.toml: the window manager.
+# Every key is optional; what is missing takes the value shown here.
+# Unknown keys are an error, so a typo is noticed.
+
+version = 1
+
+# The arrangement at start: "tiling" or "stacking".
+mode = "tiling"
+
+# The scrolling-columns layout.
+[columns]
+# Width of a new column as a fraction of the usable width (0.1 to 1.0).
+default_width = 0.5
+# Space between columns and between windows in a column, in logical pixels.
+gap = 8.0
+# Space between the layout and the screen edge, in logical pixels.
+outer_gap = 8.0
+# Where the view goes for the active column: "never" (scroll as little as
+# possible), "always" (keep it in the middle, also at the ends of the strip)
+# or "on-overflow" (centre it when it does not fit on screen together with the
+# column focus came from).
+centre = "never"
+# A workspace with a single column shows it in the middle, whatever centre
+# says.
+centre_single = false
+# The widths cycle-column-width goes through, as fractions of the usable
+# width: one to eight, each 0.1 to 1, each larger than the one before. A third,
+# a half, two thirds and the whole width.
+presets = [0.3333333333333333, 0.5, 0.6666666666666666, 1.0]
+
+# The layouts: scrolling "columns", "master-stack", "monocle" (one window at a
+# time), "grid", "spiral" and "dwindle".
+[layout]
+# The layout new workspaces get.
+default = "columns"
+# What next-layout and previous-layout go through, in this order: at least
+# one layout, each at most once.
+cycle = ["columns", "master-stack", "monocle", "grid", "spiral", "dwindle"]
+
+# A master area beside a stack.
+[layout.master_stack]
+# The master area's share of the area (0.1 to 0.9).
+ratio = 0.55
+# How many windows the master area holds (0 to 64).
+masters = 1
+# The side the master area is on: "left", "top", "right" or "bottom".
+orientation = "left"
+
+# Spiral and dwindle.
+[layout.spiral]
+# Each split's share for the window it gives (0.1 to 0.9).
+ratio = 0.5
+
+# Free windows: stacking mode and floating windows.
+[stacking]
+# Snapping by dragging a window against an edge of its output: the left and
+# right edges give a half (a quarter in the top and bottom parts), the top
+# edge maximizes.
+snap = true
+# How near the edge the pointer must be, in logical pixels (0 to 256).
+snap_edge = 8
+# The part of a side edge's height, at its top and at its bottom, that makes a
+# quarter instead of a half (0 to 0.5).
+snap_corner = 0.25
+# How near, in logical pixels (0 to 256), an edge must come to another window's
+# edge or the output's to stick to it while a window moves or resizes; 0 turns
+# magnetic edges off.
+magnet = 12
+# Keep the size and place of a free window per app id, for the next one.
+remember = true
+# Where they are kept between runs, for example
+# "~/.local/state/victi/metator-windows.json". Empty: in memory only.
+state_file = ""
+
+# Named workspaces: none by default. Each [[workspaces]] is made at the top of
+# its output, in the order written, and stays when it is empty. focus-workspace
+# shows one by its name (workspace = "web"). A name is a word, not a number,
+# and is used once.
+#
+# [[workspaces]]
+# name = "web"
+# output = "DP-1"          # by connector name; without one, the first output
+#                          # that has none of the named workspaces yet
+# layout = "monocle"       # instead of [layout] default
+
+# Key bindings. If you write any [[bindings]], they replace this whole list.
+#
+# chord:  modifiers joined with "+", then one key. Modifiers: Super, Ctrl, Alt,
+#         Shift. Keys: a letter or digit, F1 to F24, or one of these names
+#         (the xkb keysym names, matched without regard to case):
+#         Return, Escape, Tab, Space, BackSpace, Delete, Insert, Home, End,
+#         Page_Up, Page_Down, Left, Right, Up, Down, Print, comma, period,
+#         minus, equal, plus, slash, backslash, semicolon, apostrophe, grave,
+#         bracketleft, bracketright, XF86AudioRaiseVolume,
+#         XF86AudioLowerVolume, XF86AudioMute, XF86AudioMicMute,
+#         XF86AudioPlay, XF86AudioPause, XF86AudioNext, XF86AudioPrev,
+#         XF86MonBrightnessUp, XF86MonBrightnessDown. Any other name is an
+#         error that lists these.
+# action: close-window, focus-left, focus-right, focus-up, focus-down,
+#         move-column-left, move-column-right, toggle-mode, toggle-floating,
+#         switch-workspace-up, switch-workspace-down, consume-into-column-left,
+#         consume-into-column-right, expel-from-column, grow-column,
+#         shrink-column, move-window-to-workspace-up,
+#         move-window-to-workspace-down, focus-output-left, focus-output-right,
+#         toggle-maximize, toggle-fullscreen, move-window-to-output-left,
+#         move-window-to-output-right, switcher-next, switcher-previous,
+#         toggle-overview, focus-workspace, spawn, next-layout, previous-layout,
+#         set-layout, swap-left, swap-right, swap-up, swap-down,
+#         increase-masters, decrease-masters, rotate-layout, cycle-column-width,
+#         cycle-column-width-back, toggle-tabbed-column, centre-column,
+#         move-column-to-workspace-up, move-column-to-workspace-down,
+#         move-column-to-output-left, move-column-to-output-right, snap-left,
+#         snap-right, snap-up, snap-down, toggle-always-on-top,
+#         toggle-on-all-workspaces, move-workspace-to-output-left,
+#         move-workspace-to-output-right, focus-workspace-previous,
+#         move-to-scratchpad, toggle-scratchpad, switch-layout,
+#         focus-column-first, focus-column-last, focus-column-right-or-first,
+#         focus-column-left-or-last, focus-left-or-output,
+#         focus-right-or-output, focus-up-or-output, focus-down-or-output,
+#         focus-up-or-workspace, focus-down-or-workspace, focus-down-or-left,
+#         focus-down-or-right, focus-up-or-left, focus-up-or-right,
+#         focus-down-or-top, focus-up-or-bottom, focus-window-top,
+#         focus-window-bottom, focus-window-previous, focus-floating,
+#         focus-tiling, switch-focus-floating-tiling, move-window-to-floating,
+#         move-window-to-tiling, move-column-to-first, move-column-to-last,
+#         move-window-up-or-to-workspace-up,
+#         move-window-down-or-to-workspace-down,
+#         move-column-left-or-to-output-left,
+#         move-column-right-or-to-output-right, consume-or-expel-left,
+#         consume-or-expel-right, centre-visible-columns,
+#         expand-column-to-available-width, reset-window-height,
+#         move-workspace-up, move-workspace-down, focus-output-up,
+#         focus-output-down, focus-output-next, focus-output-previous,
+#         move-window-to-output-up, move-window-to-output-down,
+#         move-window-to-output-next, move-window-to-output-previous,
+#         move-column-to-output-up, move-column-to-output-down,
+#         move-column-to-output-next, move-column-to-output-previous,
+#         move-workspace-to-output-up, move-workspace-to-output-down,
+#         move-workspace-to-output-next, move-workspace-to-output-previous,
+#         focus-column, move-column-to-index, move-window-to-workspace,
+#         move-column-to-workspace, move-workspace-to-index, focus-output,
+#         move-window-to-output, move-column-to-output,
+#         move-workspace-to-output, set-column-width, set-window-height,
+#         toggle-keyboard-shortcuts-inhibit
+# command: only for "spawn": the program and its arguments.
+# workspace: only for "focus-workspace", "move-window-to-workspace" and
+#            "move-column-to-workspace": the workspace number, from 1, or the
+#            name of a workspace from [[workspaces]]; for
+#            "move-workspace-to-index" the place, from 1.
+# column: only for "focus-column" and "move-column-to-index": the column,
+#            from 1.
+# output: only for "focus-output", "move-window-to-output",
+#            "move-column-to-output" and "move-workspace-to-output": a
+#            connector name such as "DP-1".
+# width: only for "set-column-width"; height: only for "set-window-height":
+#            "50%" sets it (of the usable width, of the column's height),
+#            "+10%" and "-10%" change it.
+# layout: only for "set-layout": one of the layouts of [layout].
+# keyboard_layout: only for "switch-layout": "next" (the default when left
+#            out; after the last layout, the first) or a layout's number,
+#            from 0, in the order of limen.toml's [input.keyboard] layout.
+#
+# Three switches, each optional; left out, a binding gets the default shown
+# on it below (a binding of your own gets the same rule):
+# repeat: held down, the action runs again and again at the keyboard's repeat
+#         delay and rate (limen.toml [input.keyboard]) until the key is let go.
+#         Default true for the volume and backlight keys and the actions that
+#         move or resize one step (focus-left/right/up/down and their
+#         -or-output, -or-workspace, -or-left/right, -or-top/bottom and
+#         column -or-first/-or-last forms, move-column-left/right and their
+#         -or-to-output forms, move-window-up/down-or-to-workspace-up/down,
+#         swap-*, switch-workspace-up/down, move-*-to-workspace-up/down,
+#         move-workspace-up/down, grow-column, shrink-column, set-column-width
+#         and set-window-height by "+N%" or "-N%",
+#         increase-/decrease-masters); false for the rest.
+# allow_when_locked: the binding also works while the screen is locked. Only
+#         for "spawn" and "switch-layout" (true on any other action is an
+#         error). Default true for switch-layout, the shell's volume,
+#         microphone and brightness orders (victi-shell msg osd ...) and
+#         ["playerctl", "play-pause"] (or play, pause, stop, next, previous);
+#         false for every other program. Setting it on another program lets
+#         anyone at the locked computer run that program with the key: keep it
+#         to programs that cannot open anything (they cannot show a window
+#         over the lock or take its keys, but they run as you).
+# allow_inhibiting: a window that inhibits keyboard shortcuts (a virtual
+#         machine, a remote desktop) gets the chord instead. Default true,
+#         except for the lock, the session menu and
+#         toggle-keyboard-shortcuts-inhibit, which always work.
+# (allow_when_locked and allow_inhibiting are applied by limen: even with
+# allow_when_locked, a key a password could need still goes to the lock.)
+#
+# Not bound below: swap-left and swap-right (move-column-left and
+# move-column-right swap sideways), move-column-to-output-left and -right,
+# set-layout, switch-layout (xkb options such as grp:alt_shift_toggle in
+# limen.toml already switch layouts), and of the strip's and the outputs'
+# actions those whose usual chords are taken here (the focus-...-or-...
+# and move-...-or-... ones, consume-or-expel-left and -right, focus-floating,
+# focus-tiling, the outputs up, down, next and previous, the ones that take an
+# argument). Write a [[bindings]] for them, but then the list is yours: it
+# replaces the whole of this one.
+
+[[bindings]]
+chord = "Super+Q"
+action = "close-window"
+
+[[bindings]]
+chord = "Super+Left"
+action = "focus-left"
+repeat = true
+
+[[bindings]]
+chord = "Super+Right"
+action = "focus-right"
+repeat = true
+
+[[bindings]]
+chord = "Super+Up"
+action = "focus-up"
+repeat = true
+
+[[bindings]]
+chord = "Super+Down"
+action = "focus-down"
+repeat = true
+
+[[bindings]]
+chord = "Super+Shift+Left"
+action = "move-column-left"
+repeat = true
+
+[[bindings]]
+chord = "Super+Shift+Right"
+action = "move-column-right"
+repeat = true
+
+[[bindings]]
+chord = "Super+Space"
+action = "toggle-mode"
+
+[[bindings]]
+chord = "Super+F"
+action = "toggle-floating"
+
+[[bindings]]
+chord = "Super+Page_Up"
+action = "switch-workspace-up"
+repeat = true
+
+[[bindings]]
+chord = "Super+Page_Down"
+action = "switch-workspace-down"
+repeat = true
+
+[[bindings]]
+chord = "Super+bracketleft"
+action = "consume-into-column-left"
+
+[[bindings]]
+chord = "Super+bracketright"
+action = "consume-into-column-right"
+
+[[bindings]]
+chord = "Super+period"
+action = "expel-from-column"
+
+[[bindings]]
+chord = "Super+equal"
+action = "grow-column"
+repeat = true
+
+[[bindings]]
+chord = "Super+minus"
+action = "shrink-column"
+repeat = true
+
+[[bindings]]
+chord = "Super+Shift+Page_Up"
+action = "move-window-to-workspace-up"
+repeat = true
+
+[[bindings]]
+chord = "Super+Shift+Page_Down"
+action = "move-window-to-workspace-down"
+repeat = true
+
+[[bindings]]
+chord = "Super+Ctrl+Left"
+action = "focus-output-left"
+
+[[bindings]]
+chord = "Super+Ctrl+Right"
+action = "focus-output-right"
+
+[[bindings]]
+chord = "Super+M"
+action = "toggle-maximize"
+
+[[bindings]]
+chord = "Super+Shift+F"
+action = "toggle-fullscreen"
+
+[[bindings]]
+chord = "Super+Ctrl+Shift+Left"
+action = "move-window-to-output-left"
+
+[[bindings]]
+chord = "Super+Ctrl+Shift+Right"
+action = "move-window-to-output-right"
+
+# The window switcher: while the modifiers are held, pressing the key again
+# moves on, and releasing them picks the window. Then the overview.
+[[bindings]]
+chord = "Alt+Tab"
+action = "switcher-next"
+
+[[bindings]]
+chord = "Alt+Shift+Tab"
+action = "switcher-previous"
+
+[[bindings]]
+chord = "Super+Tab"
+action = "toggle-overview"
+
+[[bindings]]
+chord = "Super+1"
+action = "focus-workspace"
+workspace = 1
+
+[[bindings]]
+chord = "Super+2"
+action = "focus-workspace"
+workspace = 2
+
+[[bindings]]
+chord = "Super+3"
+action = "focus-workspace"
+workspace = 3
+
+[[bindings]]
+chord = "Super+4"
+action = "focus-workspace"
+workspace = 4
+
+[[bindings]]
+chord = "Super+5"
+action = "focus-workspace"
+workspace = 5
+
+[[bindings]]
+chord = "Super+6"
+action = "focus-workspace"
+workspace = 6
+
+[[bindings]]
+chord = "Super+7"
+action = "focus-workspace"
+workspace = 7
+
+[[bindings]]
+chord = "Super+8"
+action = "focus-workspace"
+workspace = 8
+
+[[bindings]]
+chord = "Super+9"
+action = "focus-workspace"
+workspace = 9
+
+# Layouts: the next and the previous one of the cycle, swapping with the
+# window above or below, the number of masters, turning the layout.
+[[bindings]]
+chord = "Super+Shift+Space"
+action = "next-layout"
+
+[[bindings]]
+chord = "Super+Ctrl+Space"
+action = "previous-layout"
+
+[[bindings]]
+chord = "Super+Shift+Up"
+action = "swap-up"
+repeat = true
+
+[[bindings]]
+chord = "Super+Shift+Down"
+action = "swap-down"
+repeat = true
+
+[[bindings]]
+chord = "Super+I"
+action = "increase-masters"
+repeat = true
+
+[[bindings]]
+chord = "Super+Shift+I"
+action = "decrease-masters"
+repeat = true
+
+[[bindings]]
+chord = "Super+O"
+action = "rotate-layout"
+
+# Columns: the next and previous preset width, tabs, centring, to another
+# workspace.
+[[bindings]]
+chord = "Super+R"
+action = "cycle-column-width"
+
+[[bindings]]
+chord = "Super+Shift+R"
+action = "cycle-column-width-back"
+
+[[bindings]]
+chord = "Super+W"
+action = "toggle-tabbed-column"
+
+[[bindings]]
+chord = "Super+C"
+action = "centre-column"
+
+[[bindings]]
+chord = "Super+Ctrl+Page_Up"
+action = "move-column-to-workspace-up"
+repeat = true
+
+[[bindings]]
+chord = "Super+Ctrl+Page_Down"
+action = "move-column-to-workspace-down"
+repeat = true
+
+# Free windows: snap to a half, a quarter, maximized, or back; stay on top;
+# show on every workspace.
+[[bindings]]
+chord = "Super+Alt+Left"
+action = "snap-left"
+
+[[bindings]]
+chord = "Super+Alt+Right"
+action = "snap-right"
+
+[[bindings]]
+chord = "Super+Alt+Up"
+action = "snap-up"
+
+[[bindings]]
+chord = "Super+Alt+Down"
+action = "snap-down"
+
+[[bindings]]
+chord = "Super+Shift+T"
+action = "toggle-always-on-top"
+
+[[bindings]]
+chord = "Super+Shift+A"
+action = "toggle-on-all-workspaces"
+
+# Workspaces: to the output on a side; back and forth.
+[[bindings]]
+chord = "Super+Alt+Shift+Left"
+action = "move-workspace-to-output-left"
+
+[[bindings]]
+chord = "Super+Alt+Shift+Right"
+action = "move-workspace-to-output-right"
+
+[[bindings]]
+chord = "Super+grave"
+action = "focus-workspace-previous"
+
+# The scratchpad: hide the focused window, bring it back where the focus is.
+[[bindings]]
+chord = "Super+Shift+minus"
+action = "move-to-scratchpad"
+
+[[bindings]]
+chord = "Super+S"
+action = "toggle-scratchpad"
+
+# The strip: its ends, the free width, floating and tiled windows, and
+# windows and whole columns to a workspace by number.
+[[bindings]]
+chord = "Super+Home"
+action = "focus-column-first"
+
+[[bindings]]
+chord = "Super+End"
+action = "focus-column-last"
+
+[[bindings]]
+chord = "Super+Ctrl+Home"
+action = "move-column-to-first"
+
+[[bindings]]
+chord = "Super+Ctrl+End"
+action = "move-column-to-last"
+
+[[bindings]]
+chord = "Super+Ctrl+F"
+action = "expand-column-to-available-width"
+
+[[bindings]]
+chord = "Super+Ctrl+C"
+action = "centre-visible-columns"
+
+[[bindings]]
+chord = "Super+Ctrl+R"
+action = "reset-window-height"
+
+[[bindings]]
+chord = "Super+Shift+V"
+action = "switch-focus-floating-tiling"
+
+[[bindings]]
+chord = "Super+Shift+1"
+action = "move-window-to-workspace"
+workspace = 1
+
+[[bindings]]
+chord = "Super+Shift+2"
+action = "move-window-to-workspace"
+workspace = 2
+
+[[bindings]]
+chord = "Super+Shift+3"
+action = "move-window-to-workspace"
+workspace = 3
+
+[[bindings]]
+chord = "Super+Shift+4"
+action = "move-window-to-workspace"
+workspace = 4
+
+[[bindings]]
+chord = "Super+Shift+5"
+action = "move-window-to-workspace"
+workspace = 5
+
+[[bindings]]
+chord = "Super+Shift+6"
+action = "move-window-to-workspace"
+workspace = 6
+
+[[bindings]]
+chord = "Super+Shift+7"
+action = "move-window-to-workspace"
+workspace = 7
+
+[[bindings]]
+chord = "Super+Shift+8"
+action = "move-window-to-workspace"
+workspace = 8
+
+[[bindings]]
+chord = "Super+Shift+9"
+action = "move-window-to-workspace"
+workspace = 9
+
+[[bindings]]
+chord = "Super+Ctrl+1"
+action = "move-column-to-workspace"
+workspace = 1
+
+[[bindings]]
+chord = "Super+Ctrl+2"
+action = "move-column-to-workspace"
+workspace = 2
+
+[[bindings]]
+chord = "Super+Ctrl+3"
+action = "move-column-to-workspace"
+workspace = 3
+
+[[bindings]]
+chord = "Super+Ctrl+4"
+action = "move-column-to-workspace"
+workspace = 4
+
+[[bindings]]
+chord = "Super+Ctrl+5"
+action = "move-column-to-workspace"
+workspace = 5
+
+[[bindings]]
+chord = "Super+Ctrl+6"
+action = "move-column-to-workspace"
+workspace = 6
+
+[[bindings]]
+chord = "Super+Ctrl+7"
+action = "move-column-to-workspace"
+workspace = 7
+
+[[bindings]]
+chord = "Super+Ctrl+8"
+action = "move-column-to-workspace"
+workspace = 8
+
+[[bindings]]
+chord = "Super+Ctrl+9"
+action = "move-column-to-workspace"
+workspace = 9
+
+[[bindings]]
+chord = "Super+Return"
+action = "spawn"
+command = ["foot"]
+
+# The shell and the lock. metator starts these with its own PATH, so the
+# session puts its victi-shell and victi-lock first on it.
+[[bindings]]
+chord = "Super+D"
+action = "spawn"
+command = ["victi-shell", "msg", "launcher", "toggle"]
+
+[[bindings]]
+chord = "Super+L"
+action = "spawn"
+command = ["victi-lock"]
+allow_inhibiting = false
+
+[[bindings]]
+chord = "Super+N"
+action = "spawn"
+command = ["victi-shell", "msg", "notifications", "centre"]
+
+[[bindings]]
+chord = "Super+B"
+action = "spawn"
+command = ["victi-shell", "msg", "bar", "focus"]
+
+# The shell's features. The keys move the volume and the backlight by a step
+# and show it on screen; the screenshot, session menu and clipboard history
+# orders open their tools. Print and Super+Shift+S both take a region.
+
+[[bindings]]
+chord = "XF86AudioRaiseVolume"
+action = "spawn"
+command = ["victi-shell", "msg", "osd", "volume", "up"]
+repeat = true
+allow_when_locked = true
+
+[[bindings]]
+chord = "XF86AudioLowerVolume"
+action = "spawn"
+command = ["victi-shell", "msg", "osd", "volume", "down"]
+repeat = true
+allow_when_locked = true
+
+[[bindings]]
+chord = "XF86AudioMute"
+action = "spawn"
+command = ["victi-shell", "msg", "osd", "volume", "mute"]
+allow_when_locked = true
+
+[[bindings]]
+chord = "XF86AudioMicMute"
+action = "spawn"
+command = ["victi-shell", "msg", "osd", "mic", "mute"]
+allow_when_locked = true
+
+[[bindings]]
+chord = "XF86MonBrightnessUp"
+action = "spawn"
+command = ["victi-shell", "msg", "osd", "brightness", "up"]
+repeat = true
+allow_when_locked = true
+
+[[bindings]]
+chord = "XF86MonBrightnessDown"
+action = "spawn"
+command = ["victi-shell", "msg", "osd", "brightness", "down"]
+repeat = true
+allow_when_locked = true
+
+[[bindings]]
+chord = "Print"
+action = "spawn"
+command = ["victi-shell", "msg", "screenshot", "region"]
+
+[[bindings]]
+chord = "Shift+Print"
+action = "spawn"
+command = ["victi-shell", "msg", "screenshot", "output"]
+
+[[bindings]]
+chord = "Super+Shift+S"
+action = "spawn"
+command = ["victi-shell", "msg", "screenshot", "region"]
+
+[[bindings]]
+chord = "Super+Shift+W"
+action = "spawn"
+command = ["victi-shell", "msg", "screenshot", "window"]
+
+[[bindings]]
+chord = "Super+Escape"
+action = "spawn"
+command = ["victi-shell", "msg", "session"]
+allow_inhibiting = false
+
+[[bindings]]
+chord = "Super+V"
+action = "spawn"
+command = ["victi-shell", "msg", "clipboard"]
+
+# The way out of a window that takes every key (a virtual machine, a remote
+# desktop): its shortcuts inhibitor lets go, and takes effect again on the
+# next press. It always works (allow_inhibiting cannot be true for it).
+[[bindings]]
+chord = "Super+Shift+Escape"
+action = "toggle-keyboard-shortcuts-inhibit"
+allow_inhibiting = false
+
+# Focus.
+[focus]
+# Focus the window under the pointer (it is not raised).
+follows_mouse = false
+# What a window asking for attention does: "focus" always focuses it and shows
+# its workspace; "smart" focuses it if it is on the shown workspace of the
+# focused output and marks it urgent otherwise; "urgent" only marks it.
+on_activation = "smart"
+
+# Pointer bindings: hold the button, drag. If you write any
+# [[pointer_bindings]], they replace this whole list.
+#
+# chord:  modifiers (Super, Ctrl, Alt, Shift) joined with "+", then one button:
+#         MouseLeft, MouseRight, MouseMiddle, MouseBack, MouseForward.
+# action: move-window or resize-window.
+
+[[pointer_bindings]]
+chord = "Super+MouseLeft"
+action = "move-window"
+
+[[pointer_bindings]]
+chord = "Super+MouseRight"
+action = "resize-window"
+
+# Window rules: none by default. Each [[rules]] applies to a window when it
+# opens, if every matcher it has matches; every matching rule applies, in the
+# order written, and a later one overrides what an earlier one set.
+#
+# Matchers (at least one is required; use app_id = "*" for every window):
+#   app_id, title: a glob ("*" any run of characters, "?" any one character,
+#                  matched against the whole value) or a regular expression
+#                  between slashes ("/Preferences$/", matched anywhere unless
+#                  anchored).
+# What to do (all optional):
+#   floating = true            float above the tiled layout
+#   size = [800, 600]          size of the free geometry, logical pixels
+#   position = "centre"        or [x, y] from the usable area's top-left corner
+#   workspace = 2              on the output, from 1; past the last one: the
+#                              empty workspace at the end
+#   output = "DP-1"            by connector name
+#   column_width = 0.33        0.1 to 1, fraction of the usable width
+#   fullscreen = false
+#   maximized = false
+#   focus = true               take focus when the window opens
+#   opacity = 0.95             0 to 1
+#   layout = "monocle"         the layout of the workspace the window opens
+#                              on, when it is the first window there
+#   always_on_top = true       kept above the other windows
+#   all_workspaces = true      shown on every workspace of its output
+#   snap = "left"              opens snapped: "left", "right", "top-left",
+#                              "top-right", "bottom-left", "bottom-right" or
+#                              "maximize"
+#
+# [[rules]]
+# app_id = "org.gnome.*"
+# title = "/Preferences$/"
+# floating = true
+# size = [800, 600]
+# position = "centre"
+
+# Server-side window frames: a border, and a title bar with buttons.
+[frames]
+# Frames at all. With false no window gets one, whatever [[frames.rules]] say.
+enabled = true
+# What the frame of a tiled window shows: "border" (the border only), "title"
+# (border and title bar) or "none". Floating windows, and all windows in
+# stacking mode, get the border and the title bar.
+tiled = "border"
+# Height of the title bar in logical pixels (16 to 96).
+title_height = 32
+# The title bar buttons, "LEFT:RIGHT": each side a comma list of close,
+# maximize and minimize, from left to right. Either side may be empty; a
+# button may appear once.
+buttons = ":minimize,maximize,close"
+
+# Frame rules: none by default. Without one, a window gets a frame unless it
+# says it would rather draw its own decorations. Each [[frames.rules]] matches
+# like a [[rules]] entry (app_id and title, at least one of them, glob or
+# /regex/); every matching rule applies, in the order written, and the last
+# one decides.
+#
+#   frame = true     a frame even if the window would rather draw its own
+#   frame = false    no frame from metator
+#
+# [[frames.rules]]
+# app_id = "org.gnome.*"
+# title = "*"
+# frame = false

@@ -6,25 +6,31 @@
 //! * [`ShellConfig`] is `shell.toml` (the shell).
 //! * [`load_dir`] / [`load_file`] / [`load_str`] read and validate a file.
 //! * [`watch`] delivers a whole new validated value whenever the file changes.
+//! * [`xdg`] reads the freedesktop.org files every program picks another
+//!   by: the installed applications, the default application of a type
+//!   (`mimeapps.list`) and the default terminal (`xdg-terminals.list`).
 
 pub mod error;
 pub mod load;
 pub mod migrate;
 pub mod schema;
 pub mod watch;
+pub mod xdg;
 
 pub use error::{ConfigError, ErrorKind};
 pub use load::{ConfigFile, config_dir, load_dir, load_file, load_str};
+pub use schema::corners::{HotCorner, HotCornersConfig, corner_name};
 pub use schema::features::{
-    ClipboardConfig, HostConfig, NIGHT_LIGHT_KELVIN, NightLightConfig, NightLightSchedule, OsdConfig, PlayerConfig,
-    ScreenshotConfig, SessionAction, SessionConfig, TimeOfDay, WallpaperConfig, WallpaperFit, WallpaperMode,
-    WallpaperOutput,
+    BluetoothConfig, ClipboardConfig, HostConfig, NIGHT_LIGHT_KELVIN, NetworkConfig, NightLightConfig,
+    NightLightSchedule, OsdConfig, PlayerConfig, PolkitConfig, ScreenshotConfig, SessionAction, SessionConfig,
+    TimeOfDay, UpdatesConfig, WallpaperConfig, WallpaperFit, WallpaperMode, WallpaperOutput,
 };
 pub use schema::frames::{FrameButton, FrameButtons, FrameRule, FramesConfig, TiledFrame};
 pub use schema::layout::{Centre, LayoutConfig, LayoutKind, MasterStackConfig, Orientation, SpiralConfig};
 pub use schema::limen::{
-    AccelProfile, ClickMethod, CursorConfig, InputConfig, KeyboardConfig, LimenConfig, MotionConfig, OutputConfig,
-    OutputMode, PointerConfig, Position, RenderConfig, ScrollMethod, TouchpadConfig, Transform, Vrr, XwaylandConfig,
+    AccelProfile, ClickMethod, CursorConfig, Curve, InputConfig, KeyboardConfig, LimenConfig, MotionConfig,
+    OutputConfig, OutputMode, PointerConfig, Position, RenderConfig, ScrollMethod, ShaderSource, ShadersConfig,
+    TouchpadConfig, Transform, Vrr, XwaylandConfig,
 };
 pub use schema::metator::{
     Action, Activation, Binding, Chord, ColumnsConfig, FocusConfig, KeyboardLayout, MetatorConfig, Mode, Modifiers,
@@ -36,6 +42,7 @@ pub use schema::shell::{
     BUILTIN_COMPONENTS, BarConfig, BarModule, BarOutputs, BarPosition, ClockConfig, ComponentConfig, ComponentName,
     Corner, DockConfig, DockHide, LauncherConfig, LockConfig, NotificationsConfig, ShellConfig,
 };
+pub use schema::widgets::{WeatherConfig, WeatherUnits, WidgetItem, WidgetOption, WidgetSize, WidgetsConfig};
 pub use schema::workspaces::{SnapZone, StackingConfig, WorkspaceConfig};
 pub use watch::{ConfigEvent, WatchHandle, watch, watch_channel, watch_with};
 

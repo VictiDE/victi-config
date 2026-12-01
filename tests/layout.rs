@@ -37,12 +37,14 @@ fn binding(extra: &str) -> String {
 #[test]
 fn defaults() {
     let c = MetatorConfig::default();
-    assert_eq!(c.layout.default, LayoutKind::Columns);
-    assert_eq!(c.layout.cycle, LayoutKind::ALL);
+    assert_eq!(c.mode, Mode::Scrolling);
+    assert_eq!(c.layout.default, LayoutKind::MasterStack);
+    assert_eq!(c.layout.cycle, LayoutKind::TILING);
     assert_eq!(
         c.layout.cycle.iter().map(|k| k.name()).collect::<Vec<_>>(),
-        ["columns", "master-stack", "monocle", "grid", "spiral", "dwindle"]
+        ["master-stack", "monocle", "grid", "spiral", "dwindle"]
     );
+    assert!(c.notices.is_empty());
     assert_eq!(
         c.layout.master_stack,
         MasterStackConfig {
@@ -104,10 +106,10 @@ fn the_defaults_file_has_the_new_tables_and_round_trips() {
 fn a_full_file_loads_and_round_trips() {
     let c = load_file::<MetatorConfig>(&file("good-metator-layout.toml")).unwrap();
     assert_eq!(c.layout.default, LayoutKind::MasterStack);
-    assert_eq!(
-        c.layout.cycle,
-        [LayoutKind::MasterStack, LayoutKind::Monocle, LayoutKind::Columns]
-    );
+    // "columns" in the cycle is accepted and left out, with a notice.
+    assert_eq!(c.layout.cycle, [LayoutKind::MasterStack, LayoutKind::Monocle]);
+    assert_eq!(c.notices.len(), 1, "{:?}", c.notices);
+    assert!(c.notices[0].contains("cycle"), "{:?}", c.notices);
     assert_eq!(
         c.layout.master_stack,
         MasterStackConfig {
@@ -161,16 +163,32 @@ fn a_full_file_loads_and_round_trips() {
     let text = toml::to_string(&c).unwrap();
     assert!(text.contains("workspace = \"web\""), "{text}");
     assert!(text.contains("layout = \"grid\""), "{text}");
-    assert_eq!(good(&text), c, "{text}");
+    // Written back, it says what was read: nothing left to read otherwise.
+    let again = good(&text);
+    assert!(again.notices.is_empty(), "{:?}", again.notices);
+    assert_eq!(
+        MetatorConfig {
+            notices: c.notices.clone(),
+            ..again
+        },
+        c,
+        "{text}"
+    );
 }
 
 #[test]
 fn layout_names_are_the_known_set() {
-    for kind in LayoutKind::ALL {
+    for kind in LayoutKind::TILING {
         let c = good(&format!("[layout]\ndefault = \"{}\"\n", kind.name()));
         assert_eq!(c.layout.default, kind);
         assert_eq!(kind.to_string(), kind.name());
+        assert!(kind.is_tiling());
     }
+    // Columns are scrolling mode's: as a default it means scrolling at start
+    // and master-stack in tiling mode.
+    let c = good("[layout]\ndefault = \"columns\"\n");
+    assert_eq!((c.mode, c.layout.default), (Mode::Scrolling, LayoutKind::MasterStack));
+    assert!(!LayoutKind::Columns.is_tiling());
     bad("[layout]\ndefault = \"tiles\"\n", 2, "unknown variant `tiles`");
     bad("[layout]\ndefault = \"Columns\"\n", 2, "unknown variant `Columns`");
     bad(
@@ -185,9 +203,14 @@ fn layout_names_are_the_known_set() {
 fn the_cycle_is_not_empty_and_has_no_duplicates() {
     assert_eq!(good("[layout]\ncycle = [\"grid\"]\n").layout.cycle, [LayoutKind::Grid]);
     assert_eq!(
-        good("[layout]\ncycle = [\"dwindle\", \"columns\"]\n").layout.cycle,
-        [LayoutKind::Dwindle, LayoutKind::Columns],
+        good("[layout]\ncycle = [\"dwindle\", \"grid\"]\n").layout.cycle,
+        [LayoutKind::Dwindle, LayoutKind::Grid],
         "the order is kept"
+    );
+    assert_eq!(
+        good("[layout]\ncycle = [\"dwindle\", \"columns\"]\n").layout.cycle,
+        [LayoutKind::Dwindle],
+        "columns are left out"
     );
     bad("[layout]\ncycle = []\n", 2, "cycle must not be empty");
     bad(

@@ -1,0 +1,299 @@
+# metator.toml: the window manager.
+# Every key is optional; what is missing takes the value shown here.
+# Unknown keys are an error, so a typo is noticed.
+
+version = 1
+
+# The arrangement at start: "tiling" or "stacking".
+mode = "tiling"
+
+# The scrolling-columns layout.
+[columns]
+# Width of a new column as a fraction of the usable width (0.1 to 1.0).
+default_width = 0.5
+# Space between columns and between windows in a column, in logical pixels.
+gap = 8.0
+# Space between the layout and the screen edge, in logical pixels.
+outer_gap = 8.0
+
+# Key bindings. If you write any [[bindings]], they replace this whole list.
+#
+# chord:  modifiers joined with "+", then one key. Modifiers: Super, Ctrl, Alt,
+#         Shift. Keys: a letter or digit, F1 to F24, or an XKB-style name such
+#         as Return, Space, Left, Page_Up, comma, minus.
+# action: close-window, focus-left, focus-right, focus-up, focus-down,
+#         move-column-left, move-column-right, toggle-mode, toggle-floating,
+#         switch-workspace-up, switch-workspace-down,
+#         consume-into-column-left, consume-into-column-right,
+#         expel-from-column, grow-column, shrink-column,
+#         move-window-to-workspace-up, move-window-to-workspace-down,
+#         focus-output-left, focus-output-right, toggle-maximize,
+#         toggle-fullscreen, move-window-to-output-left,
+#         move-window-to-output-right, switcher-next, switcher-previous,
+#         toggle-overview, focus-workspace, spawn
+# command: only for "spawn": the program and its arguments.
+# workspace: only for "focus-workspace": the workspace number, from 1.
+
+[[bindings]]
+chord = "Super+Q"
+action = "close-window"
+
+[[bindings]]
+chord = "Super+Left"
+action = "focus-left"
+
+[[bindings]]
+chord = "Super+Right"
+action = "focus-right"
+
+[[bindings]]
+chord = "Super+Up"
+action = "focus-up"
+
+[[bindings]]
+chord = "Super+Down"
+action = "focus-down"
+
+[[bindings]]
+chord = "Super+Shift+Left"
+action = "move-column-left"
+
+[[bindings]]
+chord = "Super+Shift+Right"
+action = "move-column-right"
+
+[[bindings]]
+chord = "Super+Space"
+action = "toggle-mode"
+
+[[bindings]]
+chord = "Super+F"
+action = "toggle-floating"
+
+[[bindings]]
+chord = "Super+Page_Up"
+action = "switch-workspace-up"
+
+[[bindings]]
+chord = "Super+Page_Down"
+action = "switch-workspace-down"
+
+[[bindings]]
+chord = "Super+bracketleft"
+action = "consume-into-column-left"
+
+[[bindings]]
+chord = "Super+bracketright"
+action = "consume-into-column-right"
+
+[[bindings]]
+chord = "Super+period"
+action = "expel-from-column"
+
+[[bindings]]
+chord = "Super+equal"
+action = "grow-column"
+
+[[bindings]]
+chord = "Super+minus"
+action = "shrink-column"
+
+[[bindings]]
+chord = "Super+Shift+Page_Up"
+action = "move-window-to-workspace-up"
+
+[[bindings]]
+chord = "Super+Shift+Page_Down"
+action = "move-window-to-workspace-down"
+
+[[bindings]]
+chord = "Super+Ctrl+Left"
+action = "focus-output-left"
+
+[[bindings]]
+chord = "Super+Ctrl+Right"
+action = "focus-output-right"
+
+[[bindings]]
+chord = "Super+M"
+action = "toggle-maximize"
+
+[[bindings]]
+chord = "Super+Shift+F"
+action = "toggle-fullscreen"
+
+[[bindings]]
+chord = "Super+Ctrl+Shift+Left"
+action = "move-window-to-output-left"
+
+[[bindings]]
+chord = "Super+Ctrl+Shift+Right"
+action = "move-window-to-output-right"
+
+# The window switcher: while the modifiers are held, pressing the key again
+# moves on, and releasing them picks the window. Then the overview.
+[[bindings]]
+chord = "Alt+Tab"
+action = "switcher-next"
+
+[[bindings]]
+chord = "Alt+Shift+Tab"
+action = "switcher-previous"
+
+[[bindings]]
+chord = "Super+Tab"
+action = "toggle-overview"
+
+[[bindings]]
+chord = "Super+1"
+action = "focus-workspace"
+workspace = 1
+
+[[bindings]]
+chord = "Super+2"
+action = "focus-workspace"
+workspace = 2
+
+[[bindings]]
+chord = "Super+3"
+action = "focus-workspace"
+workspace = 3
+
+[[bindings]]
+chord = "Super+4"
+action = "focus-workspace"
+workspace = 4
+
+[[bindings]]
+chord = "Super+5"
+action = "focus-workspace"
+workspace = 5
+
+[[bindings]]
+chord = "Super+6"
+action = "focus-workspace"
+workspace = 6
+
+[[bindings]]
+chord = "Super+7"
+action = "focus-workspace"
+workspace = 7
+
+[[bindings]]
+chord = "Super+8"
+action = "focus-workspace"
+workspace = 8
+
+[[bindings]]
+chord = "Super+9"
+action = "focus-workspace"
+workspace = 9
+
+[[bindings]]
+chord = "Super+Return"
+action = "spawn"
+command = ["foot"]
+
+# The shell and the lock. metator starts these with its own PATH, so the
+# session puts its victi-shell and victi-lock first on it.
+[[bindings]]
+chord = "Super+D"
+action = "spawn"
+command = ["victi-shell", "msg", "launcher", "toggle"]
+
+[[bindings]]
+chord = "Super+L"
+action = "spawn"
+command = ["victi-lock"]
+
+[[bindings]]
+chord = "Super+N"
+action = "spawn"
+command = ["victi-shell", "msg", "notifications", "centre"]
+
+[[bindings]]
+chord = "Super+B"
+action = "spawn"
+command = ["victi-shell", "msg", "bar", "focus"]
+
+# Focus.
+[focus]
+# Focus the window under the pointer (it is not raised).
+follows_mouse = false
+# What a window asking for attention does: "focus" always focuses it and shows
+# its workspace; "smart" focuses it if it is on the shown workspace of the
+# focused output and marks it urgent otherwise; "urgent" only marks it.
+on_activation = "smart"
+
+# Pointer bindings: hold the button, drag. If you write any
+# [[pointer_bindings]], they replace this whole list.
+#
+# chord:  modifiers (Super, Ctrl, Alt, Shift) joined with "+", then one button:
+#         MouseLeft, MouseRight, MouseMiddle, MouseBack, MouseForward.
+# action: move-window or resize-window.
+
+[[pointer_bindings]]
+chord = "Super+MouseLeft"
+action = "move-window"
+
+[[pointer_bindings]]
+chord = "Super+MouseRight"
+action = "resize-window"
+
+# Window rules: none by default. Each [[rules]] applies to a window when it
+# opens, if every matcher it has matches; every matching rule applies, in the
+# order written, and a later one overrides what an earlier one set.
+#
+# Matchers (at least one is required; use app_id = "*" for every window):
+#   app_id, title: a glob ("*" any run of characters, "?" any one character,
+#                  matched against the whole value) or a regular expression
+#                  between slashes ("/Preferences$/", matched anywhere unless
+#                  anchored).
+# What to do (all optional):
+#   floating = true            float above the tiled layout
+#   size = [800, 600]          size of the free geometry, logical pixels
+#   position = "centre"        or [x, y] from the usable area's top-left corner
+#   workspace = 2              on the output, from 1; past the last one: the
+#                              empty workspace at the end
+#   output = "DP-1"            by connector name
+#   column_width = 0.33        0.1 to 1, fraction of the usable width
+#   fullscreen = false
+#   maximized = false
+#   focus = true               take focus when the window opens
+#   opacity = 0.95             0 to 1
+#
+# [[rules]]
+# app_id = "org.gnome.*"
+# title = "/Preferences$/"
+# floating = true
+# size = [800, 600]
+# position = "centre"
+
+# Server-side window frames: a border, and a title bar with buttons.
+[frames]
+# Frames at all. With false no window gets one, whatever [[frames.rules]] say.
+enabled = true
+# What the frame of a tiled window shows: "border" (the border only), "title"
+# (border and title bar) or "none". Floating windows, and all windows in
+# stacking mode, get the border and the title bar.
+tiled = "border"
+# Height of the title bar in logical pixels (16 to 96).
+title_height = 32
+# The title bar buttons, "LEFT:RIGHT": each side a comma list of close,
+# maximize and minimize, from left to right. Either side may be empty; a
+# button may appear once.
+buttons = ":minimize,maximize,close"
+
+# Frame rules: none by default. Without one, a window gets a frame unless it
+# says it would rather draw its own decorations. Each [[frames.rules]] matches
+# like a [[rules]] entry (app_id and title, at least one of them, glob or
+# /regex/); every matching rule applies, in the order written, and the last
+# one decides.
+#
+#   frame = true     a frame even if the window would rather draw its own
+#   frame = false    no frame from metator
+#
+# [[frames.rules]]
+# app_id = "org.gnome.*"
+# title = "*"
+# frame = false

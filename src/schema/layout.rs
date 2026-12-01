@@ -1,19 +1,28 @@
-//! `[layout]` of `metator.toml`: which layouts exist, which one new
+//! `[layout]` of `metator.toml`: the layouts of tiling mode, which one new
 //! workspaces start with, what `next-layout` goes through, and the
 //! parameters of the layouts that have any. Also the layout-related values
 //! used elsewhere (`[columns]`, `[[workspaces]]`, `[[rules]]`, `set-layout`).
+//!
+//! Scrolling columns are a mode of their own (`mode = "scrolling"`), not a
+//! layout of tiling mode; `"columns"` is still a [`LayoutKind`] because
+//! files written before say it (`set-layout`, rules, named workspaces, and
+//! `[layout] default` and `cycle`, which [`crate::MetatorConfig::resolve`]
+//! reads as they were meant).
 
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 
-/// The arrangements a workspace can have.
+/// The arrangements a workspace can have: scrolling columns (scrolling
+/// mode) and the layouts of tiling mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum LayoutKind {
-    /// Scrolling columns.
-    #[default]
+    /// Scrolling columns: the arrangement of scrolling mode. Where a file
+    /// names it as a layout (`set-layout`, a rule, a named workspace) it
+    /// means scrolling mode, or no tiling layout of its own.
     Columns,
-    /// A master area beside a stack.
+    /// A master area beside a stack: the default layout of tiling mode.
+    #[default]
     MasterStack,
     /// One window shown at a time.
     Monocle,
@@ -26,7 +35,8 @@ pub enum LayoutKind {
 }
 
 impl LayoutKind {
-    /// Every layout, in the order `next-layout` goes through them by default.
+    /// Every name `set-layout` takes: scrolling columns, then the tiling
+    /// layouts.
     pub const ALL: [LayoutKind; 6] = [
         LayoutKind::Columns,
         LayoutKind::MasterStack,
@@ -35,6 +45,21 @@ impl LayoutKind {
         LayoutKind::Spiral,
         LayoutKind::Dwindle,
     ];
+
+    /// The layouts of tiling mode, in the order `next-layout` goes through
+    /// them by default.
+    pub const TILING: [LayoutKind; 5] = [
+        LayoutKind::MasterStack,
+        LayoutKind::Monocle,
+        LayoutKind::Grid,
+        LayoutKind::Spiral,
+        LayoutKind::Dwindle,
+    ];
+
+    /// A layout of tiling mode (every one but scrolling columns).
+    pub const fn is_tiling(self) -> bool {
+        !matches!(self, LayoutKind::Columns)
+    }
 
     /// The name used in the file.
     pub const fn name(self) -> &'static str {
@@ -134,14 +159,17 @@ impl Default for SpiralConfig {
     }
 }
 
-/// The `[layout]` table.
+/// The `[layout]` table: tiling mode's layouts.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct LayoutConfig {
-    /// The layout new workspaces get.
+    /// The tiling layout new workspaces get (shown in tiling mode). Once
+    /// loaded, never `Columns` (a file that says it means scrolling mode:
+    /// [`crate::MetatorConfig::resolve`]).
     pub default: LayoutKind,
-    /// What `next-layout` and `previous-layout` go through, in order: at
-    /// least one layout, each at most once.
+    /// What `next-layout` and `previous-layout` go through in tiling mode,
+    /// in order: at least one layout, each at most once. Once loaded,
+    /// without `Columns` (accepted in the file and left out).
     #[serde(deserialize_with = "cycle")]
     pub cycle: Vec<LayoutKind>,
     pub master_stack: MasterStackConfig,
@@ -151,8 +179,8 @@ pub struct LayoutConfig {
 impl Default for LayoutConfig {
     fn default() -> Self {
         LayoutConfig {
-            default: LayoutKind::Columns,
-            cycle: LayoutKind::ALL.to_vec(),
+            default: LayoutKind::MasterStack,
+            cycle: LayoutKind::TILING.to_vec(),
             master_stack: MasterStackConfig::default(),
             spiral: SpiralConfig::default(),
         }

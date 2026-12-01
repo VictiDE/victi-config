@@ -9,8 +9,11 @@ version = 1
 enabled = true
 # "top" or "bottom".
 position = "top"
-# Logical pixels (16 to 256).
-height = 40
+# The height of the bar's islands, in logical pixels (16 to 256). They float
+# 8 px from the edge, and the bar keeps that much room for windows: the
+# islands' height and 8 px either side (46 at 30). It grows when the text
+# needs more (a large font size).
+height = 30
 # "all", or a list of output names: ["DP-1", "eDP-1"].
 outputs = "all"
 # What each side shows, in order. Known modules: workspaces, title, clock,
@@ -43,8 +46,10 @@ do_not_disturb = false
 
 [launcher]
 enabled = true
-# The program and its arguments, for entries that run in a terminal.
-terminal = ["foot"]
+# The program and its arguments, for entries that run in a terminal. Empty:
+# the default terminal (xdg-terminals.list, chosen in Settings, Default
+# apps), which `victi-shell terminal` opens.
+terminal = []
 
 [dock]
 # A glass strip of programs at the bottom of each output: the launcher's
@@ -58,10 +63,10 @@ outputs = "all"
 # menu adds and removes them too.
 pinned = []
 # An icon's size at rest, in logical pixels (24 to 128).
-icon_size = 48
+icon_size = 44
 # How much the icon under the pointer grows (1.0 to 2.5); 1.0 is off.
 # Reduced motion turns it off as well.
-magnification = 1.6
+magnification = 1.4
 # "under-windows": shown while no window covers it, otherwise slid below the
 # edge until the pointer is brought to the bottom edge; "always": always
 # slid away until then; "never": always shown (windows then keep its strip
@@ -115,6 +120,12 @@ background = ""
 # Lay one picture across every output (those without a choice of their own),
 # each showing its part.
 span = false
+# Show this wallpaper on the login screen (victi-greeter) and the lock screen
+# too. The session publishes a smaller copy of the picture (only the name of
+# one VictiDE ships, or the colour) where the login screen can read it, so
+# whoever is at the machine sees it before anyone logs in; false keeps it to
+# the desktop, and both show their own backdrop.
+login_screen = true
 
 # One output's own choice, by its connector name: the same keys, except
 # `enabled` and `span`. Keys it leaves out take the defaults above, not the
@@ -203,6 +214,80 @@ from = "21:00"
 to = "07:00"
 # How long each fade lasts, in minutes (0 to 120); 0 changes at once.
 transition = 20
+
+[polkit]
+# The shell's own polkit authentication agent: the dialog that asks for a
+# password when a program wants to do something as another user (mounting a
+# disk, pkexec, a system setting). It stays out of the way while another agent
+# (polkit-gnome, polkit-kde-agent) holds the session, and takes over when that
+# one goes. false: the shell runs none.
+agent = true
+
+[network]
+# The shell's own dialog for network passwords: NetworkManager's secret agent,
+# which asks for a Wi-Fi network's password the first time it is joined (or
+# again after a wrong one), and for a VPN's when it asks every time. It stays
+# out of the way while another agent (nm-applet) runs, and takes over when
+# that one goes. false: the shell asks for none, and joining a new secured
+# network fails unless another agent runs.
+agent = true
+
+[bluetooth]
+# The same dialog as BlueZ's default pairing agent: the code a device that
+# pairs by itself shows, its PIN, or whether a paired device may use a
+# service. It stays out of the way while another agent (blueman-applet) runs.
+agent = true
+
+[updates]
+# A count of the system's pending updates in the bar, with "Update…", which
+# opens a terminal that installs them (the shell never installs anything, and
+# runs nothing as root). Off by default: looking asks the package mirrors
+# (checkupdates downloads the package lists into a copy of its own). Never
+# looks while the connection is metered or the battery is below 20 %.
+check = false
+# Hours between two looks (1 to 168).
+interval = 6
+# What counts the updates: a line for each ("name old -> new"), as pacman-
+# contrib's checkupdates prints them.
+command = ["checkupdates"]
+# A second count for the AUR, an AUR helper's (["paru", "-Qua"],
+# ["yay", "-Qua"]); [] for none.
+aur_command = []
+# What "Update…" runs: the default terminal with pacman in it.
+action = ["victi-shell", "terminal", "--", "sudo", "pacman", "-Syu"]
+
+[widgets]
+# Widgets on the desktop, under the windows: a clock, the calendar, what is
+# playing, the machine's figures... None until one is added: `victi-shell msg
+# widgets edit` (or Settings, Widgets) opens the desktop's edit mode, where
+# widgets are added, moved (they snap to the grid and to each other), sized
+# and removed. Each monitor keeps its own. A monitor without widgets runs
+# nothing for them; false hides every widget and keeps where they were.
+enabled = true
+# The step a widget snaps to as it is moved, in logical pixels (1 to 64).
+grid = 8
+
+[widgets.weather]
+# The weather widget asks Open-Meteo (open-meteo.com) for the weather at
+# `location`. Nothing is asked of the internet until this is true and a
+# location is written here: the place is never found out on its own.
+enabled = false
+# A town ("Berlin") or "latitude, longitude" ("52.52, 13.41").
+location = ""
+# "metric" (degrees Celsius, km/h) or "imperial" (Fahrenheit, mph).
+units = "metric"
+
+# The widgets themselves are [[widgets.item]] tables, which the edit mode
+# writes at the end of this file (the comments stay):
+#
+# [[widgets.item]]
+# id = "clock-1"
+# type = "clock"
+# output = "DP-1"      # the monitor: its make and model, or its connector
+# x = 32               # logical pixels from the monitor's top left corner
+# y = 80
+# size = "m"           # "s", "m", "l" or "xl", as the type allows
+# options = { seconds = false, date = true }
 
 [shell]
 # Run the scenes in two shared `scaena host` processes. false: a process for

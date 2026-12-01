@@ -27,6 +27,11 @@ pub trait ConfigFile: DeserializeOwned + Default + Clone + PartialEq + Send + 's
         None
     }
 
+    /// Reads what the file says as it was meant when it was written
+    /// (`table` is the file as written, after migration), before
+    /// [`ConfigFile::validate`].
+    fn resolve(&mut self, _table: &toml::Table) {}
+
     /// Cross-field checks; `Err((message, byte offset in source))`.
     fn validate(&self, _source: &str) -> Result<(), (String, usize)> {
         Ok(())
@@ -48,6 +53,10 @@ impl ConfigFile for MetatorConfig {
 
     fn locate(source: &str, message: &str) -> Option<usize> {
         MetatorConfig::locate(source, message)
+    }
+
+    fn resolve(&mut self, table: &toml::Table) {
+        MetatorConfig::resolve(self, table)
     }
 }
 
@@ -128,13 +137,16 @@ pub fn load_str<T: ConfigFile>(path: &Path, source: &str) -> Result<T, ConfigErr
         }
     }
 
-    let value: T = toml::from_str(source).map_err(|e| {
+    let mut value: T = toml::from_str(source).map_err(|e| {
         let mut err = ConfigError::from_toml(path, source, &e);
         if let Some(offset) = T::locate(source, &err.message) {
             err = ConfigError::at_offset(path, source, offset, err.kind, err.message);
         }
         err
     })?;
+    if let Ok(table) = source.parse::<toml::Table>() {
+        value.resolve(&table);
+    }
     value
         .validate(source)
         .map_err(|(message, offset)| ConfigError::at_offset(path, source, offset, ErrorKind::Invalid, message))?;

@@ -4,10 +4,20 @@
 
 version = 1
 
-# The arrangement at start: "tiling" or "stacking".
-mode = "tiling"
+# How windows are arranged, one mode for every workspace: "scrolling"
+# (scrolling columns, new windows open to the right and the strip scrolls:
+# [columns]), "tiling" (the windows share the screen in a tiling layout:
+# [layout]) or "stacking" (free windows over each other: [stacking]). This is
+# the mode at login; written again with another mode, it switches at once.
+# toggle-mode (Super+Space) goes scrolling, tiling, stacking, scrolling.
+# (Files from before scrolling was a mode of its own said mode = "tiling" for
+# scrolling columns, with [layout] default = "columns" or no default: they
+# still mean scrolling. Left out, mode is scrolling, unless [layout] default
+# below names a tiling layout, which such a file meant as tiling: keep this
+# line.)
+mode = "scrolling"
 
-# The scrolling-columns layout.
+# Scrolling mode: its columns.
 [columns]
 # Width of a new column as a fraction of the usable width (0.1 to 1.0).
 default_width = 0.5
@@ -28,14 +38,17 @@ centre_single = false
 # a half, two thirds and the whole width.
 presets = [0.3333333333333333, 0.5, 0.6666666666666666, 1.0]
 
-# The layouts: scrolling "columns", "master-stack", "monocle" (one window at a
-# time), "grid", "spiral" and "dwindle".
+# Tiling mode: its layouts, "master-stack", "monocle" (one window at a time),
+# "grid", "spiral" and "dwindle" (and layouts of your scripts, by name, with
+# set-layout).
 [layout]
-# The layout new workspaces get.
-default = "columns"
-# What next-layout and previous-layout go through, in this order: at least
-# one layout, each at most once.
-cycle = ["columns", "master-stack", "monocle", "grid", "spiral", "dwindle"]
+# The layout a workspace has in tiling mode until you choose another
+# (each workspace keeps the one it was given).
+default = "master-stack"
+# What next-layout and previous-layout go through in tiling mode, in this
+# order: at least one layout, each at most once. (They do nothing in the other
+# modes. "columns", which older files list here, is left out.)
+cycle = ["master-stack", "monocle", "grid", "spiral", "dwindle"]
 
 # A master area beside a stack.
 [layout.master_stack]
@@ -81,7 +94,7 @@ state_file = ""
 # name = "web"
 # output = "DP-1"          # by connector name; without one, the first output
 #                          # that has none of the named workspaces yet
-# layout = "monocle"       # instead of [layout] default
+# layout = "monocle"       # its tiling layout, instead of [layout] default
 
 # Key bindings. If you write any [[bindings]], they replace this whole list.
 #
@@ -97,7 +110,8 @@ state_file = ""
 #         XF86AudioMedia, XF86MonBrightnessUp, XF86MonBrightnessDown. Any
 #         other name is an error that lists these.
 # action: close-window, focus-left, focus-right, focus-up, focus-down,
-#         move-column-left, move-column-right, toggle-mode, toggle-floating,
+#         move-column-left, move-column-right, toggle-mode, set-mode,
+#         toggle-floating,
 #         switch-workspace-up, switch-workspace-down, consume-into-column-left,
 #         consume-into-column-right, expel-from-column, grow-column,
 #         shrink-column, move-window-to-workspace-up,
@@ -155,7 +169,10 @@ state_file = ""
 # width: only for "set-column-width"; height: only for "set-window-height":
 #            "50%" sets it (of the usable width, of the column's height),
 #            "+10%" and "-10%" change it.
-# layout: only for "set-layout": one of the layouts of [layout].
+# layout: only for "set-layout": one of the layouts of [layout] (tiling mode
+#            with that layout on the focused workspace), or "columns"
+#            (scrolling mode).
+# mode: only for "set-mode": "scrolling", "tiling" or "stacking".
 # keyboard_layout: only for "switch-layout": "next" (the default when left
 #            out; after the last layout, the first) or a layout's number,
 #            from 0, in the order of limen.toml's [input.keyboard] layout.
@@ -191,7 +208,7 @@ state_file = ""
 #
 # Not bound below: swap-left and swap-right (move-column-left and
 # move-column-right swap sideways), move-column-to-output-left and -right,
-# set-layout, switch-layout (xkb options such as grp:alt_shift_toggle in
+# set-mode, set-layout, switch-layout (xkb options such as grp:alt_shift_toggle in
 # limen.toml already switch layouts), and of the strip's and the outputs'
 # actions those whose usual chords are taken here (the focus-...-or-...
 # and move-...-or-... ones, consume-or-expel-left and -right, focus-floating,
@@ -233,6 +250,7 @@ chord = "Super+Shift+Right"
 action = "move-column-right"
 repeat = true
 
+# The next mode: scrolling, tiling, stacking, scrolling again.
 [[bindings]]
 chord = "Super+Space"
 action = "toggle-mode"
@@ -366,8 +384,9 @@ chord = "Super+9"
 action = "focus-workspace"
 workspace = 9
 
-# Layouts: the next and the previous one of the cycle, swapping with the
-# window above or below, the number of masters, turning the layout.
+# Tiling layouts: the next and the previous one of the cycle (in tiling mode
+# only), swapping with the window above or below, the number of masters,
+# turning the layout.
 [[bindings]]
 chord = "Super+Shift+Space"
 action = "next-layout"
@@ -600,13 +619,16 @@ chord = "Super+Ctrl+9"
 action = "move-column-to-workspace"
 workspace = 9
 
+# The default terminal, the shell and the lock. metator starts these with
+# its own PATH, so the session puts its victi-shell and victi-lock first on
+# it. `victi-shell terminal` opens the terminal xdg-terminals.list names
+# (chosen in Settings, Default apps; foot without one): a command of your
+# own here, such as ["kitty"], opens that one instead.
 [[bindings]]
 chord = "Super+Return"
 action = "spawn"
-command = ["foot"]
+command = ["victi-shell", "terminal"]
 
-# The shell and the lock. metator starts these with its own PATH, so the
-# session puts its victi-shell and victi-lock first on it.
 [[bindings]]
 chord = "Super+D"
 action = "spawn"
@@ -733,6 +755,44 @@ follows_mouse = false
 # focused output and marks it urgent otherwise; "urgent" only marks it.
 on_activation = "smart"
 
+# Hot corners: the pointer resting in a corner of a monitor runs an action.
+# None is set: add a [[hot_corners.corner]] for each corner you want.
+[hot_corners]
+# Every corner on or off (the list is kept either way).
+enabled = true
+# The corner's square, in logical pixels (1 to 64).
+size = 3
+# How long the pointer rests there before the action runs, in milliseconds
+# (0 to 5000), for the corners that do not set their own.
+delay = 200
+#
+# corner:        "top-left", "top-right", "bottom-left" or "bottom-right".
+# on_output:     only that monitor's corner (a connector name such as "DP-1");
+#                every monitor's when left out.
+# action:        any action of [[bindings]] above, with the same arguments
+#                (command for "spawn", workspace, output, ...).
+# delay:         its own delay, in milliseconds.
+# in_fullscreen: also over a fullscreen window (a game, a film). Default false.
+# inner:         also where another monitor continues past the corner (between
+#                two monitors side by side); the pointer must then stop on the
+#                corner's last pixel before the other monitor. Default false:
+#                such corners do nothing, so crossing to the other monitor near
+#                its top or bottom never runs one.
+#
+# A corner runs once each time the pointer comes into it (leave and come back
+# to run it again), never while a pointer button is held or a window is being
+# moved or resized, at the lock screen, while a menu or the launcher holds the
+# pointer, or while a game has locked or confined the pointer.
+#
+# [[hot_corners.corner]]
+# corner = "top-left"
+# action = "toggle-overview"
+#
+# [[hot_corners.corner]]
+# corner = "bottom-right"
+# action = "spawn"
+# command = ["victi-shell", "msg", "launcher", "toggle"]
+
 # Pointer bindings: hold the button, drag. If you write any
 # [[pointer_bindings]], they replace this whole list.
 #
@@ -769,8 +829,9 @@ action = "resize-window"
 #   maximized = false
 #   focus = true               take focus when the window opens
 #   opacity = 0.95             0 to 1
-#   layout = "monocle"         the layout of the workspace the window opens
-#                              on, when it is the first window there
+#   layout = "monocle"         the tiling layout of the workspace the window
+#                              opens on, when it is the first window there
+#                              (shown in tiling mode; "columns" leaves it)
 #   always_on_top = true       kept above the other windows
 #   all_workspaces = true      shown on every workspace of its output
 #   snap = "left"              opens snapped: "left", "right", "top-left",

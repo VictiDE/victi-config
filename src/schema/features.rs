@@ -120,6 +120,11 @@ pub struct WallpaperConfig {
     /// One picture laid across the rectangle of every output (the outputs
     /// that have no choice of their own), each showing its part.
     pub span: bool,
+    /// The wallpaper shown on the login screen (victi-greeter) and the lock
+    /// too: the session publishes a smaller copy of it (or the name of
+    /// VictiDE's own, or the colour) where the login screen can read it.
+    /// It is then seen before anyone logs in; `false` keeps it to the desktop.
+    pub login_screen: bool,
     /// An output's own choice, by its connector name (`[wallpaper.outputs.DP-1]`):
     /// the same keys as above except `enabled` and `span`; keys it leaves out
     /// take the defaults, not this table's values.
@@ -137,6 +142,7 @@ impl Default for WallpaperConfig {
             color: d.color,
             background: d.background,
             span: false,
+            login_screen: true,
             outputs: BTreeMap::new(),
         }
     }
@@ -589,5 +595,127 @@ pub struct HostConfig {
 impl Default for HostConfig {
     fn default() -> Self {
         HostConfig { host: true }
+    }
+}
+
+// --------------------------------------------------------------- polkit ---
+
+/// The `[polkit]` table: the shell's own polkit authentication agent, the
+/// dialog that asks for a password when a program wants to do something as
+/// another user (victi-shell `polkit/`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PolkitConfig {
+    /// Be the session's agent. false: the shell runs none, and another
+    /// agent (polkit-gnome, polkit-kde-agent) may be started instead.
+    pub agent: bool,
+}
+
+impl Default for PolkitConfig {
+    fn default() -> Self {
+        PolkitConfig { agent: true }
+    }
+}
+
+// -------------------------------------------------- network, bluetooth ---
+
+/// The `[network]` table: the shell's NetworkManager secret agent, the
+/// dialog that asks for a Wi-Fi or VPN password when a network is joined
+/// (victi-shell `netagent/`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct NetworkConfig {
+    /// Be the session's secret agent. It stays out of the way while another
+    /// one runs (nm-applet), and takes over when that one goes. false: the
+    /// shell asks for no network password (another agent may be started).
+    pub agent: bool,
+}
+
+impl Default for NetworkConfig {
+    fn default() -> Self {
+        NetworkConfig { agent: true }
+    }
+}
+
+/// The `[bluetooth]` table: the shell as BlueZ's default pairing agent, the
+/// dialog that shows a device's code or asks for its PIN when it pairs by
+/// itself or wants a service (victi-shell `netagent/`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct BluetoothConfig {
+    /// Be BlueZ's default agent. It stays out of the way while another one
+    /// runs (blueman-applet), and takes over when that one goes.
+    pub agent: bool,
+}
+
+impl Default for BluetoothConfig {
+    fn default() -> Self {
+        BluetoothConfig { agent: true }
+    }
+}
+
+// -------------------------------------------------------------- updates ---
+
+fn updates_interval<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    super::ranged_int(d, "interval", 1, 168)
+}
+
+fn updates_command<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    let v = Vec::<String>::deserialize(d)?;
+    if v.first().is_none_or(|p| p.trim().is_empty()) {
+        Err(de::Error::custom("command needs a non-empty command"))
+    } else {
+        Ok(v)
+    }
+}
+
+fn updates_action<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    let v = Vec::<String>::deserialize(d)?;
+    if v.first().is_none_or(|p| p.trim().is_empty()) {
+        Err(de::Error::custom("action needs a non-empty command"))
+    } else {
+        Ok(v)
+    }
+}
+
+/// The `[updates]` table: a count of the system's pending updates in the
+/// bar, and a way to a terminal that installs them. Nothing is installed by
+/// the shell itself, and nothing runs as root: `action` is what "Update…"
+/// starts, in a terminal, where the person types their password.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct UpdatesConfig {
+    /// Look for updates. Off by default: the default `command`
+    /// (pacman-contrib's `checkupdates`) downloads the package databases
+    /// into a copy of its own, which is a request to the mirrors.
+    pub check: bool,
+    /// Hours between two looks, 1 to 168.
+    #[serde(deserialize_with = "updates_interval")]
+    pub interval: u32,
+    /// What counts the updates: a program and its arguments that prints a
+    /// line for each (`name old -> new`, or the name first), and exits 0
+    /// with them, 2 without (checkupdates), or 0 with no line.
+    #[serde(deserialize_with = "updates_command")]
+    pub command: Vec<String>,
+    /// A second count, for packages of the AUR (an AUR helper's, such as
+    /// `["paru", "-Qua"]`); empty: none.
+    pub aur_command: Vec<String>,
+    /// What "Update…" runs: by default the default terminal with
+    /// `sudo pacman -Syu` in it.
+    #[serde(deserialize_with = "updates_action")]
+    pub action: Vec<String>,
+}
+
+impl Default for UpdatesConfig {
+    fn default() -> Self {
+        UpdatesConfig {
+            check: false,
+            interval: 6,
+            command: vec!["checkupdates".to_owned()],
+            aur_command: Vec::new(),
+            action: ["victi-shell", "terminal", "--", "sudo", "pacman", "-Syu"]
+                .map(str::to_owned)
+                .to_vec(),
+        }
     }
 }

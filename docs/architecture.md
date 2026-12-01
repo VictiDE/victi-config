@@ -26,6 +26,8 @@ victi-config/
       shared.rs  limen.rs  metator.rs  rules.rs  frames.rs  shell.rs  features.rs
     load.rs            read, validate, layer over defaults
     watch.rs           file changes -> a new validated value, or an error
+    xdg/               the freedesktop files: applications, mimeapps.list,
+                       xdg-terminals.list, Exec lines
     migrate.rs         one step per schema version
     error.rs           file, line, what was expected
     bin/victi-config.rs   `check`, `defaults` (later: `migrate`, `schema`)
@@ -74,7 +76,7 @@ high_contrast = false
 
 ```toml
 version = 1
-mode = "tiling"          # "tiling" | "stacking", at start
+mode = "scrolling"       # "scrolling" | "tiling" | "stacking": at start, and at once when it changes
 [columns]
 default_width = 0.5      # fraction of usable width, 0.1 to 1.0
 gap = 8.0                # logical pixels
@@ -85,7 +87,7 @@ action = "spawn"
 command = ["foot"]       # only for spawn
 ```
 
-Actions: `close-window`, `focus-left|right|up|down`, `move-column-left|right`, `toggle-mode`, `toggle-floating`, `switch-workspace-up|down`, `consume-into-column-left|right`, `expel-from-column`, `grow-column`, `shrink-column`, `move-window-to-workspace-up|down`, `focus-output-left|right`, `toggle-maximize`, `toggle-fullscreen`, `move-window-to-output-left|right`, `switcher-next`, `switcher-previous`, `toggle-overview`, `focus-workspace`, `spawn`, `toggle-keyboard-shortcuts-inhibit` (default `Super+Shift+Escape`: niri's `Mod+Escape` is the session menu here), and metator's layout, column, snapping, workspace and scratchpad actions (below, "Layouts, stacking and named workspaces in `metator.toml`"). `spawn` takes `command = [...]`, `focus-workspace` takes `workspace = N` (from 1) or `workspace = "name"`, `set-layout` takes `layout = "grid"`, and `switch-layout` takes `keyboard_layout = "next"` (the default) or `keyboard_layout = N`; no other action takes an argument, and an argument on the wrong action is an error.
+Actions: `close-window`, `focus-left|right|up|down`, `move-column-left|right`, `toggle-mode` (scrolling, tiling, stacking, scrolling), `set-mode`, `toggle-floating`, `switch-workspace-up|down`, `consume-into-column-left|right`, `expel-from-column`, `grow-column`, `shrink-column`, `move-window-to-workspace-up|down`, `focus-output-left|right`, `toggle-maximize`, `toggle-fullscreen`, `move-window-to-output-left|right`, `switcher-next`, `switcher-previous`, `toggle-overview`, `focus-workspace`, `spawn`, `toggle-keyboard-shortcuts-inhibit` (default `Super+Shift+Escape`: niri's `Mod+Escape` is the session menu here), and metator's layout, column, snapping, workspace and scratchpad actions (below, "Layouts, stacking and named workspaces in `metator.toml`"). `spawn` takes `command = [...]`, `focus-workspace` takes `workspace = N` (from 1) or `workspace = "name"`, `set-layout` takes `layout = "grid"`, `set-mode` takes `mode = "tiling"`, and `switch-layout` takes `keyboard_layout = "next"` (the default) or `keyboard_layout = N`; no other action takes an argument, and an argument on the wrong action is an error.
 
 Decisions:
 
@@ -148,14 +150,57 @@ opacity = 0.95
 - **Default bindings for the shell and the lock** (`spawn`, the programs found on the PATH metator was started with, which the session sets to its own first): `Super+D` `victi-shell msg launcher toggle`, `Super+L` `victi-lock`, `Super+N` `victi-shell msg notifications centre`, `Super+B` `victi-shell msg bar focus`. A `[[bindings]]` list in a file replaces them with the rest.
 - **Default bindings for the shell's features** (`spawn`, as above): `XF86AudioRaiseVolume`, `XF86AudioLowerVolume`, `XF86AudioMute` `victi-shell msg osd volume up|down|mute`; `XF86AudioMicMute` `osd mic mute`; `XF86MonBrightnessUp`, `XF86MonBrightnessDown` `osd brightness up|down`; `Print` and `Super+Shift+S` `screenshot region`; `Shift+Print` `screenshot output`; `Super+Shift+W` `screenshot window`; `Super+Escape` `session` (the session menu); `Super+V` `clipboard` (the clipboard history); `Super+Alt+M` and `XF86AudioMedia` (the media key, keysym `0x1008ff32`) `player toggle` (the full-screen player). Every chord was free: none of the earlier defaults moved.
 
+## Hot corners in `metator.toml`
+
+`[hot_corners]` (`HotCornersConfig`, `src/schema/corners.rs`): the pointer resting in a corner of a monitor runs an action. No corner is configured by default (the feature is offered, not a default action); `defaults/metator.toml` shows two, commented.
+
+```toml
+[hot_corners]
+enabled = true                   # every corner on or off; the list is kept
+size = 3                         # the corner's square, logical pixels, 1 to 64
+delay = 200                      # ms the pointer rests first, 0 to 5000
+
+[[hot_corners.corner]]
+corner = "top-left"              # "top-left" | "top-right" | "bottom-left" | "bottom-right"
+on_output = "DP-1"               # only that monitor's corner; every monitor's when left out
+action = "toggle-overview"       # any [[bindings]] action, with its arguments
+delay = 300                      # its own delay
+in_fullscreen = false            # also over a fullscreen window (default false)
+inner = false                    # also where another monitor continues past the corner (default false)
+```
+
+- **The action is a binding's**: `action` and its arguments (`command` for `spawn`, `workspace`, `column`, `output`, `width`, `height`, `layout`, `keyboard_layout`) are read by the bindings' own parser (`metator::action_of`, shared by `[[bindings]]` and `[[hot_corners.corner]]`), with the same messages, each beginning `corner "top-left"` (and `of DP-1` for one output) and said at the entry's `corner = ...` line. So the selector of the monitor is `on_output`, not `output`, which is the argument of `focus-output` and the `move-...-to-output` actions.
+- Two entries for the same corner of the same monitor (or both of every monitor) are an error at the second one's header; the same corner of one monitor and of all is not (the monitor's own entry wins in metator).
+- `HotCornersConfig::delay_of` gives an entry's delay. `corner_name` gives the file's name of a `Corner` (the same enum as the notifications' corner).
+- What metator does with them (when a corner runs, the corners two monitors share, how the pointer reaches it without waking metator on every motion) is in metator's `docs/architecture.md`, "Hot corners".
+
 ## Layouts, stacking and named workspaces in `metator.toml`
 
 Same file, same rules: snake_case keys, kebab-case values, `deny_unknown_fields`, errors with file, line and column. Everything has a default, so a file without these tables is metator as it was; `defaults/metator.toml` has them all, commented.
 
+### Three modes, and files from before
+
+`mode` is one of three, for every workspace at once: `"scrolling"` (scrolling columns, `[columns]`: the default), `"tiling"` (the layouts of `[layout]`: master and stack, monocle, grid, spiral, dwindle, scripted ones) and `"stacking"` (free windows, `[stacking]`). `toggle-mode` goes from one to the next in that order, `set-mode` (`mode = "..."`) to one. `Mode` has `ALL`, `name()`, `next()` and `Display`.
+
+Until 2026-12-01 there were two modes, and scrolling columns were tiling mode's first (and default) layout. Version 1 files keep the meaning they had (`MetatorConfig::resolve`, run by the loader before the checks; each reading leaves a line in `MetatorConfig::notices`, which metator logs and `victi-config check` prints as `note:`):
+
+| The file says | It means |
+|---|---|
+| `mode = "tiling"`, `[layout] default = "columns"` or no `default` (the defaults of 0.1.0 to 0.2.4, and every file Settings wrote from them) | scrolling; tiling layout `master-stack` |
+| `mode = "tiling"`, `[layout] default = "grid"` (any tiling layout) | tiling with grid |
+| no `mode`, `[layout] default = "grid"` | tiling with grid (tiling was the default mode) |
+| no `mode`, no `default` or `"columns"` | scrolling |
+| `mode = "stacking"`, any `default` | stacking (`"columns"`: tiling layout `master-stack`) |
+| `mode = "scrolling"` | scrolling |
+| `"columns"` in `cycle` | left out (one notice); a cycle of `"columns"` alone becomes the default layout alone |
+| `layout = "columns"` in `[[rules]]`, `[[workspaces]]`, `set-layout` | kept: metator reads it (a rule or workspace: no tiling layout of its own; `set-layout columns`: scrolling mode) |
+
+So a file that wants tiling mode says `mode = "tiling"` and a tiling layout in `[layout] default` (the defaults file has `default = "master-stack"` written out). A schema version 2 with a migration would have said it more plainly, but every file would have had to change version, and older programs would then reject them all; the readings above cost nothing to files that already say what they mean.
+
 ```toml
 [layout]
-default = "columns"              # the layout new workspaces get
-cycle = ["columns", "master-stack", "monocle", "grid", "spiral", "dwindle"]   # next-layout / previous-layout
+default = "master-stack"         # tiling mode: the layout new workspaces get
+cycle = ["master-stack", "monocle", "grid", "spiral", "dwindle"]   # next-layout / previous-layout, in tiling mode
 
 [layout.master_stack]
 ratio = 0.55                     # 0.1 to 0.9
@@ -192,8 +237,9 @@ snap = "left"                    # "left" | "right" | "top-left" | "top-right" |
 
 | Key | Values | Default |
 |---|---|---|
-| `[layout]` `default` | `LayoutKind`: `"columns"`, `"master-stack"`, `"monocle"`, `"grid"`, `"spiral"`, `"dwindle"` | `"columns"` |
-| `cycle` | a list of layouts: at least one, none twice, the order is kept | all six, in the order above |
+| `mode` | `"scrolling"`, `"tiling"`, `"stacking"` (older files: above) | `"scrolling"` |
+| `[layout]` `default` | `LayoutKind`: `"master-stack"`, `"monocle"`, `"grid"`, `"spiral"`, `"dwindle"` (`"columns"`: above) | `"master-stack"` |
+| `cycle` | a list of tiling layouts: at least one, none twice, the order is kept (`"columns"` is left out) | all five, in the order above |
 | `[layout.master_stack]` `ratio` | 0.1 to 0.9 (the range the layouts keep a ratio in) | 0.55 |
 | `masters` | 0 to 64 (`increase-masters` stops at 64 too) | 1 |
 | `orientation` | `"left"`, `"top"`, `"right"`, `"bottom"` | `"left"` |
@@ -208,22 +254,23 @@ snap = "left"                    # "left" | "right" | "top-left" | "top-right" |
 | `state_file` | a path, a leading `~/` is `$HOME/`; empty (or only spaces): none | `""` |
 | `[[workspaces]]` `name` | not empty, not a number (numbers count workspaces), unique | required |
 | `output` | a connector name, not empty | unset: the first output without one |
-| `layout` | a layout | unset: `[layout] default` |
+| `layout` | a layout: its tiling layout (`"columns"`: none of its own) | unset: `[layout] default` |
 | `[[rules]]` `layout`, `always_on_top`, `all_workspaces`, `snap` | a layout, bool, bool, a zone | unset: leave alone |
 
-- **Types.** `LayoutKind` (with `ALL`, `name()` and `Display`), `Orientation`, `Centre`, `SnapZone`; `LayoutConfig` (with `MasterStackConfig` and `SpiralConfig`), `StackingConfig` (`state_path()` gives the file as a path, with `~/` expanded) and `WorkspaceConfig`. `MetatorConfig` has `layout`, `stacking` and `workspaces` next to `columns`; `ColumnsConfig` has `centre`, `centre_single` and `presets`; `Rule` has `layout`, `always_on_top`, `all_workspaces` and `snap`. The ranges are the ones metator clamps to; a value outside one is an error here instead of being clamped there.
-- **`cycle` does not have to contain `default`**; `next-layout` then goes round the list from wherever the workspace is. Names of layouts are the six above and nothing else (`LayoutKind` is the closed set the consumer implements).
+- **Types.** `LayoutKind` (with `ALL`, the six names `set-layout` takes, `TILING`, the five of tiling mode, `is_tiling()`, `name()` and `Display`), `Orientation`, `Centre`, `SnapZone`; `LayoutConfig` (with `MasterStackConfig` and `SpiralConfig`), `StackingConfig` (`state_path()` gives the file as a path, with `~/` expanded) and `WorkspaceConfig`. `MetatorConfig` has `layout`, `stacking` and `workspaces` next to `columns`; `ColumnsConfig` has `centre`, `centre_single` and `presets`; `Rule` has `layout`, `always_on_top`, `all_workspaces` and `snap`. The ranges are the ones metator clamps to; a value outside one is an error here instead of being clamped there.
+- **`cycle` does not have to contain `default`**; `next-layout` then goes round the list from wherever the workspace is (in tiling mode; in the others it does nothing). Names of layouts are the six above and nothing else (`LayoutKind` is the closed set the consumer implements).
 - **Workspace names** are words: `focus-workspace` takes a number or a name and a name that is a number could never be reached by name, so `name = "2"` is an error (`"2fa"` is fine). A name used twice is reported at the second `name` line. Whether an `output` exists is for metator to find out when outputs appear.
 - **Rules** `layout`, `always_on_top`, `all_workspaces` and `snap` apply as the others do, once, when the window opens; what they do is metator's (docs/architecture.md and docs/layouts.md there).
 
 ### Actions of metator's own
 
-Every action below is a name for `action = "..."` in `[[bindings]]`, a variant of `Action`, and has the default chord shown (no collision with the other defaults: the duplicate-chord test covers the whole list). `swap-left`, `swap-right`, `move-column-to-output-left` and `-right` have none, `set-layout` has none because it needs an argument, and `switch-layout` has none because xkb options in limen.toml (`grp:alt_shift_toggle`) already switch layouts; `[[bindings]]` can bind them.
+Every action below is a name for `action = "..."` in `[[bindings]]`, a variant of `Action`, and has the default chord shown (no collision with the other defaults: the duplicate-chord test covers the whole list). `swap-left`, `swap-right`, `move-column-to-output-left` and `-right` have none, `set-layout` and `set-mode` have none because they need an argument, and `switch-layout` has none because xkb options in limen.toml (`grp:alt_shift_toggle`) already switch layouts; `[[bindings]]` can bind them.
 
 | Action | Default chord |
 |---|---|
-| `next-layout`, `previous-layout` | `Super+Shift+Space`, `Super+Ctrl+Space` |
-| `set-layout` (`layout = "grid"`) | none |
+| `next-layout`, `previous-layout` (tiling mode only) | `Super+Shift+Space`, `Super+Ctrl+Space` |
+| `set-layout` (`layout = "grid"`: tiling mode with that layout; `"columns"`: scrolling mode) | none |
+| `set-mode` (`mode = "scrolling"`, `"tiling"`, `"stacking"`) | none (`toggle-mode` keeps `Super+Space`) |
 | `swap-up`, `swap-down` | `Super+Shift+Up`, `Super+Shift+Down` (left and right are `move-column-left` and `-right`, which swap in the list layouts) |
 | `swap-left`, `swap-right` | none |
 | `increase-masters`, `decrease-masters` | `Super+I`, `Super+Shift+I` |
@@ -340,6 +387,9 @@ The compositor. Starts with `version = 1`; every key is optional; unknown keys a
 | `[motion]` `enabled` | bool | true |
 | `spring_stiffness` | 10 to 10000 | 800 (the compositor's own value) |
 | `damping_ratio` | 0.1 to 5; 1 is critical | 1.0 |
+| `[motion.shaders]` `open`, `close`, `resize` | a WGSL file (relative to the settings folder, `~/...` or absolute) or WGSL inline (a value with a newline or `{`), at most 64 KiB; `ShadersConfig::source` tells which | unset: the compositor's own animation |
+| `open_duration`, `close_duration` | milliseconds, 50 to 5000 | 250, 200 |
+| `open_curve`, `close_curve` | `"linear"`, `"ease"`, `"ease-in"`, `"ease-out"`, `"ease-in-out"`, `[x1, y1, x2, y2]` (x within 0 to 1, y within -2 to 3), or `"spring"` (`[motion]`'s spring; the duration is then the spring's) | `"ease-out"` |
 | `[render]` `gpu` | part of an adapter name, or `"software"` | unset: limen picks |
 | `max_blur_radius` | 1 to 256 | unset: no cap |
 | `[xwayland]` `enabled` | bool | true |
@@ -361,17 +411,17 @@ The compositor. Starts with `version = 1`; every key is optional; unknown keys a
 
 An entry needs at least one of `name`, `make`, `model`, `serial`, and every one it gives must match; two entries may not select the same way. `LimenConfig::output_for(name, make, model, serial)` returns the first matching entry, `primary_output()` the one marked `primary`. `mode` is the typed `OutputMode { width, height, refresh: Option<f64> }`.
 
-**Reduced motion.** `reduced_motion` in `victi.toml` (`SharedConfig.appearance`) is the one accessibility switch and wins over `[motion]`: `limen_config.motion.resolve(&shared.appearance)` returns the motion to use, with `enabled = false` whenever `reduced_motion` is on, and never turns motion on that `[motion] enabled = false` turned off. `high_contrast` is not part of `[motion]`.
+**Reduced motion.** `reduced_motion` in `victi.toml` (`SharedConfig.appearance`) is the one accessibility switch and wins over `[motion]`: `limen_config.motion.resolve(&shared.appearance)` returns the motion to use, with `enabled = false` whenever `reduced_motion` is on, and never turns motion on that `[motion] enabled = false` turned off. With motion off either way the compositor uses no animation shader (`[motion.shaders]`) either. `high_contrast` is not part of `[motion]`.
 
 ## `shell.toml`
 
-The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `launcher`, `dock`, `lock`, `wallpaper`, `osd`, `session`, `screenshot`, `clipboard`, `player`, `night_light`, `shell` and `components`. The commented default file is `defaults/shell.toml`.
+The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `launcher`, `dock`, `lock`, `wallpaper`, `osd`, `session`, `screenshot`, `clipboard`, `player`, `night_light`, `widgets`, `shell`, `polkit`, `network`, `bluetooth`, `updates` and `components`. The commented default file is `defaults/shell.toml`.
 
 | Key | Values | Default |
 |---|---|---|
 | `[bar]` `enabled` | bool | true |
 | `position` | `"top"` or `"bottom"` | `"top"` |
-| `height` | logical pixels, 16 to 256 | 40 (the height of `bar.scn`) |
+| `height` | the islands' height, logical pixels, 16 to 256; the bar keeps it and 8 px either side (46 at 30) and grows it when the text needs more | 30 (bar.scn's `island_h`) |
 | `outputs` | `"all"` or a non-empty list of connector names | `"all"` |
 | `modules_left`, `modules_center`, `modules_right` | lists of `workspaces`, `title`, `clock`, `tray`, `battery`, `network`, `volume`, `night_light`; a module may appear once in all three | `["workspaces", "title"]`, `["clock"]`, `["tray", "night_light", "network", "volume", "battery"]` |
 | `[bar.clock]` `format` | strftime string; `%` must start a known conversion | `"%H:%M"` |
@@ -382,12 +432,12 @@ The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `lau
 | `max_visible` | 1 to 20 | 5 |
 | `do_not_disturb` | bool: start with do not disturb on (critical popups still show); the shell's switch changes it for the running session only | false |
 | `[launcher]` `enabled` | bool | true |
-| `terminal` | the program and its arguments, a list | `["foot"]` |
+| `terminal` | the program and its arguments, a list; empty: the default terminal (`xdg-terminals.list`, which Settings' Default apps writes), run as `victi-shell terminal` | `[]` |
 | `[dock]` `enabled` | bool | true |
 | `outputs` | `"all"` or a non-empty list of connector names (as `[bar]`) | `"all"` |
 | `pinned` | the programs kept in the dock, in order: desktop file ids (the file name without `.desktop`; a written `.desktop` is dropped), no `/`, no spaces, none twice. The dock's menu and victi-settings write it | `[]` |
-| `icon_size` | an icon's size at rest, logical pixels, 24 to 128 | 48 |
-| `magnification` | how much the icon under the pointer grows, 1.0 (off) to 2.5 | 1.6 |
+| `icon_size` | an icon's size at rest, logical pixels, 24 to 128 | 44 |
+| `magnification` | how much the icon under the pointer grows, 1.0 (off) to 2.5 | 1.4 |
 | `hide` | `"under-windows"` (shown while no window covers it; otherwise slid below the edge until the pointer comes to it), `"always"`, `"never"` (always shown; windows keep its strip free) | `"under-windows"` |
 | `launcher_button` | bool: the button that opens the launcher, first in the dock | true |
 | `[lock]` `idle_after` | seconds without input before the screen locks, 0 to 86400; 0 never | 300 |
@@ -402,6 +452,7 @@ The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `lau
 | `color` | `"#rrggbb"`, for `mode = "color"` | `"#1e2127"` |
 | `background` | `"#rrggbb"` round a contained or centred picture; `""` is the picture's own mean colour | `""` |
 | `span` | bool: one picture across every output that has no choice of its own | false |
+| `login_screen` | bool: the login screen (victi-greeter) and the lock show this wallpaper too: the session publishes a smaller copy of the picture (the name of one VictiDE ships, a colour as it is) in `/var/lib/victi-greeter-public/UID/` and in its own state directory; `false` removes it there and both show their own backdrop (victi-shell `greeter/README.md`, "Wallpapers") | true |
 | `[wallpaper.outputs.NAME]` | one output's own choice by connector name: `mode`, `path`, `fit`, `color`, `background` (its keys default to the table above's defaults, not to its values); a name must not be empty | none |
 | `[osd]` `enabled` | bool | true |
 | `timeout_ms` | how long the card stays after the last change, 100 to 60000 | 1600 |
@@ -429,8 +480,22 @@ The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `lau
 | `schedule` | `"times"` (from `from` to `to` every day, local time) or `"manual"` (always, while `enabled`); no sunset or location | `"times"` |
 | `from`, `to` | `"HH:MM"` (24 hours; `"7:00"` is read too, written back `"07:00"`): when the evening and the morning fade begin; they must differ while `schedule = "times"` (`TimeOfDay`) | `"21:00"`, `"07:00"` |
 | `transition` | minutes each fade lasts, 0 to 120; 0 changes at once | 20 |
+| `[widgets]` `enabled` | bool: show the desktop widgets; false hides them and keeps where they were | true |
+| `grid` | the step a widget snaps to as it is moved, logical pixels, 1 to 64 | 8 |
+| `[widgets.weather]` `enabled` | bool: the weather widget may ask Open-Meteo (the only widget that asks the internet anything); nothing is asked until this is true **and** `location` is written (`WeatherConfig::allowed`) | false |
+| `location` | a town or `"latitude, longitude"`, as typed; never found out by itself | `""` |
+| `units` | `"metric"` or `"imperial"` | `"metric"` |
+| `[[widgets.item]]` | one widget: `id` (1 to 64 of letters, digits, `-`, `_`; unique), `type` (a name; one this version does not know is kept), `output` (the monitor: make and model, or with the connector, or the connector), `x`, `y` (logical pixels from the output's corner, ±100000), `size` (`"s"`, `"m"`, `"l"`, `"xl"`: 2 × 2, 4 × 2, 4 × 4, 6 × 4 cells of 72 px with 16 between; `WidgetSize`), `options` (a table of switches, integers, words and lists of words; `WidgetOption`) | none |
 | `[shell]` `host` | bool: run the scenes in shared `scaena host` processes; false: a process each | true |
-| `[components]` | `name = { enabled = true, scene = "path" }`; names are letters, digits, `-` and `_`; `scene` is required, `enabled` defaults to true; `wallpaper`, `osd`, `session`, `screenshot`, `clipboard`, `player`, `night_light` and `host` are taken by the built-in features and are errors here (`BUILTIN_COMPONENTS`) | empty |
+| `[polkit]` `agent` | bool: the shell is the session's polkit authentication agent (victi-shell `polkit/`); it stays passive while another agent holds the session and takes over when that one goes; false: the shell runs none (`PolkitConfig`) | true |
+| `[network]` `agent` | bool: the shell is the session's NetworkManager secret agent (victi-shell `netagent/`: it asks for a network's password); passive while another agent runs (nm-applet), taking over when it goes; false: the shell asks for none (`NetworkConfig`) | true |
+| `[bluetooth]` `agent` | bool: the same dialog is BlueZ's default pairing agent; passive while another runs (blueman-applet) (`BluetoothConfig`) | true |
+| `[updates]` `check` | bool: count the pending updates (the bar's indicator and sheet); off by default because the default command asks the mirrors (`UpdatesConfig`) | false |
+| `interval` | hours between two looks, 1 to 168 | 6 |
+| `command` | what counts them, a non-empty list: a program printing a line an update (`name old -> new`), exiting 0, or 2 for none (checkupdates) | `["checkupdates"]` |
+| `aur_command` | a second count (an AUR helper's, `["paru", "-Qua"]`); empty for none | `[]` |
+| `action` | what "Update…" runs, a non-empty list | `["victi-shell", "terminal", "--", "sudo", "pacman", "-Syu"]` |
+| `[components]` | `name = { enabled = true, scene = "path" }`; names are letters, digits, `-` and `_`; `scene` is required, `enabled` defaults to true; `wallpaper`, `osd`, `session`, `screenshot`, `clipboard`, `player`, `night_light`, `host`, `polkit` and `netagent` are taken by the built-in features (not `widgets`: a component of that name, from before `[widgets]`, still loads) and are errors here (`BUILTIN_COMPONENTS`) | empty |
 
 Modules: the default is the whole bar of `victi-shell/bar/` (`workspaces` and `title` left, `clock` in the middle, `tray`, `night_light`, `network`, `volume` and `battery` right); a module whose data source is missing takes no room, so the list is safe on any machine. A file that sets a side keeps the defaults of the sides it does not set, so moving `clock` to `modules_left` also needs `modules_center = []`, and putting `tray` on the left also needs `modules_right` set; the error says so. The scene path of a component is not checked here; the supervisor resolves it.
 
@@ -438,7 +503,26 @@ The features (`schema/features.rs`) have the shell's own values as defaults. Fil
 
 `[night_light]` is `NightLightConfig { enabled, temperature, schedule, from, to, transition }`; `from` and `to` are `TimeOfDay` (hour and minute, `minutes()` since midnight, written `"HH:MM"`). This crate only defines the keys: victi-shell's supervisor reads them and sets the gamma ramps of every output through `wlr-gamma-control` (victi-shell `docs/architecture.md`, "The night light"); what the times mean across midnight and daylight-saving changes is said there. The schedule is fixed times only; sunset and sunrise from a location are not here, on purpose for now.
 
+`[widgets]` is `WidgetsConfig { enabled, grid, weather, items }` (`schema/widgets.rs`). This crate only reads and checks the keys: victi-shell writes `[[widgets.item]]` itself from its edit mode (with `toml_edit`, the comments kept) and decides what each type shows, its sizes, its options' defaults and which output an item's `output` names (victi-shell `docs/architecture.md`, "The desktop widgets"). Unknown types and options are kept, so a file written by a later version loses nothing here.
+
 `[lock]` is `LockConfig { idle_after, monitors_off_after, pam_service, lock_before_sleep, keep_warm }`; `idle_timeout()` gives `idle_after` and `monitors_off_timeout()` gives `monitors_off_after` as an `Option<Duration>`, `None` for 0, and `keep_warm_for()` gives `keep_warm` as a `Duration`. This crate only defines the keys: the launcher (idle and sleep) and `victi-lock` (PAM, idle, the monitors' power) read them. Whether the PAM service file exists is not checked here, since the file is read on the machine that locks.
+
+## The freedesktop files (`xdg`)
+
+`src/xdg/` reads what every program, VictiDE's or not, picks another program by. They are not VictiDE's files and are not validated or watched here: the module reads them when asked, and its writers return a file's new text for the caller to write (Settings, atomically, in `$XDG_CONFIG_HOME`; never a system file).
+
+| | Standard | Files | Used by |
+|---|---|---|---|
+| `Dirs`, `Applications`, `Entry` | Base Directory, Desktop Entry | `applications/` of `$XDG_DATA_HOME` and `$XDG_DATA_DIRS` (folders inside them give ids such as `kde-okular.desktop`); the first entry of an id wins, `Hidden=true` deletes it; installed = `Type=Application`, the program of `Exec` and `TryExec` on the `PATH`; shown = installed, not `NoDisplay`, `OnlyShowIn`/`NotShowIn` against `XDG_CURRENT_DESKTOP` | all below |
+| `mimeapps` | MIME Applications Associations | `$desktop-mimeapps.list` and `mimeapps.list` of `$XDG_CONFIG_HOME`, `$XDG_CONFIG_DIRS`, then of each `applications/` (with `defaults.list` and the folder's `mimeinfo.cache` order) | Settings (Default apps), the shell (a screenshot's Open) |
+| `terminals` | xdg-terminal-exec (proposed) | `$desktop-xdg-terminals.list` and `xdg-terminals.list` of `$XDG_CONFIG_HOME`, `$XDG_CONFIG_DIRS`, `xdg-terminal-exec/` of the data folders; entries in `TerminalEmulator` | Settings, `victi-shell terminal` (metator's Super+Return, the launcher's and dock's `Terminal=true` entries) |
+| `exec` | Desktop Entry, "The Exec key" | — | the shell, Settings |
+
+**The default of a type** is the first entry of the `[Default Applications]` lists, file by file in that order, that is installed; with none, the first association (added associations and the folders' own entries, less removed ones, level by level). The specification also asks that a default be associated with its type; GLib (xdg-desktop-portal's OpenURI, GTK programs) and xdg-utils (`xdg-open`) do not check it, and this module gives their answer, so a link opens in the same program whoever opens it. `tests/xdg.rs` checks the answers against `gio mime` and `xdg-mime query default` on the same folders, when they are installed. The one difference, on purpose: a default whose entry the user deleted (`Hidden=true`) is passed over here; GLib and xdg-utils still name it.
+
+**Writing a default** (`mimeapps::with_default`): every type of the group gets `TYPE=ID;` in `[Default Applications]` (the line replaced where it is, else added after the group's last key, else the group made at the end), the id first in `[Added Associations]` of the types its entry does not list (so it is associated, as the specification asks), and out of `[Removed Associations]` of the group's types. Every other line, comment and blank line keeps its place. A desktop-specific file of the user's (`victi-mimeapps.list`) overrides `mimeapps.list`, so where it names a default of the group already, that line is changed too (`with_default_where_named`); it is never made.
+
+**The terminal** is the first entry the lists name that is installed and a `TerminalEmulator` (its `OnlyShowIn` aside); else foot when installed (VictiDE's terminal before there was a choice), else the first `TerminalEmulator` entry this desktop shows by folder and id, those a list excludes (`-ID`) apart. A command runs in it after `X-TerminalArgExec` (`-e` when the entry does not say). `terminals::with_first` puts an id first in a list, keeping the rest.
 
 ## Open
 

@@ -10,13 +10,56 @@ use super::layout::{Centre, LayoutConfig, LayoutKind};
 use super::rules::Rule;
 use super::workspaces::{StackingConfig, WorkspaceConfig};
 
-/// Which arrangement is active at start.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+/// How the windows are arranged: one value for the whole system. `mode` of
+/// `metator.toml` is the one at start (and a changed `mode` applies when the
+/// file is read again).
+///
+/// Before there was a scrolling mode, scrolling columns were a layout of
+/// tiling mode (the default one), so `mode = "tiling"` with `[layout]
+/// default = "columns"` or no `[layout] default` (every file written then,
+/// unless it chose another layout) means `Scrolling` now:
+/// [`MetatorConfig::resolve`] reads it so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Mode {
+    /// Scrolling columns on an endless strip (`[columns]`).
     #[default]
+    Scrolling,
+    /// Tiling layouts (`[layout]`): master and stack, monocle, grid, spiral,
+    /// dwindle, scripted ones.
     Tiling,
+    /// Free windows (`[stacking]`).
     Stacking,
+}
+
+impl Mode {
+    /// Every mode, in the order `toggle-mode` goes through them.
+    pub const ALL: [Mode; 3] = [Mode::Scrolling, Mode::Tiling, Mode::Stacking];
+
+    /// The name used in the file (and by metator's socket).
+    pub const fn name(self) -> &'static str {
+        match self {
+            Mode::Scrolling => "scrolling",
+            Mode::Tiling => "tiling",
+            Mode::Stacking => "stacking",
+        }
+    }
+
+    /// The mode `toggle-mode` goes to: scrolling, tiling, stacking, and
+    /// scrolling again.
+    pub const fn next(self) -> Mode {
+        match self {
+            Mode::Scrolling => Mode::Tiling,
+            Mode::Tiling => Mode::Stacking,
+            Mode::Stacking => Mode::Scrolling,
+        }
+    }
+}
+
+impl fmt::Display for Mode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
 }
 
 /// Parameters of the scrolling-columns layout.
@@ -275,7 +318,13 @@ pub enum Action {
     FocusDown,
     MoveColumnLeft,
     MoveColumnRight,
+    /// The next mode: scrolling, tiling, stacking, scrolling again.
     ToggleMode,
+    /// Switch to this mode. Written `action = "set-mode"`, `mode =
+    /// "scrolling"` (or `"tiling"`, `"stacking"`).
+    SetMode {
+        mode: Mode,
+    },
     ToggleFloating,
     SwitchWorkspaceUp,
     SwitchWorkspaceDown,
@@ -308,10 +357,12 @@ pub enum Action {
     FocusWorkspaceNamed {
         name: String,
     },
-    /// The next layout of `[layout] cycle` on the focused workspace.
+    /// Tiling mode: the next layout of `[layout] cycle` on the focused
+    /// workspace (in scrolling and stacking mode nothing).
     NextLayout,
     PreviousLayout,
-    /// Give the focused workspace this layout.
+    /// Give the focused workspace this tiling layout, switching to tiling
+    /// mode if it is not on; `"columns"` switches to scrolling mode.
     SetLayout {
         layout: LayoutKind,
     },
@@ -520,7 +571,7 @@ pub enum Action {
 /// The `action` names as they appear in the file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-enum ActionName {
+pub(crate) enum ActionName {
     CloseWindow,
     FocusLeft,
     FocusRight,
@@ -529,6 +580,7 @@ enum ActionName {
     MoveColumnLeft,
     MoveColumnRight,
     ToggleMode,
+    SetMode,
     ToggleFloating,
     SwitchWorkspaceUp,
     SwitchWorkspaceDown,
@@ -819,6 +871,9 @@ struct RawBinding {
     /// Only for `set-layout`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     layout: Option<LayoutKind>,
+    /// Only for `set-mode`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mode: Option<Mode>,
     /// Only for `switch-layout`: `"next"` (also when left out) or a number
     /// from 0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -826,7 +881,7 @@ struct RawBinding {
 }
 
 /// The `workspace` of `focus-workspace`: `2` or `"web"`.
-enum WorkspaceRef {
+pub(crate) enum WorkspaceRef {
     Number(u32),
     Name(String),
 }
@@ -871,273 +926,313 @@ impl<'de> Deserialize<'de> for WorkspaceRef {
     }
 }
 
+/// The fields that name an action and its arguments, as `[[bindings]]` and
+/// `[[hot_corners.corner]]` write them.
+pub(crate) struct RawAction {
+    pub(crate) action: ActionName,
+    pub(crate) command: Option<Vec<String>>,
+    pub(crate) workspace: Option<WorkspaceRef>,
+    pub(crate) column: Option<u32>,
+    pub(crate) output: Option<String>,
+    pub(crate) width: Option<SizeChange>,
+    pub(crate) height: Option<SizeChange>,
+    pub(crate) layout: Option<LayoutKind>,
+    pub(crate) mode: Option<Mode>,
+    pub(crate) keyboard_layout: Option<KeyboardLayout>,
+}
+
+/// The action the fields name, or why they name none; `label` begins each
+/// message (`binding "Super+Q"`, `corner "top-left"`). The bindings' parser,
+/// shared by every place that runs an action from the file.
+pub(crate) fn action_of(label: &str, r: RawAction) -> Result<Action, String> {
+    use ActionName as N;
+    if r.command.is_some() && r.action != N::Spawn {
+        return Err(format!("{label}: only action \"spawn\" takes a command"));
+    }
+    let takes_workspace = matches!(
+        r.action,
+        N::FocusWorkspace | N::MoveWindowToWorkspace | N::MoveColumnToWorkspace | N::MoveWorkspaceToIndex
+    );
+    if r.workspace.is_some() && !takes_workspace {
+        return Err(format!(
+            "{label}: only action \"focus-workspace\" takes a workspace, and \"move-window-to-workspace\", \"move-column-to-workspace\" and \"move-workspace-to-index\""
+        ));
+    }
+    if r.column.is_some() && !matches!(r.action, N::FocusColumn | N::MoveColumnToIndex) {
+        return Err(format!(
+            "{label}: only actions \"focus-column\" and \"move-column-to-index\" take a column"
+        ));
+    }
+    let takes_output = matches!(
+        r.action,
+        N::FocusOutput | N::MoveWindowToOutput | N::MoveColumnToOutput | N::MoveWorkspaceToOutput
+    );
+    if r.output.is_some() && !takes_output {
+        return Err(format!(
+            "{label}: only actions \"focus-output\", \"move-window-to-output\", \"move-column-to-output\" and \"move-workspace-to-output\" take an output"
+        ));
+    }
+    if r.width.is_some() && r.action != N::SetColumnWidth {
+        return Err(format!("{label}: only action \"set-column-width\" takes a width"));
+    }
+    if r.height.is_some() && r.action != N::SetWindowHeight {
+        return Err(format!("{label}: only action \"set-window-height\" takes a height"));
+    }
+    let column = |action: &str| match r.column {
+        Some(c) if c >= 1 => Ok(c),
+        Some(_) => Err(format!("{label}: column counts from 1")),
+        None => Err(format!(
+            "{label}: action \"{action}\" needs column = N (counting from 1)"
+        )),
+    };
+    let output = |action: &str| match r.output.as_deref().map(str::trim) {
+        Some(o) if !o.is_empty() => Ok(o.to_owned()),
+        Some(_) => Err(format!("{label}: output must not be empty")),
+        None => Err(format!(
+            "{label}: action \"{action}\" needs output = \"NAME\" (a connector name, such as \"DP-1\")"
+        )),
+    };
+    let workspace_needed = |action: &str| {
+        format!("{label}: action \"{action}\" needs workspace = N (counting from 1) or workspace = \"name\"")
+    };
+    if r.layout.is_some() && r.action != N::SetLayout {
+        return Err(format!("{label}: only action \"set-layout\" takes a layout"));
+    }
+    if r.mode.is_some() && r.action != N::SetMode {
+        return Err(format!("{label}: only action \"set-mode\" takes a mode"));
+    }
+    if r.keyboard_layout.is_some() && r.action != N::SwitchLayout {
+        return Err(format!(
+            "{label}: only action \"switch-layout\" takes a keyboard_layout"
+        ));
+    }
+    let action = match (r.action, r.command) {
+        (N::Spawn, Some(command)) if !command.is_empty() && !command[0].is_empty() => Action::Spawn { command },
+        (N::Spawn, _) => {
+            return Err(format!(
+                "{label}: action \"spawn\" needs a non-empty command = [\"program\", \"arg\", ...]"
+            ));
+        }
+        (N::FocusWorkspace, _) => match r.workspace {
+            Some(WorkspaceRef::Number(workspace)) => Action::FocusWorkspace { workspace },
+            Some(WorkspaceRef::Name(name)) => Action::FocusWorkspaceNamed { name },
+            None => {
+                return Err(format!(
+                    "{label}: action \"focus-workspace\" needs workspace = N (counting from 1) or workspace = \"name\""
+                ));
+            }
+        },
+        (N::SetLayout, _) => match r.layout {
+            Some(layout) => Action::SetLayout { layout },
+            None => {
+                let known: Vec<&str> = LayoutKind::ALL.iter().map(|k| k.name()).collect();
+                return Err(format!(
+                    "{label}: action \"set-layout\" needs layout = \"name\" (one of {})",
+                    known.join(", ")
+                ));
+            }
+        },
+        (N::SetMode, _) => match r.mode {
+            Some(mode) => Action::SetMode { mode },
+            None => {
+                return Err(format!(
+                    "{label}: action \"set-mode\" needs mode = \"scrolling\", \"tiling\" or \"stacking\""
+                ));
+            }
+        },
+        (N::SwitchLayout, _) => Action::SwitchKeyboardLayout {
+            to: r.keyboard_layout.unwrap_or_default(),
+        },
+        (N::FocusColumn, _) => Action::FocusColumn {
+            column: column("focus-column")?,
+        },
+        (N::MoveColumnToIndex, _) => Action::MoveColumnToIndex {
+            column: column("move-column-to-index")?,
+        },
+        (N::MoveWindowToWorkspace, _) => match r.workspace {
+            Some(WorkspaceRef::Number(workspace)) => Action::MoveWindowToWorkspace { workspace },
+            Some(WorkspaceRef::Name(name)) => Action::MoveWindowToWorkspaceNamed { name },
+            None => return Err(workspace_needed("move-window-to-workspace")),
+        },
+        (N::MoveColumnToWorkspace, _) => match r.workspace {
+            Some(WorkspaceRef::Number(workspace)) => Action::MoveColumnToWorkspace { workspace },
+            Some(WorkspaceRef::Name(name)) => Action::MoveColumnToWorkspaceNamed { name },
+            None => return Err(workspace_needed("move-column-to-workspace")),
+        },
+        (N::MoveWorkspaceToIndex, _) => match r.workspace {
+            Some(WorkspaceRef::Number(workspace)) => Action::MoveWorkspaceToIndex { workspace },
+            Some(WorkspaceRef::Name(_)) => {
+                return Err(format!(
+                    "{label}: move-workspace-to-index takes a place, workspace = N (counting from 1), not a name"
+                ));
+            }
+            None => {
+                return Err(format!(
+                    "{label}: action \"move-workspace-to-index\" needs workspace = N (counting from 1)"
+                ));
+            }
+        },
+        (N::FocusOutput, _) => Action::FocusOutputNamed {
+            output: output("focus-output")?,
+        },
+        (N::MoveWindowToOutput, _) => Action::MoveWindowToOutputNamed {
+            output: output("move-window-to-output")?,
+        },
+        (N::MoveColumnToOutput, _) => Action::MoveColumnToOutputNamed {
+            output: output("move-column-to-output")?,
+        },
+        (N::MoveWorkspaceToOutput, _) => Action::MoveWorkspaceToOutputNamed {
+            output: output("move-workspace-to-output")?,
+        },
+        (N::SetColumnWidth, _) => match r.width {
+            Some(width) => Action::SetColumnWidth { width },
+            None => {
+                return Err(format!(
+                    "{label}: action \"set-column-width\" needs width = \"50%\", \"+10%\" or \"-10%\""
+                ));
+            }
+        },
+        (N::SetWindowHeight, _) => match r.height {
+            Some(height) => Action::SetWindowHeight { height },
+            None => {
+                return Err(format!(
+                    "{label}: action \"set-window-height\" needs height = \"50%\", \"+10%\" or \"-10%\""
+                ));
+            }
+        },
+        (_, Some(_)) => unreachable!("checked above"),
+        (N::CloseWindow, None) => Action::CloseWindow,
+        (N::FocusLeft, None) => Action::FocusLeft,
+        (N::FocusRight, None) => Action::FocusRight,
+        (N::FocusUp, None) => Action::FocusUp,
+        (N::FocusDown, None) => Action::FocusDown,
+        (N::MoveColumnLeft, None) => Action::MoveColumnLeft,
+        (N::MoveColumnRight, None) => Action::MoveColumnRight,
+        (N::ToggleMode, None) => Action::ToggleMode,
+        (N::ToggleFloating, None) => Action::ToggleFloating,
+        (N::SwitchWorkspaceUp, None) => Action::SwitchWorkspaceUp,
+        (N::SwitchWorkspaceDown, None) => Action::SwitchWorkspaceDown,
+        (N::ConsumeIntoColumnLeft, None) => Action::ConsumeIntoColumnLeft,
+        (N::ConsumeIntoColumnRight, None) => Action::ConsumeIntoColumnRight,
+        (N::ExpelFromColumn, None) => Action::ExpelFromColumn,
+        (N::GrowColumn, None) => Action::GrowColumn,
+        (N::ShrinkColumn, None) => Action::ShrinkColumn,
+        (N::MoveWindowToWorkspaceUp, None) => Action::MoveWindowToWorkspaceUp,
+        (N::MoveWindowToWorkspaceDown, None) => Action::MoveWindowToWorkspaceDown,
+        (N::FocusOutputLeft, None) => Action::FocusOutputLeft,
+        (N::FocusOutputRight, None) => Action::FocusOutputRight,
+        (N::ToggleMaximize, None) => Action::ToggleMaximize,
+        (N::ToggleFullscreen, None) => Action::ToggleFullscreen,
+        (N::MoveWindowToOutputLeft, None) => Action::MoveWindowToOutputLeft,
+        (N::MoveWindowToOutputRight, None) => Action::MoveWindowToOutputRight,
+        (N::SwitcherNext, None) => Action::SwitcherNext,
+        (N::SwitcherPrevious, None) => Action::SwitcherPrevious,
+        (N::ToggleOverview, None) => Action::ToggleOverview,
+        (N::NextLayout, None) => Action::NextLayout,
+        (N::PreviousLayout, None) => Action::PreviousLayout,
+        (N::SwapLeft, None) => Action::SwapLeft,
+        (N::SwapRight, None) => Action::SwapRight,
+        (N::SwapUp, None) => Action::SwapUp,
+        (N::SwapDown, None) => Action::SwapDown,
+        (N::IncreaseMasters, None) => Action::IncreaseMasters,
+        (N::DecreaseMasters, None) => Action::DecreaseMasters,
+        (N::RotateLayout, None) => Action::RotateLayout,
+        (N::CycleColumnWidth, None) => Action::CycleColumnWidth,
+        (N::CycleColumnWidthBack, None) => Action::CycleColumnWidthBack,
+        (N::ToggleTabbedColumn, None) => Action::ToggleTabbedColumn,
+        (N::CentreColumn, None) => Action::CentreColumn,
+        (N::MoveColumnToWorkspaceUp, None) => Action::MoveColumnToWorkspaceUp,
+        (N::MoveColumnToWorkspaceDown, None) => Action::MoveColumnToWorkspaceDown,
+        (N::MoveColumnToOutputLeft, None) => Action::MoveColumnToOutputLeft,
+        (N::MoveColumnToOutputRight, None) => Action::MoveColumnToOutputRight,
+        (N::SnapLeft, None) => Action::SnapLeft,
+        (N::SnapRight, None) => Action::SnapRight,
+        (N::SnapUp, None) => Action::SnapUp,
+        (N::SnapDown, None) => Action::SnapDown,
+        (N::ToggleAlwaysOnTop, None) => Action::ToggleAlwaysOnTop,
+        (N::ToggleOnAllWorkspaces, None) => Action::ToggleOnAllWorkspaces,
+        (N::MoveWorkspaceToOutputLeft, None) => Action::MoveWorkspaceToOutputLeft,
+        (N::MoveWorkspaceToOutputRight, None) => Action::MoveWorkspaceToOutputRight,
+        (N::FocusWorkspacePrevious, None) => Action::FocusWorkspacePrevious,
+        (N::MoveToScratchpad, None) => Action::MoveToScratchpad,
+        (N::ToggleScratchpad, None) => Action::ToggleScratchpad,
+        (N::FocusColumnFirst, None) => Action::FocusColumnFirst,
+        (N::FocusColumnLast, None) => Action::FocusColumnLast,
+        (N::FocusColumnRightOrFirst, None) => Action::FocusColumnRightOrFirst,
+        (N::FocusColumnLeftOrLast, None) => Action::FocusColumnLeftOrLast,
+        (N::FocusLeftOrOutput, None) => Action::FocusLeftOrOutput,
+        (N::FocusRightOrOutput, None) => Action::FocusRightOrOutput,
+        (N::FocusUpOrOutput, None) => Action::FocusUpOrOutput,
+        (N::FocusDownOrOutput, None) => Action::FocusDownOrOutput,
+        (N::FocusUpOrWorkspace, None) => Action::FocusUpOrWorkspace,
+        (N::FocusDownOrWorkspace, None) => Action::FocusDownOrWorkspace,
+        (N::FocusDownOrLeft, None) => Action::FocusDownOrLeft,
+        (N::FocusDownOrRight, None) => Action::FocusDownOrRight,
+        (N::FocusUpOrLeft, None) => Action::FocusUpOrLeft,
+        (N::FocusUpOrRight, None) => Action::FocusUpOrRight,
+        (N::FocusDownOrTop, None) => Action::FocusDownOrTop,
+        (N::FocusUpOrBottom, None) => Action::FocusUpOrBottom,
+        (N::FocusWindowTop, None) => Action::FocusWindowTop,
+        (N::FocusWindowBottom, None) => Action::FocusWindowBottom,
+        (N::FocusWindowPrevious, None) => Action::FocusWindowPrevious,
+        (N::FocusFloating, None) => Action::FocusFloating,
+        (N::FocusTiling, None) => Action::FocusTiling,
+        (N::SwitchFocusFloatingTiling, None) => Action::SwitchFocusFloatingTiling,
+        (N::MoveWindowToFloating, None) => Action::MoveWindowToFloating,
+        (N::MoveWindowToTiling, None) => Action::MoveWindowToTiling,
+        (N::MoveColumnToFirst, None) => Action::MoveColumnToFirst,
+        (N::MoveColumnToLast, None) => Action::MoveColumnToLast,
+        (N::MoveWindowUpOrToWorkspaceUp, None) => Action::MoveWindowUpOrToWorkspaceUp,
+        (N::MoveWindowDownOrToWorkspaceDown, None) => Action::MoveWindowDownOrToWorkspaceDown,
+        (N::MoveColumnLeftOrToOutputLeft, None) => Action::MoveColumnLeftOrToOutputLeft,
+        (N::MoveColumnRightOrToOutputRight, None) => Action::MoveColumnRightOrToOutputRight,
+        (N::ConsumeOrExpelLeft, None) => Action::ConsumeOrExpelLeft,
+        (N::ConsumeOrExpelRight, None) => Action::ConsumeOrExpelRight,
+        (N::CentreVisibleColumns, None) => Action::CentreVisibleColumns,
+        (N::ExpandColumnToAvailableWidth, None) => Action::ExpandColumnToAvailableWidth,
+        (N::ResetWindowHeight, None) => Action::ResetWindowHeight,
+        (N::MoveWorkspaceUp, None) => Action::MoveWorkspaceUp,
+        (N::MoveWorkspaceDown, None) => Action::MoveWorkspaceDown,
+        (N::FocusOutputUp, None) => Action::FocusOutputUp,
+        (N::FocusOutputDown, None) => Action::FocusOutputDown,
+        (N::FocusOutputNext, None) => Action::FocusOutputNext,
+        (N::FocusOutputPrevious, None) => Action::FocusOutputPrevious,
+        (N::MoveWindowToOutputUp, None) => Action::MoveWindowToOutputUp,
+        (N::MoveWindowToOutputDown, None) => Action::MoveWindowToOutputDown,
+        (N::MoveWindowToOutputNext, None) => Action::MoveWindowToOutputNext,
+        (N::MoveWindowToOutputPrevious, None) => Action::MoveWindowToOutputPrevious,
+        (N::MoveColumnToOutputUp, None) => Action::MoveColumnToOutputUp,
+        (N::MoveColumnToOutputDown, None) => Action::MoveColumnToOutputDown,
+        (N::MoveColumnToOutputNext, None) => Action::MoveColumnToOutputNext,
+        (N::MoveColumnToOutputPrevious, None) => Action::MoveColumnToOutputPrevious,
+        (N::MoveWorkspaceToOutputUp, None) => Action::MoveWorkspaceToOutputUp,
+        (N::MoveWorkspaceToOutputDown, None) => Action::MoveWorkspaceToOutputDown,
+        (N::MoveWorkspaceToOutputNext, None) => Action::MoveWorkspaceToOutputNext,
+        (N::MoveWorkspaceToOutputPrevious, None) => Action::MoveWorkspaceToOutputPrevious,
+        (N::ToggleKeyboardShortcutsInhibit, None) => Action::ToggleKeyboardShortcutsInhibit,
+    };
+    Ok(action)
+}
+
 impl TryFrom<RawBinding> for Binding {
     type Error = String;
     fn try_from(r: RawBinding) -> Result<Self, String> {
-        use ActionName as N;
         let chord = r.chord;
-        if r.command.is_some() && r.action != N::Spawn {
-            return Err(format!("binding \"{chord}\": only action \"spawn\" takes a command"));
-        }
-        let takes_workspace = matches!(
-            r.action,
-            N::FocusWorkspace | N::MoveWindowToWorkspace | N::MoveColumnToWorkspace | N::MoveWorkspaceToIndex
-        );
-        if r.workspace.is_some() && !takes_workspace {
-            return Err(format!(
-                "binding \"{chord}\": only action \"focus-workspace\" takes a workspace, and \"move-window-to-workspace\", \"move-column-to-workspace\" and \"move-workspace-to-index\""
-            ));
-        }
-        if r.column.is_some() && !matches!(r.action, N::FocusColumn | N::MoveColumnToIndex) {
-            return Err(format!(
-                "binding \"{chord}\": only actions \"focus-column\" and \"move-column-to-index\" take a column"
-            ));
-        }
-        let takes_output = matches!(
-            r.action,
-            N::FocusOutput | N::MoveWindowToOutput | N::MoveColumnToOutput | N::MoveWorkspaceToOutput
-        );
-        if r.output.is_some() && !takes_output {
-            return Err(format!(
-                "binding \"{chord}\": only actions \"focus-output\", \"move-window-to-output\", \"move-column-to-output\" and \"move-workspace-to-output\" take an output"
-            ));
-        }
-        if r.width.is_some() && r.action != N::SetColumnWidth {
-            return Err(format!(
-                "binding \"{chord}\": only action \"set-column-width\" takes a width"
-            ));
-        }
-        if r.height.is_some() && r.action != N::SetWindowHeight {
-            return Err(format!(
-                "binding \"{chord}\": only action \"set-window-height\" takes a height"
-            ));
-        }
-        let column = |action: &str| match r.column {
-            Some(c) if c >= 1 => Ok(c),
-            Some(_) => Err(format!("binding \"{chord}\": column counts from 1")),
-            None => Err(format!(
-                "binding \"{chord}\": action \"{action}\" needs column = N (counting from 1)"
-            )),
-        };
-        let output = |action: &str| match r.output.as_deref().map(str::trim) {
-            Some(o) if !o.is_empty() => Ok(o.to_owned()),
-            Some(_) => Err(format!("binding \"{chord}\": output must not be empty")),
-            None => Err(format!(
-                "binding \"{chord}\": action \"{action}\" needs output = \"NAME\" (a connector name, such as \"DP-1\")"
-            )),
-        };
-        let workspace_needed = |action: &str| {
-            format!(
-                "binding \"{chord}\": action \"{action}\" needs workspace = N (counting from 1) or workspace = \"name\""
-            )
-        };
-        if r.layout.is_some() && r.action != N::SetLayout {
-            return Err(format!(
-                "binding \"{chord}\": only action \"set-layout\" takes a layout"
-            ));
-        }
-        if r.keyboard_layout.is_some() && r.action != N::SwitchLayout {
-            return Err(format!(
-                "binding \"{chord}\": only action \"switch-layout\" takes a keyboard_layout"
-            ));
-        }
-        let action = match (r.action, r.command) {
-            (N::Spawn, Some(command)) if !command.is_empty() && !command[0].is_empty() => Action::Spawn { command },
-            (N::Spawn, _) => {
-                return Err(format!(
-                    "binding \"{chord}\": action \"spawn\" needs a non-empty command = [\"program\", \"arg\", ...]"
-                ));
-            }
-            (N::FocusWorkspace, _) => match r.workspace {
-                Some(WorkspaceRef::Number(workspace)) => Action::FocusWorkspace { workspace },
-                Some(WorkspaceRef::Name(name)) => Action::FocusWorkspaceNamed { name },
-                None => {
-                    return Err(format!(
-                        "binding \"{chord}\": action \"focus-workspace\" needs workspace = N (counting from 1) or workspace = \"name\""
-                    ));
-                }
+        let action = action_of(
+            &format!("binding \"{chord}\""),
+            RawAction {
+                action: r.action,
+                command: r.command,
+                workspace: r.workspace,
+                column: r.column,
+                output: r.output,
+                width: r.width,
+                height: r.height,
+                layout: r.layout,
+                mode: r.mode,
+                keyboard_layout: r.keyboard_layout,
             },
-            (N::SetLayout, _) => match r.layout {
-                Some(layout) => Action::SetLayout { layout },
-                None => {
-                    let known: Vec<&str> = LayoutKind::ALL.iter().map(|k| k.name()).collect();
-                    return Err(format!(
-                        "binding \"{chord}\": action \"set-layout\" needs layout = \"name\" (one of {})",
-                        known.join(", ")
-                    ));
-                }
-            },
-            (N::SwitchLayout, _) => Action::SwitchKeyboardLayout {
-                to: r.keyboard_layout.unwrap_or_default(),
-            },
-            (N::FocusColumn, _) => Action::FocusColumn {
-                column: column("focus-column")?,
-            },
-            (N::MoveColumnToIndex, _) => Action::MoveColumnToIndex {
-                column: column("move-column-to-index")?,
-            },
-            (N::MoveWindowToWorkspace, _) => match r.workspace {
-                Some(WorkspaceRef::Number(workspace)) => Action::MoveWindowToWorkspace { workspace },
-                Some(WorkspaceRef::Name(name)) => Action::MoveWindowToWorkspaceNamed { name },
-                None => return Err(workspace_needed("move-window-to-workspace")),
-            },
-            (N::MoveColumnToWorkspace, _) => match r.workspace {
-                Some(WorkspaceRef::Number(workspace)) => Action::MoveColumnToWorkspace { workspace },
-                Some(WorkspaceRef::Name(name)) => Action::MoveColumnToWorkspaceNamed { name },
-                None => return Err(workspace_needed("move-column-to-workspace")),
-            },
-            (N::MoveWorkspaceToIndex, _) => match r.workspace {
-                Some(WorkspaceRef::Number(workspace)) => Action::MoveWorkspaceToIndex { workspace },
-                Some(WorkspaceRef::Name(_)) => {
-                    return Err(format!(
-                        "binding \"{chord}\": move-workspace-to-index takes a place, workspace = N (counting from 1), not a name"
-                    ));
-                }
-                None => {
-                    return Err(format!(
-                        "binding \"{chord}\": action \"move-workspace-to-index\" needs workspace = N (counting from 1)"
-                    ));
-                }
-            },
-            (N::FocusOutput, _) => Action::FocusOutputNamed {
-                output: output("focus-output")?,
-            },
-            (N::MoveWindowToOutput, _) => Action::MoveWindowToOutputNamed {
-                output: output("move-window-to-output")?,
-            },
-            (N::MoveColumnToOutput, _) => Action::MoveColumnToOutputNamed {
-                output: output("move-column-to-output")?,
-            },
-            (N::MoveWorkspaceToOutput, _) => Action::MoveWorkspaceToOutputNamed {
-                output: output("move-workspace-to-output")?,
-            },
-            (N::SetColumnWidth, _) => match r.width {
-                Some(width) => Action::SetColumnWidth { width },
-                None => {
-                    return Err(format!(
-                        "binding \"{chord}\": action \"set-column-width\" needs width = \"50%\", \"+10%\" or \"-10%\""
-                    ));
-                }
-            },
-            (N::SetWindowHeight, _) => match r.height {
-                Some(height) => Action::SetWindowHeight { height },
-                None => {
-                    return Err(format!(
-                        "binding \"{chord}\": action \"set-window-height\" needs height = \"50%\", \"+10%\" or \"-10%\""
-                    ));
-                }
-            },
-            (_, Some(_)) => unreachable!("checked above"),
-            (N::CloseWindow, None) => Action::CloseWindow,
-            (N::FocusLeft, None) => Action::FocusLeft,
-            (N::FocusRight, None) => Action::FocusRight,
-            (N::FocusUp, None) => Action::FocusUp,
-            (N::FocusDown, None) => Action::FocusDown,
-            (N::MoveColumnLeft, None) => Action::MoveColumnLeft,
-            (N::MoveColumnRight, None) => Action::MoveColumnRight,
-            (N::ToggleMode, None) => Action::ToggleMode,
-            (N::ToggleFloating, None) => Action::ToggleFloating,
-            (N::SwitchWorkspaceUp, None) => Action::SwitchWorkspaceUp,
-            (N::SwitchWorkspaceDown, None) => Action::SwitchWorkspaceDown,
-            (N::ConsumeIntoColumnLeft, None) => Action::ConsumeIntoColumnLeft,
-            (N::ConsumeIntoColumnRight, None) => Action::ConsumeIntoColumnRight,
-            (N::ExpelFromColumn, None) => Action::ExpelFromColumn,
-            (N::GrowColumn, None) => Action::GrowColumn,
-            (N::ShrinkColumn, None) => Action::ShrinkColumn,
-            (N::MoveWindowToWorkspaceUp, None) => Action::MoveWindowToWorkspaceUp,
-            (N::MoveWindowToWorkspaceDown, None) => Action::MoveWindowToWorkspaceDown,
-            (N::FocusOutputLeft, None) => Action::FocusOutputLeft,
-            (N::FocusOutputRight, None) => Action::FocusOutputRight,
-            (N::ToggleMaximize, None) => Action::ToggleMaximize,
-            (N::ToggleFullscreen, None) => Action::ToggleFullscreen,
-            (N::MoveWindowToOutputLeft, None) => Action::MoveWindowToOutputLeft,
-            (N::MoveWindowToOutputRight, None) => Action::MoveWindowToOutputRight,
-            (N::SwitcherNext, None) => Action::SwitcherNext,
-            (N::SwitcherPrevious, None) => Action::SwitcherPrevious,
-            (N::ToggleOverview, None) => Action::ToggleOverview,
-            (N::NextLayout, None) => Action::NextLayout,
-            (N::PreviousLayout, None) => Action::PreviousLayout,
-            (N::SwapLeft, None) => Action::SwapLeft,
-            (N::SwapRight, None) => Action::SwapRight,
-            (N::SwapUp, None) => Action::SwapUp,
-            (N::SwapDown, None) => Action::SwapDown,
-            (N::IncreaseMasters, None) => Action::IncreaseMasters,
-            (N::DecreaseMasters, None) => Action::DecreaseMasters,
-            (N::RotateLayout, None) => Action::RotateLayout,
-            (N::CycleColumnWidth, None) => Action::CycleColumnWidth,
-            (N::CycleColumnWidthBack, None) => Action::CycleColumnWidthBack,
-            (N::ToggleTabbedColumn, None) => Action::ToggleTabbedColumn,
-            (N::CentreColumn, None) => Action::CentreColumn,
-            (N::MoveColumnToWorkspaceUp, None) => Action::MoveColumnToWorkspaceUp,
-            (N::MoveColumnToWorkspaceDown, None) => Action::MoveColumnToWorkspaceDown,
-            (N::MoveColumnToOutputLeft, None) => Action::MoveColumnToOutputLeft,
-            (N::MoveColumnToOutputRight, None) => Action::MoveColumnToOutputRight,
-            (N::SnapLeft, None) => Action::SnapLeft,
-            (N::SnapRight, None) => Action::SnapRight,
-            (N::SnapUp, None) => Action::SnapUp,
-            (N::SnapDown, None) => Action::SnapDown,
-            (N::ToggleAlwaysOnTop, None) => Action::ToggleAlwaysOnTop,
-            (N::ToggleOnAllWorkspaces, None) => Action::ToggleOnAllWorkspaces,
-            (N::MoveWorkspaceToOutputLeft, None) => Action::MoveWorkspaceToOutputLeft,
-            (N::MoveWorkspaceToOutputRight, None) => Action::MoveWorkspaceToOutputRight,
-            (N::FocusWorkspacePrevious, None) => Action::FocusWorkspacePrevious,
-            (N::MoveToScratchpad, None) => Action::MoveToScratchpad,
-            (N::ToggleScratchpad, None) => Action::ToggleScratchpad,
-            (N::FocusColumnFirst, None) => Action::FocusColumnFirst,
-            (N::FocusColumnLast, None) => Action::FocusColumnLast,
-            (N::FocusColumnRightOrFirst, None) => Action::FocusColumnRightOrFirst,
-            (N::FocusColumnLeftOrLast, None) => Action::FocusColumnLeftOrLast,
-            (N::FocusLeftOrOutput, None) => Action::FocusLeftOrOutput,
-            (N::FocusRightOrOutput, None) => Action::FocusRightOrOutput,
-            (N::FocusUpOrOutput, None) => Action::FocusUpOrOutput,
-            (N::FocusDownOrOutput, None) => Action::FocusDownOrOutput,
-            (N::FocusUpOrWorkspace, None) => Action::FocusUpOrWorkspace,
-            (N::FocusDownOrWorkspace, None) => Action::FocusDownOrWorkspace,
-            (N::FocusDownOrLeft, None) => Action::FocusDownOrLeft,
-            (N::FocusDownOrRight, None) => Action::FocusDownOrRight,
-            (N::FocusUpOrLeft, None) => Action::FocusUpOrLeft,
-            (N::FocusUpOrRight, None) => Action::FocusUpOrRight,
-            (N::FocusDownOrTop, None) => Action::FocusDownOrTop,
-            (N::FocusUpOrBottom, None) => Action::FocusUpOrBottom,
-            (N::FocusWindowTop, None) => Action::FocusWindowTop,
-            (N::FocusWindowBottom, None) => Action::FocusWindowBottom,
-            (N::FocusWindowPrevious, None) => Action::FocusWindowPrevious,
-            (N::FocusFloating, None) => Action::FocusFloating,
-            (N::FocusTiling, None) => Action::FocusTiling,
-            (N::SwitchFocusFloatingTiling, None) => Action::SwitchFocusFloatingTiling,
-            (N::MoveWindowToFloating, None) => Action::MoveWindowToFloating,
-            (N::MoveWindowToTiling, None) => Action::MoveWindowToTiling,
-            (N::MoveColumnToFirst, None) => Action::MoveColumnToFirst,
-            (N::MoveColumnToLast, None) => Action::MoveColumnToLast,
-            (N::MoveWindowUpOrToWorkspaceUp, None) => Action::MoveWindowUpOrToWorkspaceUp,
-            (N::MoveWindowDownOrToWorkspaceDown, None) => Action::MoveWindowDownOrToWorkspaceDown,
-            (N::MoveColumnLeftOrToOutputLeft, None) => Action::MoveColumnLeftOrToOutputLeft,
-            (N::MoveColumnRightOrToOutputRight, None) => Action::MoveColumnRightOrToOutputRight,
-            (N::ConsumeOrExpelLeft, None) => Action::ConsumeOrExpelLeft,
-            (N::ConsumeOrExpelRight, None) => Action::ConsumeOrExpelRight,
-            (N::CentreVisibleColumns, None) => Action::CentreVisibleColumns,
-            (N::ExpandColumnToAvailableWidth, None) => Action::ExpandColumnToAvailableWidth,
-            (N::ResetWindowHeight, None) => Action::ResetWindowHeight,
-            (N::MoveWorkspaceUp, None) => Action::MoveWorkspaceUp,
-            (N::MoveWorkspaceDown, None) => Action::MoveWorkspaceDown,
-            (N::FocusOutputUp, None) => Action::FocusOutputUp,
-            (N::FocusOutputDown, None) => Action::FocusOutputDown,
-            (N::FocusOutputNext, None) => Action::FocusOutputNext,
-            (N::FocusOutputPrevious, None) => Action::FocusOutputPrevious,
-            (N::MoveWindowToOutputUp, None) => Action::MoveWindowToOutputUp,
-            (N::MoveWindowToOutputDown, None) => Action::MoveWindowToOutputDown,
-            (N::MoveWindowToOutputNext, None) => Action::MoveWindowToOutputNext,
-            (N::MoveWindowToOutputPrevious, None) => Action::MoveWindowToOutputPrevious,
-            (N::MoveColumnToOutputUp, None) => Action::MoveColumnToOutputUp,
-            (N::MoveColumnToOutputDown, None) => Action::MoveColumnToOutputDown,
-            (N::MoveColumnToOutputNext, None) => Action::MoveColumnToOutputNext,
-            (N::MoveColumnToOutputPrevious, None) => Action::MoveColumnToOutputPrevious,
-            (N::MoveWorkspaceToOutputUp, None) => Action::MoveWorkspaceToOutputUp,
-            (N::MoveWorkspaceToOutputDown, None) => Action::MoveWorkspaceToOutputDown,
-            (N::MoveWorkspaceToOutputNext, None) => Action::MoveWorkspaceToOutputNext,
-            (N::MoveWorkspaceToOutputPrevious, None) => Action::MoveWorkspaceToOutputPrevious,
-            (N::ToggleKeyboardShortcutsInhibit, None) => Action::ToggleKeyboardShortcutsInhibit,
-        };
+        )?;
         if r.allow_when_locked == Some(true) && !Binding::may_work_when_locked(&action) {
             return Err(format!(
                 "binding \"{chord}\": allow_when_locked is only for \"spawn\" and \"switch-layout\" bindings (nothing may change the windows of a locked session)"
@@ -1156,197 +1251,225 @@ impl TryFrom<RawBinding> for Binding {
     }
 }
 
+/// The fields that name `action` and its arguments, as the file writes them.
+pub(crate) fn raw_action(action: &Action) -> RawAction {
+    use ActionName as N;
+    let (mut keyboard_layout, mut mode) = (None, None);
+    let (mut column, mut output, mut width, mut height) = (None, None, None, None);
+    let (action, command, workspace, layout) = match action {
+        Action::CloseWindow => (N::CloseWindow, None, None, None),
+        Action::FocusLeft => (N::FocusLeft, None, None, None),
+        Action::FocusRight => (N::FocusRight, None, None, None),
+        Action::FocusUp => (N::FocusUp, None, None, None),
+        Action::FocusDown => (N::FocusDown, None, None, None),
+        Action::MoveColumnLeft => (N::MoveColumnLeft, None, None, None),
+        Action::MoveColumnRight => (N::MoveColumnRight, None, None, None),
+        Action::ToggleMode => (N::ToggleMode, None, None, None),
+        Action::SetMode { mode: m } => {
+            mode = Some(*m);
+            (N::SetMode, None, None, None)
+        }
+        Action::ToggleFloating => (N::ToggleFloating, None, None, None),
+        Action::SwitchWorkspaceUp => (N::SwitchWorkspaceUp, None, None, None),
+        Action::SwitchWorkspaceDown => (N::SwitchWorkspaceDown, None, None, None),
+        Action::ConsumeIntoColumnLeft => (N::ConsumeIntoColumnLeft, None, None, None),
+        Action::ConsumeIntoColumnRight => (N::ConsumeIntoColumnRight, None, None, None),
+        Action::ExpelFromColumn => (N::ExpelFromColumn, None, None, None),
+        Action::GrowColumn => (N::GrowColumn, None, None, None),
+        Action::ShrinkColumn => (N::ShrinkColumn, None, None, None),
+        Action::MoveWindowToWorkspaceUp => (N::MoveWindowToWorkspaceUp, None, None, None),
+        Action::MoveWindowToWorkspaceDown => (N::MoveWindowToWorkspaceDown, None, None, None),
+        Action::FocusOutputLeft => (N::FocusOutputLeft, None, None, None),
+        Action::FocusOutputRight => (N::FocusOutputRight, None, None, None),
+        Action::ToggleMaximize => (N::ToggleMaximize, None, None, None),
+        Action::ToggleFullscreen => (N::ToggleFullscreen, None, None, None),
+        Action::MoveWindowToOutputLeft => (N::MoveWindowToOutputLeft, None, None, None),
+        Action::MoveWindowToOutputRight => (N::MoveWindowToOutputRight, None, None, None),
+        Action::SwitcherNext => (N::SwitcherNext, None, None, None),
+        Action::SwitcherPrevious => (N::SwitcherPrevious, None, None, None),
+        Action::ToggleOverview => (N::ToggleOverview, None, None, None),
+        Action::NextLayout => (N::NextLayout, None, None, None),
+        Action::PreviousLayout => (N::PreviousLayout, None, None, None),
+        Action::SwapLeft => (N::SwapLeft, None, None, None),
+        Action::SwapRight => (N::SwapRight, None, None, None),
+        Action::SwapUp => (N::SwapUp, None, None, None),
+        Action::SwapDown => (N::SwapDown, None, None, None),
+        Action::IncreaseMasters => (N::IncreaseMasters, None, None, None),
+        Action::DecreaseMasters => (N::DecreaseMasters, None, None, None),
+        Action::RotateLayout => (N::RotateLayout, None, None, None),
+        Action::CycleColumnWidth => (N::CycleColumnWidth, None, None, None),
+        Action::CycleColumnWidthBack => (N::CycleColumnWidthBack, None, None, None),
+        Action::ToggleTabbedColumn => (N::ToggleTabbedColumn, None, None, None),
+        Action::CentreColumn => (N::CentreColumn, None, None, None),
+        Action::MoveColumnToWorkspaceUp => (N::MoveColumnToWorkspaceUp, None, None, None),
+        Action::MoveColumnToWorkspaceDown => (N::MoveColumnToWorkspaceDown, None, None, None),
+        Action::MoveColumnToOutputLeft => (N::MoveColumnToOutputLeft, None, None, None),
+        Action::MoveColumnToOutputRight => (N::MoveColumnToOutputRight, None, None, None),
+        Action::SnapLeft => (N::SnapLeft, None, None, None),
+        Action::SnapRight => (N::SnapRight, None, None, None),
+        Action::SnapUp => (N::SnapUp, None, None, None),
+        Action::SnapDown => (N::SnapDown, None, None, None),
+        Action::ToggleAlwaysOnTop => (N::ToggleAlwaysOnTop, None, None, None),
+        Action::ToggleOnAllWorkspaces => (N::ToggleOnAllWorkspaces, None, None, None),
+        Action::MoveWorkspaceToOutputLeft => (N::MoveWorkspaceToOutputLeft, None, None, None),
+        Action::MoveWorkspaceToOutputRight => (N::MoveWorkspaceToOutputRight, None, None, None),
+        Action::FocusWorkspacePrevious => (N::FocusWorkspacePrevious, None, None, None),
+        Action::MoveToScratchpad => (N::MoveToScratchpad, None, None, None),
+        Action::ToggleScratchpad => (N::ToggleScratchpad, None, None, None),
+        Action::FocusColumnFirst => (N::FocusColumnFirst, None, None, None),
+        Action::FocusColumnLast => (N::FocusColumnLast, None, None, None),
+        Action::FocusColumnRightOrFirst => (N::FocusColumnRightOrFirst, None, None, None),
+        Action::FocusColumnLeftOrLast => (N::FocusColumnLeftOrLast, None, None, None),
+        Action::FocusLeftOrOutput => (N::FocusLeftOrOutput, None, None, None),
+        Action::FocusRightOrOutput => (N::FocusRightOrOutput, None, None, None),
+        Action::FocusUpOrOutput => (N::FocusUpOrOutput, None, None, None),
+        Action::FocusDownOrOutput => (N::FocusDownOrOutput, None, None, None),
+        Action::FocusUpOrWorkspace => (N::FocusUpOrWorkspace, None, None, None),
+        Action::FocusDownOrWorkspace => (N::FocusDownOrWorkspace, None, None, None),
+        Action::FocusDownOrLeft => (N::FocusDownOrLeft, None, None, None),
+        Action::FocusDownOrRight => (N::FocusDownOrRight, None, None, None),
+        Action::FocusUpOrLeft => (N::FocusUpOrLeft, None, None, None),
+        Action::FocusUpOrRight => (N::FocusUpOrRight, None, None, None),
+        Action::FocusDownOrTop => (N::FocusDownOrTop, None, None, None),
+        Action::FocusUpOrBottom => (N::FocusUpOrBottom, None, None, None),
+        Action::FocusWindowTop => (N::FocusWindowTop, None, None, None),
+        Action::FocusWindowBottom => (N::FocusWindowBottom, None, None, None),
+        Action::FocusWindowPrevious => (N::FocusWindowPrevious, None, None, None),
+        Action::FocusFloating => (N::FocusFloating, None, None, None),
+        Action::FocusTiling => (N::FocusTiling, None, None, None),
+        Action::SwitchFocusFloatingTiling => (N::SwitchFocusFloatingTiling, None, None, None),
+        Action::MoveWindowToFloating => (N::MoveWindowToFloating, None, None, None),
+        Action::MoveWindowToTiling => (N::MoveWindowToTiling, None, None, None),
+        Action::MoveColumnToFirst => (N::MoveColumnToFirst, None, None, None),
+        Action::MoveColumnToLast => (N::MoveColumnToLast, None, None, None),
+        Action::MoveWindowUpOrToWorkspaceUp => (N::MoveWindowUpOrToWorkspaceUp, None, None, None),
+        Action::MoveWindowDownOrToWorkspaceDown => (N::MoveWindowDownOrToWorkspaceDown, None, None, None),
+        Action::MoveColumnLeftOrToOutputLeft => (N::MoveColumnLeftOrToOutputLeft, None, None, None),
+        Action::MoveColumnRightOrToOutputRight => (N::MoveColumnRightOrToOutputRight, None, None, None),
+        Action::ConsumeOrExpelLeft => (N::ConsumeOrExpelLeft, None, None, None),
+        Action::ConsumeOrExpelRight => (N::ConsumeOrExpelRight, None, None, None),
+        Action::CentreVisibleColumns => (N::CentreVisibleColumns, None, None, None),
+        Action::ExpandColumnToAvailableWidth => (N::ExpandColumnToAvailableWidth, None, None, None),
+        Action::ResetWindowHeight => (N::ResetWindowHeight, None, None, None),
+        Action::MoveWorkspaceUp => (N::MoveWorkspaceUp, None, None, None),
+        Action::MoveWorkspaceDown => (N::MoveWorkspaceDown, None, None, None),
+        Action::FocusOutputUp => (N::FocusOutputUp, None, None, None),
+        Action::FocusOutputDown => (N::FocusOutputDown, None, None, None),
+        Action::FocusOutputNext => (N::FocusOutputNext, None, None, None),
+        Action::FocusOutputPrevious => (N::FocusOutputPrevious, None, None, None),
+        Action::MoveWindowToOutputUp => (N::MoveWindowToOutputUp, None, None, None),
+        Action::MoveWindowToOutputDown => (N::MoveWindowToOutputDown, None, None, None),
+        Action::MoveWindowToOutputNext => (N::MoveWindowToOutputNext, None, None, None),
+        Action::MoveWindowToOutputPrevious => (N::MoveWindowToOutputPrevious, None, None, None),
+        Action::MoveColumnToOutputUp => (N::MoveColumnToOutputUp, None, None, None),
+        Action::MoveColumnToOutputDown => (N::MoveColumnToOutputDown, None, None, None),
+        Action::MoveColumnToOutputNext => (N::MoveColumnToOutputNext, None, None, None),
+        Action::MoveColumnToOutputPrevious => (N::MoveColumnToOutputPrevious, None, None, None),
+        Action::MoveWorkspaceToOutputUp => (N::MoveWorkspaceToOutputUp, None, None, None),
+        Action::MoveWorkspaceToOutputDown => (N::MoveWorkspaceToOutputDown, None, None, None),
+        Action::MoveWorkspaceToOutputNext => (N::MoveWorkspaceToOutputNext, None, None, None),
+        Action::MoveWorkspaceToOutputPrevious => (N::MoveWorkspaceToOutputPrevious, None, None, None),
+        Action::FocusWorkspace { workspace } => (N::FocusWorkspace, None, Some(WorkspaceRef::Number(*workspace)), None),
+        Action::FocusWorkspaceNamed { name } => (N::FocusWorkspace, None, Some(WorkspaceRef::Name(name.clone())), None),
+        Action::SetLayout { layout } => (N::SetLayout, None, None, Some(*layout)),
+        Action::SwitchKeyboardLayout { to } => {
+            // `next` is what a binding without the key means.
+            keyboard_layout = Some(*to).filter(|to| *to != KeyboardLayout::Next);
+            (N::SwitchLayout, None, None, None)
+        }
+        Action::Spawn { command } => (N::Spawn, Some(command.clone()), None, None),
+        Action::FocusColumn { column: c } => {
+            column = Some(*c);
+            (N::FocusColumn, None, None, None)
+        }
+        Action::MoveColumnToIndex { column: c } => {
+            column = Some(*c);
+            (N::MoveColumnToIndex, None, None, None)
+        }
+        Action::MoveWindowToWorkspace { workspace } => (
+            N::MoveWindowToWorkspace,
+            None,
+            Some(WorkspaceRef::Number(*workspace)),
+            None,
+        ),
+        Action::MoveWindowToWorkspaceNamed { name } => (
+            N::MoveWindowToWorkspace,
+            None,
+            Some(WorkspaceRef::Name(name.clone())),
+            None,
+        ),
+        Action::MoveColumnToWorkspace { workspace } => (
+            N::MoveColumnToWorkspace,
+            None,
+            Some(WorkspaceRef::Number(*workspace)),
+            None,
+        ),
+        Action::MoveColumnToWorkspaceNamed { name } => (
+            N::MoveColumnToWorkspace,
+            None,
+            Some(WorkspaceRef::Name(name.clone())),
+            None,
+        ),
+        Action::MoveWorkspaceToIndex { workspace } => (
+            N::MoveWorkspaceToIndex,
+            None,
+            Some(WorkspaceRef::Number(*workspace)),
+            None,
+        ),
+        Action::FocusOutputNamed { output: o } => {
+            output = Some(o.clone());
+            (N::FocusOutput, None, None, None)
+        }
+        Action::MoveWindowToOutputNamed { output: o } => {
+            output = Some(o.clone());
+            (N::MoveWindowToOutput, None, None, None)
+        }
+        Action::MoveColumnToOutputNamed { output: o } => {
+            output = Some(o.clone());
+            (N::MoveColumnToOutput, None, None, None)
+        }
+        Action::MoveWorkspaceToOutputNamed { output: o } => {
+            output = Some(o.clone());
+            (N::MoveWorkspaceToOutput, None, None, None)
+        }
+        Action::SetColumnWidth { width: w } => {
+            width = Some(*w);
+            (N::SetColumnWidth, None, None, None)
+        }
+        Action::SetWindowHeight { height: h } => {
+            height = Some(*h);
+            (N::SetWindowHeight, None, None, None)
+        }
+        Action::ToggleKeyboardShortcutsInhibit => (N::ToggleKeyboardShortcutsInhibit, None, None, None),
+    };
+    RawAction {
+        action,
+        command,
+        workspace,
+        column,
+        output,
+        width,
+        height,
+        layout,
+        mode,
+        keyboard_layout,
+    }
+}
+
 impl From<&Binding> for RawBinding {
     fn from(b: &Binding) -> Self {
-        use ActionName as N;
-        let mut keyboard_layout = None;
-        let (mut column, mut output, mut width, mut height) = (None, None, None, None);
-        let (action, command, workspace, layout) = match &b.action {
-            Action::CloseWindow => (N::CloseWindow, None, None, None),
-            Action::FocusLeft => (N::FocusLeft, None, None, None),
-            Action::FocusRight => (N::FocusRight, None, None, None),
-            Action::FocusUp => (N::FocusUp, None, None, None),
-            Action::FocusDown => (N::FocusDown, None, None, None),
-            Action::MoveColumnLeft => (N::MoveColumnLeft, None, None, None),
-            Action::MoveColumnRight => (N::MoveColumnRight, None, None, None),
-            Action::ToggleMode => (N::ToggleMode, None, None, None),
-            Action::ToggleFloating => (N::ToggleFloating, None, None, None),
-            Action::SwitchWorkspaceUp => (N::SwitchWorkspaceUp, None, None, None),
-            Action::SwitchWorkspaceDown => (N::SwitchWorkspaceDown, None, None, None),
-            Action::ConsumeIntoColumnLeft => (N::ConsumeIntoColumnLeft, None, None, None),
-            Action::ConsumeIntoColumnRight => (N::ConsumeIntoColumnRight, None, None, None),
-            Action::ExpelFromColumn => (N::ExpelFromColumn, None, None, None),
-            Action::GrowColumn => (N::GrowColumn, None, None, None),
-            Action::ShrinkColumn => (N::ShrinkColumn, None, None, None),
-            Action::MoveWindowToWorkspaceUp => (N::MoveWindowToWorkspaceUp, None, None, None),
-            Action::MoveWindowToWorkspaceDown => (N::MoveWindowToWorkspaceDown, None, None, None),
-            Action::FocusOutputLeft => (N::FocusOutputLeft, None, None, None),
-            Action::FocusOutputRight => (N::FocusOutputRight, None, None, None),
-            Action::ToggleMaximize => (N::ToggleMaximize, None, None, None),
-            Action::ToggleFullscreen => (N::ToggleFullscreen, None, None, None),
-            Action::MoveWindowToOutputLeft => (N::MoveWindowToOutputLeft, None, None, None),
-            Action::MoveWindowToOutputRight => (N::MoveWindowToOutputRight, None, None, None),
-            Action::SwitcherNext => (N::SwitcherNext, None, None, None),
-            Action::SwitcherPrevious => (N::SwitcherPrevious, None, None, None),
-            Action::ToggleOverview => (N::ToggleOverview, None, None, None),
-            Action::NextLayout => (N::NextLayout, None, None, None),
-            Action::PreviousLayout => (N::PreviousLayout, None, None, None),
-            Action::SwapLeft => (N::SwapLeft, None, None, None),
-            Action::SwapRight => (N::SwapRight, None, None, None),
-            Action::SwapUp => (N::SwapUp, None, None, None),
-            Action::SwapDown => (N::SwapDown, None, None, None),
-            Action::IncreaseMasters => (N::IncreaseMasters, None, None, None),
-            Action::DecreaseMasters => (N::DecreaseMasters, None, None, None),
-            Action::RotateLayout => (N::RotateLayout, None, None, None),
-            Action::CycleColumnWidth => (N::CycleColumnWidth, None, None, None),
-            Action::CycleColumnWidthBack => (N::CycleColumnWidthBack, None, None, None),
-            Action::ToggleTabbedColumn => (N::ToggleTabbedColumn, None, None, None),
-            Action::CentreColumn => (N::CentreColumn, None, None, None),
-            Action::MoveColumnToWorkspaceUp => (N::MoveColumnToWorkspaceUp, None, None, None),
-            Action::MoveColumnToWorkspaceDown => (N::MoveColumnToWorkspaceDown, None, None, None),
-            Action::MoveColumnToOutputLeft => (N::MoveColumnToOutputLeft, None, None, None),
-            Action::MoveColumnToOutputRight => (N::MoveColumnToOutputRight, None, None, None),
-            Action::SnapLeft => (N::SnapLeft, None, None, None),
-            Action::SnapRight => (N::SnapRight, None, None, None),
-            Action::SnapUp => (N::SnapUp, None, None, None),
-            Action::SnapDown => (N::SnapDown, None, None, None),
-            Action::ToggleAlwaysOnTop => (N::ToggleAlwaysOnTop, None, None, None),
-            Action::ToggleOnAllWorkspaces => (N::ToggleOnAllWorkspaces, None, None, None),
-            Action::MoveWorkspaceToOutputLeft => (N::MoveWorkspaceToOutputLeft, None, None, None),
-            Action::MoveWorkspaceToOutputRight => (N::MoveWorkspaceToOutputRight, None, None, None),
-            Action::FocusWorkspacePrevious => (N::FocusWorkspacePrevious, None, None, None),
-            Action::MoveToScratchpad => (N::MoveToScratchpad, None, None, None),
-            Action::ToggleScratchpad => (N::ToggleScratchpad, None, None, None),
-            Action::FocusColumnFirst => (N::FocusColumnFirst, None, None, None),
-            Action::FocusColumnLast => (N::FocusColumnLast, None, None, None),
-            Action::FocusColumnRightOrFirst => (N::FocusColumnRightOrFirst, None, None, None),
-            Action::FocusColumnLeftOrLast => (N::FocusColumnLeftOrLast, None, None, None),
-            Action::FocusLeftOrOutput => (N::FocusLeftOrOutput, None, None, None),
-            Action::FocusRightOrOutput => (N::FocusRightOrOutput, None, None, None),
-            Action::FocusUpOrOutput => (N::FocusUpOrOutput, None, None, None),
-            Action::FocusDownOrOutput => (N::FocusDownOrOutput, None, None, None),
-            Action::FocusUpOrWorkspace => (N::FocusUpOrWorkspace, None, None, None),
-            Action::FocusDownOrWorkspace => (N::FocusDownOrWorkspace, None, None, None),
-            Action::FocusDownOrLeft => (N::FocusDownOrLeft, None, None, None),
-            Action::FocusDownOrRight => (N::FocusDownOrRight, None, None, None),
-            Action::FocusUpOrLeft => (N::FocusUpOrLeft, None, None, None),
-            Action::FocusUpOrRight => (N::FocusUpOrRight, None, None, None),
-            Action::FocusDownOrTop => (N::FocusDownOrTop, None, None, None),
-            Action::FocusUpOrBottom => (N::FocusUpOrBottom, None, None, None),
-            Action::FocusWindowTop => (N::FocusWindowTop, None, None, None),
-            Action::FocusWindowBottom => (N::FocusWindowBottom, None, None, None),
-            Action::FocusWindowPrevious => (N::FocusWindowPrevious, None, None, None),
-            Action::FocusFloating => (N::FocusFloating, None, None, None),
-            Action::FocusTiling => (N::FocusTiling, None, None, None),
-            Action::SwitchFocusFloatingTiling => (N::SwitchFocusFloatingTiling, None, None, None),
-            Action::MoveWindowToFloating => (N::MoveWindowToFloating, None, None, None),
-            Action::MoveWindowToTiling => (N::MoveWindowToTiling, None, None, None),
-            Action::MoveColumnToFirst => (N::MoveColumnToFirst, None, None, None),
-            Action::MoveColumnToLast => (N::MoveColumnToLast, None, None, None),
-            Action::MoveWindowUpOrToWorkspaceUp => (N::MoveWindowUpOrToWorkspaceUp, None, None, None),
-            Action::MoveWindowDownOrToWorkspaceDown => (N::MoveWindowDownOrToWorkspaceDown, None, None, None),
-            Action::MoveColumnLeftOrToOutputLeft => (N::MoveColumnLeftOrToOutputLeft, None, None, None),
-            Action::MoveColumnRightOrToOutputRight => (N::MoveColumnRightOrToOutputRight, None, None, None),
-            Action::ConsumeOrExpelLeft => (N::ConsumeOrExpelLeft, None, None, None),
-            Action::ConsumeOrExpelRight => (N::ConsumeOrExpelRight, None, None, None),
-            Action::CentreVisibleColumns => (N::CentreVisibleColumns, None, None, None),
-            Action::ExpandColumnToAvailableWidth => (N::ExpandColumnToAvailableWidth, None, None, None),
-            Action::ResetWindowHeight => (N::ResetWindowHeight, None, None, None),
-            Action::MoveWorkspaceUp => (N::MoveWorkspaceUp, None, None, None),
-            Action::MoveWorkspaceDown => (N::MoveWorkspaceDown, None, None, None),
-            Action::FocusOutputUp => (N::FocusOutputUp, None, None, None),
-            Action::FocusOutputDown => (N::FocusOutputDown, None, None, None),
-            Action::FocusOutputNext => (N::FocusOutputNext, None, None, None),
-            Action::FocusOutputPrevious => (N::FocusOutputPrevious, None, None, None),
-            Action::MoveWindowToOutputUp => (N::MoveWindowToOutputUp, None, None, None),
-            Action::MoveWindowToOutputDown => (N::MoveWindowToOutputDown, None, None, None),
-            Action::MoveWindowToOutputNext => (N::MoveWindowToOutputNext, None, None, None),
-            Action::MoveWindowToOutputPrevious => (N::MoveWindowToOutputPrevious, None, None, None),
-            Action::MoveColumnToOutputUp => (N::MoveColumnToOutputUp, None, None, None),
-            Action::MoveColumnToOutputDown => (N::MoveColumnToOutputDown, None, None, None),
-            Action::MoveColumnToOutputNext => (N::MoveColumnToOutputNext, None, None, None),
-            Action::MoveColumnToOutputPrevious => (N::MoveColumnToOutputPrevious, None, None, None),
-            Action::MoveWorkspaceToOutputUp => (N::MoveWorkspaceToOutputUp, None, None, None),
-            Action::MoveWorkspaceToOutputDown => (N::MoveWorkspaceToOutputDown, None, None, None),
-            Action::MoveWorkspaceToOutputNext => (N::MoveWorkspaceToOutputNext, None, None, None),
-            Action::MoveWorkspaceToOutputPrevious => (N::MoveWorkspaceToOutputPrevious, None, None, None),
-            Action::FocusWorkspace { workspace } => {
-                (N::FocusWorkspace, None, Some(WorkspaceRef::Number(*workspace)), None)
-            }
-            Action::FocusWorkspaceNamed { name } => {
-                (N::FocusWorkspace, None, Some(WorkspaceRef::Name(name.clone())), None)
-            }
-            Action::SetLayout { layout } => (N::SetLayout, None, None, Some(*layout)),
-            Action::SwitchKeyboardLayout { to } => {
-                // `next` is what a binding without the key means.
-                keyboard_layout = Some(*to).filter(|to| *to != KeyboardLayout::Next);
-                (N::SwitchLayout, None, None, None)
-            }
-            Action::Spawn { command } => (N::Spawn, Some(command.clone()), None, None),
-            Action::FocusColumn { column: c } => {
-                column = Some(*c);
-                (N::FocusColumn, None, None, None)
-            }
-            Action::MoveColumnToIndex { column: c } => {
-                column = Some(*c);
-                (N::MoveColumnToIndex, None, None, None)
-            }
-            Action::MoveWindowToWorkspace { workspace } => (
-                N::MoveWindowToWorkspace,
-                None,
-                Some(WorkspaceRef::Number(*workspace)),
-                None,
-            ),
-            Action::MoveWindowToWorkspaceNamed { name } => (
-                N::MoveWindowToWorkspace,
-                None,
-                Some(WorkspaceRef::Name(name.clone())),
-                None,
-            ),
-            Action::MoveColumnToWorkspace { workspace } => (
-                N::MoveColumnToWorkspace,
-                None,
-                Some(WorkspaceRef::Number(*workspace)),
-                None,
-            ),
-            Action::MoveColumnToWorkspaceNamed { name } => (
-                N::MoveColumnToWorkspace,
-                None,
-                Some(WorkspaceRef::Name(name.clone())),
-                None,
-            ),
-            Action::MoveWorkspaceToIndex { workspace } => (
-                N::MoveWorkspaceToIndex,
-                None,
-                Some(WorkspaceRef::Number(*workspace)),
-                None,
-            ),
-            Action::FocusOutputNamed { output: o } => {
-                output = Some(o.clone());
-                (N::FocusOutput, None, None, None)
-            }
-            Action::MoveWindowToOutputNamed { output: o } => {
-                output = Some(o.clone());
-                (N::MoveWindowToOutput, None, None, None)
-            }
-            Action::MoveColumnToOutputNamed { output: o } => {
-                output = Some(o.clone());
-                (N::MoveColumnToOutput, None, None, None)
-            }
-            Action::MoveWorkspaceToOutputNamed { output: o } => {
-                output = Some(o.clone());
-                (N::MoveWorkspaceToOutput, None, None, None)
-            }
-            Action::SetColumnWidth { width: w } => {
-                width = Some(*w);
-                (N::SetColumnWidth, None, None, None)
-            }
-            Action::SetWindowHeight { height: h } => {
-                height = Some(*h);
-                (N::SetWindowHeight, None, None, None)
-            }
-            Action::ToggleKeyboardShortcutsInhibit => (N::ToggleKeyboardShortcutsInhibit, None, None, None),
-        };
+        let RawAction {
+            action,
+            command,
+            workspace,
+            column,
+            output,
+            width,
+            height,
+            layout,
+            mode,
+            keyboard_layout,
+        } = raw_action(&b.action);
         // Only the switches that differ from the binding's defaults.
         let defaults = Binding::new(b.chord.clone(), b.action.clone());
         let differs = |value: bool, default: bool| (value != default).then_some(value);
@@ -1363,6 +1486,7 @@ impl From<&Binding> for RawBinding {
             width,
             height,
             layout,
+            mode,
             keyboard_layout,
         }
     }
@@ -1708,7 +1832,8 @@ impl PointerBinding {
 pub struct MetatorConfig {
     #[serde(deserialize_with = "super::version")]
     pub version: u32,
-    /// Arrangement at start.
+    /// The mode at start (and when the file is read again with another
+    /// mode, at once).
     pub mode: Mode,
     pub columns: ColumnsConfig,
     /// The layouts: which one new workspaces get, the cycle, their parameters.
@@ -1725,9 +1850,79 @@ pub struct MetatorConfig {
     pub rules: Vec<Rule>,
     /// Server-side window frames.
     pub frames: FramesConfig,
+    /// Hot corners: the pointer resting in a monitor's corner runs an
+    /// action. None by default.
+    pub hot_corners: super::corners::HotCornersConfig,
+    /// What loading read differently from how the file says it, for the
+    /// log (`victi-config check` prints them): a file written before
+    /// scrolling was a mode of its own ([`MetatorConfig::resolve`]). Not
+    /// part of the file.
+    #[serde(skip)]
+    pub notices: Vec<String>,
 }
 
 impl MetatorConfig {
+    /// Reads a file as it was meant when scrolling columns were a layout of
+    /// tiling mode, not a mode of their own; `table` is the file as
+    /// written. Every file written then keeps its meaning:
+    ///
+    /// - `mode = "tiling"` (or no `mode`) with `[layout] default =
+    ///   "columns"` or no `[layout] default`: scrolling mode. With another
+    ///   `[layout] default`: tiling mode with that layout. `mode =
+    ///   "scrolling"` and `"stacking"` are as written.
+    /// - `[layout] default = "columns"`: the tiling layout is
+    ///   `master-stack` (and scrolling is the start mode, as above).
+    /// - `"columns"` in `[layout] cycle` is left out (a cycle of columns
+    ///   alone becomes the default tiling layout alone).
+    ///
+    /// Rules, named workspaces and `set-layout` bindings that name
+    /// `"columns"` are kept as written (metator reads them). Each reading
+    /// adds a line to [`MetatorConfig::notices`].
+    pub fn resolve(&mut self, table: &toml::Table) {
+        let mode = table.get("mode").and_then(|v| v.as_str());
+        let default = table
+            .get("layout")
+            .and_then(|l| l.get("default"))
+            .and_then(|v| v.as_str());
+        if self.layout.default == LayoutKind::Columns {
+            self.layout.default = LayoutKind::MasterStack;
+            self.notices.push(
+                "[layout] default = \"columns\": scrolling columns are a mode of their own now (mode = \"scrolling\"); the tiling layout is master-stack"
+                    .to_owned(),
+            );
+        }
+        let columns_or_none = default.is_none_or(|d| d == LayoutKind::Columns.name());
+        match mode {
+            Some("tiling") if columns_or_none => {
+                self.mode = Mode::Scrolling;
+                self.notices.push(
+                    "mode = \"tiling\" with scrolling columns as the layout (no other [layout] default): read as mode = \"scrolling\"; write [layout] default = \"master-stack\" (or another tiling layout) for tiling mode"
+                        .to_owned(),
+                );
+            }
+            None if !columns_or_none => {
+                // Tiling was the default mode, and the file chose a tiling
+                // layout for it.
+                self.mode = Mode::Tiling;
+                self.notices.push(
+                    "no mode with a tiling layout as [layout] default: read as mode = \"tiling\" (write mode = \"scrolling\" for scrolling columns)"
+                        .to_owned(),
+                );
+            }
+            _ => {}
+        }
+        if self.layout.cycle.contains(&LayoutKind::Columns) {
+            self.layout.cycle.retain(|k| k.is_tiling());
+            if self.layout.cycle.is_empty() {
+                self.layout.cycle.push(self.layout.default);
+            }
+            self.notices.push(
+                "[layout] cycle: \"columns\" left out: scrolling columns are a mode of their own now (toggle-mode, set-mode), not a layout of the cycle"
+                    .to_owned(),
+            );
+        }
+    }
+
     /// The action of the pointer binding for `chord`, if any.
     pub fn pointer_action_for(&self, chord: &PointerChord) -> Option<PointerAction> {
         self.pointer_bindings
@@ -1741,8 +1936,13 @@ impl MetatorConfig {
         self.bindings.iter().find(|b| &b.chord == chord).map(|b| &b.action)
     }
 
-    /// Finds the line of a `binding "<chord>": ...` error.
+    /// Finds the line of a `binding "<chord>": ...` error, or of a
+    /// `corner "<corner>": ...` one (its `corner = "..."` line).
     pub(crate) fn locate(source: &str, message: &str) -> Option<usize> {
+        if let Some(rest) = message.strip_prefix("corner \"") {
+            let name = &rest[..rest.find('"')?];
+            return super::corners::corner_line(source, name);
+        }
         let rest = message.strip_prefix("binding \"")?;
         let chord: Chord = rest[..rest.find('"')?].parse().ok()?;
         chord_offsets(source, &chord).first().copied()
@@ -1776,6 +1976,7 @@ impl MetatorConfig {
             }
         }
         super::workspaces::validate(&self.workspaces, source)?;
+        self.hot_corners.validate(source)?;
         self.frames.validate(source)
     }
 }
@@ -1809,7 +2010,7 @@ impl Default for MetatorConfig {
         use Action::*;
         MetatorConfig {
             version: super::default_version(),
-            mode: Mode::Tiling,
+            mode: Mode::Scrolling,
             columns: ColumnsConfig::default(),
             layout: LayoutConfig::default(),
             stacking: StackingConfig::default(),
@@ -1905,14 +2106,16 @@ impl Default for MetatorConfig {
                 Binding::builtin("Super+Ctrl+7", MoveColumnToWorkspace { workspace: 7 }),
                 Binding::builtin("Super+Ctrl+8", MoveColumnToWorkspace { workspace: 8 }),
                 Binding::builtin("Super+Ctrl+9", MoveColumnToWorkspace { workspace: 9 }),
+                // The default terminal (xdg-terminals.list, which Settings'
+                // Default apps writes), opened by the shell's command, and
+                // the shell and the lock: the programs are looked up on the
+                // PATH metator was started with (the session's own first).
                 Binding::builtin(
                     "Super+Return",
                     Spawn {
-                        command: vec!["foot".to_owned()],
+                        command: words(&["victi-shell", "terminal"]),
                     },
                 ),
-                // The shell and the lock: the programs are looked up on the
-                // PATH metator was started with (the session's own first).
                 Binding::builtin(
                     "Super+D",
                     Spawn {
@@ -2038,6 +2241,8 @@ impl Default for MetatorConfig {
             ],
             rules: Vec::new(),
             frames: FramesConfig::default(),
+            hot_corners: super::corners::HotCornersConfig::default(),
+            notices: Vec::new(),
         }
     }
 }
