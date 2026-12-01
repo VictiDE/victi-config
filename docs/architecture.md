@@ -366,6 +366,9 @@ The compositor. Starts with `version = 1`; every key is optional; unknown keys a
 | `[motion]` `enabled` | bool | true |
 | `spring_stiffness` | 10 to 10000 | 800 (the compositor's own value) |
 | `damping_ratio` | 0.1 to 5; 1 is critical | 1.0 |
+| `[motion.shaders]` `open`, `close`, `resize` | a WGSL file (relative to the settings folder, `~/...` or absolute) or WGSL inline (a value with a newline or `{`), at most 64 KiB; `ShadersConfig::source` tells which | unset: the compositor's own animation |
+| `open_duration`, `close_duration` | milliseconds, 50 to 5000 | 250, 200 |
+| `open_curve`, `close_curve` | `"linear"`, `"ease"`, `"ease-in"`, `"ease-out"`, `"ease-in-out"`, `[x1, y1, x2, y2]` (x within 0 to 1, y within -2 to 3), or `"spring"` (`[motion]`'s spring; the duration is then the spring's) | `"ease-out"` |
 | `[render]` `gpu` | part of an adapter name, or `"software"` | unset: limen picks |
 | `max_blur_radius` | 1 to 256 | unset: no cap |
 | `[xwayland]` `enabled` | bool | true |
@@ -387,7 +390,7 @@ The compositor. Starts with `version = 1`; every key is optional; unknown keys a
 
 An entry needs at least one of `name`, `make`, `model`, `serial`, and every one it gives must match; two entries may not select the same way. `LimenConfig::output_for(name, make, model, serial)` returns the first matching entry, `primary_output()` the one marked `primary`. `mode` is the typed `OutputMode { width, height, refresh: Option<f64> }`.
 
-**Reduced motion.** `reduced_motion` in `victi.toml` (`SharedConfig.appearance`) is the one accessibility switch and wins over `[motion]`: `limen_config.motion.resolve(&shared.appearance)` returns the motion to use, with `enabled = false` whenever `reduced_motion` is on, and never turns motion on that `[motion] enabled = false` turned off. `high_contrast` is not part of `[motion]`.
+**Reduced motion.** `reduced_motion` in `victi.toml` (`SharedConfig.appearance`) is the one accessibility switch and wins over `[motion]`: `limen_config.motion.resolve(&shared.appearance)` returns the motion to use, with `enabled = false` whenever `reduced_motion` is on, and never turns motion on that `[motion] enabled = false` turned off. With motion off either way the compositor uses no animation shader (`[motion.shaders]`) either. `high_contrast` is not part of `[motion]`.
 
 ## `shell.toml`
 
