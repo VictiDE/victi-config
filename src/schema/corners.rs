@@ -28,7 +28,9 @@
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
-use super::metator::{Action, ActionName, KeyboardLayout, RawAction, SizeChange, WorkspaceRef, action_of, raw_action};
+use super::metator::{
+    Action, ActionName, KeyboardLayout, Mode, RawAction, SizeChange, WorkspaceRef, action_of, raw_action,
+};
 use super::shell::Corner;
 use crate::LayoutKind;
 
@@ -195,6 +197,8 @@ struct RawCorner {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     layout: Option<LayoutKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    mode: Option<Mode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     keyboard_layout: Option<KeyboardLayout>,
 }
 
@@ -228,6 +232,7 @@ impl TryFrom<RawCorner> for HotCorner {
                 width: r.width,
                 height: r.height,
                 layout: r.layout,
+                mode: r.mode,
                 keyboard_layout: r.keyboard_layout,
             },
         )?;
@@ -253,6 +258,7 @@ impl From<&HotCorner> for RawCorner {
             width,
             height,
             layout,
+            mode,
             keyboard_layout,
         } = raw_action(&c.action);
         RawCorner {
@@ -269,6 +275,7 @@ impl From<&HotCorner> for RawCorner {
             width,
             height,
             layout,
+            mode,
             keyboard_layout,
         }
     }

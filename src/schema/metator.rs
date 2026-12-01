@@ -10,13 +10,56 @@ use super::layout::{Centre, LayoutConfig, LayoutKind};
 use super::rules::Rule;
 use super::workspaces::{StackingConfig, WorkspaceConfig};
 
-/// Which arrangement is active at start.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+/// How the windows are arranged: one value for the whole system. `mode` of
+/// `metator.toml` is the one at start (and a changed `mode` applies when the
+/// file is read again).
+///
+/// Before there was a scrolling mode, scrolling columns were a layout of
+/// tiling mode (the default one), so `mode = "tiling"` with `[layout]
+/// default = "columns"` or no `[layout] default` (every file written then,
+/// unless it chose another layout) means `Scrolling` now:
+/// [`MetatorConfig::resolve`] reads it so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Mode {
+    /// Scrolling columns on an endless strip (`[columns]`).
     #[default]
+    Scrolling,
+    /// Tiling layouts (`[layout]`): master and stack, monocle, grid, spiral,
+    /// dwindle, scripted ones.
     Tiling,
+    /// Free windows (`[stacking]`).
     Stacking,
+}
+
+impl Mode {
+    /// Every mode, in the order `toggle-mode` goes through them.
+    pub const ALL: [Mode; 3] = [Mode::Scrolling, Mode::Tiling, Mode::Stacking];
+
+    /// The name used in the file (and by metator's socket).
+    pub const fn name(self) -> &'static str {
+        match self {
+            Mode::Scrolling => "scrolling",
+            Mode::Tiling => "tiling",
+            Mode::Stacking => "stacking",
+        }
+    }
+
+    /// The mode `toggle-mode` goes to: scrolling, tiling, stacking, and
+    /// scrolling again.
+    pub const fn next(self) -> Mode {
+        match self {
+            Mode::Scrolling => Mode::Tiling,
+            Mode::Tiling => Mode::Stacking,
+            Mode::Stacking => Mode::Scrolling,
+        }
+    }
+}
+
+impl fmt::Display for Mode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
 }
 
 /// Parameters of the scrolling-columns layout.
@@ -274,7 +317,13 @@ pub enum Action {
     FocusDown,
     MoveColumnLeft,
     MoveColumnRight,
+    /// The next mode: scrolling, tiling, stacking, scrolling again.
     ToggleMode,
+    /// Switch to this mode. Written `action = "set-mode"`, `mode =
+    /// "scrolling"` (or `"tiling"`, `"stacking"`).
+    SetMode {
+        mode: Mode,
+    },
     ToggleFloating,
     SwitchWorkspaceUp,
     SwitchWorkspaceDown,
@@ -307,10 +356,12 @@ pub enum Action {
     FocusWorkspaceNamed {
         name: String,
     },
-    /// The next layout of `[layout] cycle` on the focused workspace.
+    /// Tiling mode: the next layout of `[layout] cycle` on the focused
+    /// workspace (in scrolling and stacking mode nothing).
     NextLayout,
     PreviousLayout,
-    /// Give the focused workspace this layout.
+    /// Give the focused workspace this tiling layout, switching to tiling
+    /// mode if it is not on; `"columns"` switches to scrolling mode.
     SetLayout {
         layout: LayoutKind,
     },
@@ -528,6 +579,7 @@ pub(crate) enum ActionName {
     MoveColumnLeft,
     MoveColumnRight,
     ToggleMode,
+    SetMode,
     ToggleFloating,
     SwitchWorkspaceUp,
     SwitchWorkspaceDown,
@@ -818,6 +870,9 @@ struct RawBinding {
     /// Only for `set-layout`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     layout: Option<LayoutKind>,
+    /// Only for `set-mode`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mode: Option<Mode>,
     /// Only for `switch-layout`: `"next"` (also when left out) or a number
     /// from 0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -881,6 +936,7 @@ pub(crate) struct RawAction {
     pub(crate) width: Option<SizeChange>,
     pub(crate) height: Option<SizeChange>,
     pub(crate) layout: Option<LayoutKind>,
+    pub(crate) mode: Option<Mode>,
     pub(crate) keyboard_layout: Option<KeyboardLayout>,
 }
 
@@ -941,6 +997,9 @@ pub(crate) fn action_of(label: &str, r: RawAction) -> Result<Action, String> {
     if r.layout.is_some() && r.action != N::SetLayout {
         return Err(format!("{label}: only action \"set-layout\" takes a layout"));
     }
+    if r.mode.is_some() && r.action != N::SetMode {
+        return Err(format!("{label}: only action \"set-mode\" takes a mode"));
+    }
     if r.keyboard_layout.is_some() && r.action != N::SwitchLayout {
         return Err(format!(
             "{label}: only action \"switch-layout\" takes a keyboard_layout"
@@ -969,6 +1028,14 @@ pub(crate) fn action_of(label: &str, r: RawAction) -> Result<Action, String> {
                 return Err(format!(
                     "{label}: action \"set-layout\" needs layout = \"name\" (one of {})",
                     known.join(", ")
+                ));
+            }
+        },
+        (N::SetMode, _) => match r.mode {
+            Some(mode) => Action::SetMode { mode },
+            None => {
+                return Err(format!(
+                    "{label}: action \"set-mode\" needs mode = \"scrolling\", \"tiling\" or \"stacking\""
                 ));
             }
         },
@@ -1161,6 +1228,7 @@ impl TryFrom<RawBinding> for Binding {
                 width: r.width,
                 height: r.height,
                 layout: r.layout,
+                mode: r.mode,
                 keyboard_layout: r.keyboard_layout,
             },
         )?;
@@ -1185,7 +1253,7 @@ impl TryFrom<RawBinding> for Binding {
 /// The fields that name `action` and its arguments, as the file writes them.
 pub(crate) fn raw_action(action: &Action) -> RawAction {
     use ActionName as N;
-    let mut keyboard_layout = None;
+    let (mut keyboard_layout, mut mode) = (None, None);
     let (mut column, mut output, mut width, mut height) = (None, None, None, None);
     let (action, command, workspace, layout) = match action {
         Action::CloseWindow => (N::CloseWindow, None, None, None),
@@ -1196,6 +1264,10 @@ pub(crate) fn raw_action(action: &Action) -> RawAction {
         Action::MoveColumnLeft => (N::MoveColumnLeft, None, None, None),
         Action::MoveColumnRight => (N::MoveColumnRight, None, None, None),
         Action::ToggleMode => (N::ToggleMode, None, None, None),
+        Action::SetMode { mode: m } => {
+            mode = Some(*m);
+            (N::SetMode, None, None, None)
+        }
         Action::ToggleFloating => (N::ToggleFloating, None, None, None),
         Action::SwitchWorkspaceUp => (N::SwitchWorkspaceUp, None, None, None),
         Action::SwitchWorkspaceDown => (N::SwitchWorkspaceDown, None, None, None),
@@ -1378,6 +1450,7 @@ pub(crate) fn raw_action(action: &Action) -> RawAction {
         width,
         height,
         layout,
+        mode,
         keyboard_layout,
     }
 }
@@ -1393,6 +1466,7 @@ impl From<&Binding> for RawBinding {
             width,
             height,
             layout,
+            mode,
             keyboard_layout,
         } = raw_action(&b.action);
         // Only the switches that differ from the binding's defaults.
@@ -1411,6 +1485,7 @@ impl From<&Binding> for RawBinding {
             width,
             height,
             layout,
+            mode,
             keyboard_layout,
         }
     }
@@ -1756,7 +1831,8 @@ impl PointerBinding {
 pub struct MetatorConfig {
     #[serde(deserialize_with = "super::version")]
     pub version: u32,
-    /// Arrangement at start.
+    /// The mode at start (and when the file is read again with another
+    /// mode, at once).
     pub mode: Mode,
     pub columns: ColumnsConfig,
     /// The layouts: which one new workspaces get, the cycle, their parameters.
@@ -1776,9 +1852,76 @@ pub struct MetatorConfig {
     /// Hot corners: the pointer resting in a monitor's corner runs an
     /// action. None by default.
     pub hot_corners: super::corners::HotCornersConfig,
+    /// What loading read differently from how the file says it, for the
+    /// log (`victi-config check` prints them): a file written before
+    /// scrolling was a mode of its own ([`MetatorConfig::resolve`]). Not
+    /// part of the file.
+    #[serde(skip)]
+    pub notices: Vec<String>,
 }
 
 impl MetatorConfig {
+    /// Reads a file as it was meant when scrolling columns were a layout of
+    /// tiling mode, not a mode of their own; `table` is the file as
+    /// written. Every file written then keeps its meaning:
+    ///
+    /// - `mode = "tiling"` (or no `mode`) with `[layout] default =
+    ///   "columns"` or no `[layout] default`: scrolling mode. With another
+    ///   `[layout] default`: tiling mode with that layout. `mode =
+    ///   "scrolling"` and `"stacking"` are as written.
+    /// - `[layout] default = "columns"`: the tiling layout is
+    ///   `master-stack` (and scrolling is the start mode, as above).
+    /// - `"columns"` in `[layout] cycle` is left out (a cycle of columns
+    ///   alone becomes the default tiling layout alone).
+    ///
+    /// Rules, named workspaces and `set-layout` bindings that name
+    /// `"columns"` are kept as written (metator reads them). Each reading
+    /// adds a line to [`MetatorConfig::notices`].
+    pub fn resolve(&mut self, table: &toml::Table) {
+        let mode = table.get("mode").and_then(|v| v.as_str());
+        let default = table
+            .get("layout")
+            .and_then(|l| l.get("default"))
+            .and_then(|v| v.as_str());
+        if self.layout.default == LayoutKind::Columns {
+            self.layout.default = LayoutKind::MasterStack;
+            self.notices.push(
+                "[layout] default = \"columns\": scrolling columns are a mode of their own now (mode = \"scrolling\"); the tiling layout is master-stack"
+                    .to_owned(),
+            );
+        }
+        let columns_or_none = default.is_none_or(|d| d == LayoutKind::Columns.name());
+        match mode {
+            Some("tiling") if columns_or_none => {
+                self.mode = Mode::Scrolling;
+                self.notices.push(
+                    "mode = \"tiling\" with scrolling columns as the layout (no other [layout] default): read as mode = \"scrolling\"; write [layout] default = \"master-stack\" (or another tiling layout) for tiling mode"
+                        .to_owned(),
+                );
+            }
+            None if !columns_or_none => {
+                // Tiling was the default mode, and the file chose a tiling
+                // layout for it.
+                self.mode = Mode::Tiling;
+                self.notices.push(
+                    "no mode with a tiling layout as [layout] default: read as mode = \"tiling\" (write mode = \"scrolling\" for scrolling columns)"
+                        .to_owned(),
+                );
+            }
+            _ => {}
+        }
+        if self.layout.cycle.contains(&LayoutKind::Columns) {
+            self.layout.cycle.retain(|k| k.is_tiling());
+            if self.layout.cycle.is_empty() {
+                self.layout.cycle.push(self.layout.default);
+            }
+            self.notices.push(
+                "[layout] cycle: \"columns\" left out: scrolling columns are a mode of their own now (toggle-mode, set-mode), not a layout of the cycle"
+                    .to_owned(),
+            );
+        }
+    }
+
     /// The action of the pointer binding for `chord`, if any.
     pub fn pointer_action_for(&self, chord: &PointerChord) -> Option<PointerAction> {
         self.pointer_bindings
@@ -1866,7 +2009,7 @@ impl Default for MetatorConfig {
         use Action::*;
         MetatorConfig {
             version: super::default_version(),
-            mode: Mode::Tiling,
+            mode: Mode::Scrolling,
             columns: ColumnsConfig::default(),
             layout: LayoutConfig::default(),
             stacking: StackingConfig::default(),
@@ -2083,6 +2226,7 @@ impl Default for MetatorConfig {
             rules: Vec::new(),
             frames: FramesConfig::default(),
             hot_corners: super::corners::HotCornersConfig::default(),
+            notices: Vec::new(),
         }
     }
 }

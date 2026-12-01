@@ -76,7 +76,7 @@ high_contrast = false
 
 ```toml
 version = 1
-mode = "tiling"          # "tiling" | "stacking", at start
+mode = "scrolling"       # "scrolling" | "tiling" | "stacking": at start, and at once when it changes
 [columns]
 default_width = 0.5      # fraction of usable width, 0.1 to 1.0
 gap = 8.0                # logical pixels
@@ -87,7 +87,7 @@ action = "spawn"
 command = ["foot"]       # only for spawn
 ```
 
-Actions: `close-window`, `focus-left|right|up|down`, `move-column-left|right`, `toggle-mode`, `toggle-floating`, `switch-workspace-up|down`, `consume-into-column-left|right`, `expel-from-column`, `grow-column`, `shrink-column`, `move-window-to-workspace-up|down`, `focus-output-left|right`, `toggle-maximize`, `toggle-fullscreen`, `move-window-to-output-left|right`, `switcher-next`, `switcher-previous`, `toggle-overview`, `focus-workspace`, `spawn`, `toggle-keyboard-shortcuts-inhibit` (default `Super+Shift+Escape`: niri's `Mod+Escape` is the session menu here), and metator's layout, column, snapping, workspace and scratchpad actions (below, "Layouts, stacking and named workspaces in `metator.toml`"). `spawn` takes `command = [...]`, `focus-workspace` takes `workspace = N` (from 1) or `workspace = "name"`, `set-layout` takes `layout = "grid"`, and `switch-layout` takes `keyboard_layout = "next"` (the default) or `keyboard_layout = N`; no other action takes an argument, and an argument on the wrong action is an error.
+Actions: `close-window`, `focus-left|right|up|down`, `move-column-left|right`, `toggle-mode` (scrolling, tiling, stacking, scrolling), `set-mode`, `toggle-floating`, `switch-workspace-up|down`, `consume-into-column-left|right`, `expel-from-column`, `grow-column`, `shrink-column`, `move-window-to-workspace-up|down`, `focus-output-left|right`, `toggle-maximize`, `toggle-fullscreen`, `move-window-to-output-left|right`, `switcher-next`, `switcher-previous`, `toggle-overview`, `focus-workspace`, `spawn`, `toggle-keyboard-shortcuts-inhibit` (default `Super+Shift+Escape`: niri's `Mod+Escape` is the session menu here), and metator's layout, column, snapping, workspace and scratchpad actions (below, "Layouts, stacking and named workspaces in `metator.toml`"). `spawn` takes `command = [...]`, `focus-workspace` takes `workspace = N` (from 1) or `workspace = "name"`, `set-layout` takes `layout = "grid"`, `set-mode` takes `mode = "tiling"`, and `switch-layout` takes `keyboard_layout = "next"` (the default) or `keyboard_layout = N`; no other action takes an argument, and an argument on the wrong action is an error.
 
 Decisions:
 
@@ -178,10 +178,29 @@ inner = false                    # also where another monitor continues past the
 
 Same file, same rules: snake_case keys, kebab-case values, `deny_unknown_fields`, errors with file, line and column. Everything has a default, so a file without these tables is metator as it was; `defaults/metator.toml` has them all, commented.
 
+### Three modes, and files from before
+
+`mode` is one of three, for every workspace at once: `"scrolling"` (scrolling columns, `[columns]`: the default), `"tiling"` (the layouts of `[layout]`: master and stack, monocle, grid, spiral, dwindle, scripted ones) and `"stacking"` (free windows, `[stacking]`). `toggle-mode` goes from one to the next in that order, `set-mode` (`mode = "..."`) to one. `Mode` has `ALL`, `name()`, `next()` and `Display`.
+
+Until 2026-12-01 there were two modes, and scrolling columns were tiling mode's first (and default) layout. Version 1 files keep the meaning they had (`MetatorConfig::resolve`, run by the loader before the checks; each reading leaves a line in `MetatorConfig::notices`, which metator logs and `victi-config check` prints as `note:`):
+
+| The file says | It means |
+|---|---|
+| `mode = "tiling"`, `[layout] default = "columns"` or no `default` (the defaults of 0.1.0 to 0.2.4, and every file Settings wrote from them) | scrolling; tiling layout `master-stack` |
+| `mode = "tiling"`, `[layout] default = "grid"` (any tiling layout) | tiling with grid |
+| no `mode`, `[layout] default = "grid"` | tiling with grid (tiling was the default mode) |
+| no `mode`, no `default` or `"columns"` | scrolling |
+| `mode = "stacking"`, any `default` | stacking (`"columns"`: tiling layout `master-stack`) |
+| `mode = "scrolling"` | scrolling |
+| `"columns"` in `cycle` | left out (one notice); a cycle of `"columns"` alone becomes the default layout alone |
+| `layout = "columns"` in `[[rules]]`, `[[workspaces]]`, `set-layout` | kept: metator reads it (a rule or workspace: no tiling layout of its own; `set-layout columns`: scrolling mode) |
+
+So a file that wants tiling mode says `mode = "tiling"` and a tiling layout in `[layout] default` (the defaults file has `default = "master-stack"` written out). A schema version 2 with a migration would have said it more plainly, but every file would have had to change version, and older programs would then reject them all; the readings above cost nothing to files that already say what they mean.
+
 ```toml
 [layout]
-default = "columns"              # the layout new workspaces get
-cycle = ["columns", "master-stack", "monocle", "grid", "spiral", "dwindle"]   # next-layout / previous-layout
+default = "master-stack"         # tiling mode: the layout new workspaces get
+cycle = ["master-stack", "monocle", "grid", "spiral", "dwindle"]   # next-layout / previous-layout, in tiling mode
 
 [layout.master_stack]
 ratio = 0.55                     # 0.1 to 0.9
@@ -218,8 +237,9 @@ snap = "left"                    # "left" | "right" | "top-left" | "top-right" |
 
 | Key | Values | Default |
 |---|---|---|
-| `[layout]` `default` | `LayoutKind`: `"columns"`, `"master-stack"`, `"monocle"`, `"grid"`, `"spiral"`, `"dwindle"` | `"columns"` |
-| `cycle` | a list of layouts: at least one, none twice, the order is kept | all six, in the order above |
+| `mode` | `"scrolling"`, `"tiling"`, `"stacking"` (older files: above) | `"scrolling"` |
+| `[layout]` `default` | `LayoutKind`: `"master-stack"`, `"monocle"`, `"grid"`, `"spiral"`, `"dwindle"` (`"columns"`: above) | `"master-stack"` |
+| `cycle` | a list of tiling layouts: at least one, none twice, the order is kept (`"columns"` is left out) | all five, in the order above |
 | `[layout.master_stack]` `ratio` | 0.1 to 0.9 (the range the layouts keep a ratio in) | 0.55 |
 | `masters` | 0 to 64 (`increase-masters` stops at 64 too) | 1 |
 | `orientation` | `"left"`, `"top"`, `"right"`, `"bottom"` | `"left"` |
@@ -234,22 +254,23 @@ snap = "left"                    # "left" | "right" | "top-left" | "top-right" |
 | `state_file` | a path, a leading `~/` is `$HOME/`; empty (or only spaces): none | `""` |
 | `[[workspaces]]` `name` | not empty, not a number (numbers count workspaces), unique | required |
 | `output` | a connector name, not empty | unset: the first output without one |
-| `layout` | a layout | unset: `[layout] default` |
+| `layout` | a layout: its tiling layout (`"columns"`: none of its own) | unset: `[layout] default` |
 | `[[rules]]` `layout`, `always_on_top`, `all_workspaces`, `snap` | a layout, bool, bool, a zone | unset: leave alone |
 
-- **Types.** `LayoutKind` (with `ALL`, `name()` and `Display`), `Orientation`, `Centre`, `SnapZone`; `LayoutConfig` (with `MasterStackConfig` and `SpiralConfig`), `StackingConfig` (`state_path()` gives the file as a path, with `~/` expanded) and `WorkspaceConfig`. `MetatorConfig` has `layout`, `stacking` and `workspaces` next to `columns`; `ColumnsConfig` has `centre`, `centre_single` and `presets`; `Rule` has `layout`, `always_on_top`, `all_workspaces` and `snap`. The ranges are the ones metator clamps to; a value outside one is an error here instead of being clamped there.
-- **`cycle` does not have to contain `default`**; `next-layout` then goes round the list from wherever the workspace is. Names of layouts are the six above and nothing else (`LayoutKind` is the closed set the consumer implements).
+- **Types.** `LayoutKind` (with `ALL`, the six names `set-layout` takes, `TILING`, the five of tiling mode, `is_tiling()`, `name()` and `Display`), `Orientation`, `Centre`, `SnapZone`; `LayoutConfig` (with `MasterStackConfig` and `SpiralConfig`), `StackingConfig` (`state_path()` gives the file as a path, with `~/` expanded) and `WorkspaceConfig`. `MetatorConfig` has `layout`, `stacking` and `workspaces` next to `columns`; `ColumnsConfig` has `centre`, `centre_single` and `presets`; `Rule` has `layout`, `always_on_top`, `all_workspaces` and `snap`. The ranges are the ones metator clamps to; a value outside one is an error here instead of being clamped there.
+- **`cycle` does not have to contain `default`**; `next-layout` then goes round the list from wherever the workspace is (in tiling mode; in the others it does nothing). Names of layouts are the six above and nothing else (`LayoutKind` is the closed set the consumer implements).
 - **Workspace names** are words: `focus-workspace` takes a number or a name and a name that is a number could never be reached by name, so `name = "2"` is an error (`"2fa"` is fine). A name used twice is reported at the second `name` line. Whether an `output` exists is for metator to find out when outputs appear.
 - **Rules** `layout`, `always_on_top`, `all_workspaces` and `snap` apply as the others do, once, when the window opens; what they do is metator's (docs/architecture.md and docs/layouts.md there).
 
 ### Actions of metator's own
 
-Every action below is a name for `action = "..."` in `[[bindings]]`, a variant of `Action`, and has the default chord shown (no collision with the other defaults: the duplicate-chord test covers the whole list). `swap-left`, `swap-right`, `move-column-to-output-left` and `-right` have none, `set-layout` has none because it needs an argument, and `switch-layout` has none because xkb options in limen.toml (`grp:alt_shift_toggle`) already switch layouts; `[[bindings]]` can bind them.
+Every action below is a name for `action = "..."` in `[[bindings]]`, a variant of `Action`, and has the default chord shown (no collision with the other defaults: the duplicate-chord test covers the whole list). `swap-left`, `swap-right`, `move-column-to-output-left` and `-right` have none, `set-layout` and `set-mode` have none because they need an argument, and `switch-layout` has none because xkb options in limen.toml (`grp:alt_shift_toggle`) already switch layouts; `[[bindings]]` can bind them.
 
 | Action | Default chord |
 |---|---|
-| `next-layout`, `previous-layout` | `Super+Shift+Space`, `Super+Ctrl+Space` |
-| `set-layout` (`layout = "grid"`) | none |
+| `next-layout`, `previous-layout` (tiling mode only) | `Super+Shift+Space`, `Super+Ctrl+Space` |
+| `set-layout` (`layout = "grid"`: tiling mode with that layout; `"columns"`: scrolling mode) | none |
+| `set-mode` (`mode = "scrolling"`, `"tiling"`, `"stacking"`) | none (`toggle-mode` keeps `Super+Space`) |
 | `swap-up`, `swap-down` | `Super+Shift+Up`, `Super+Shift+Down` (left and right are `move-column-left` and `-right`, which swap in the list layouts) |
 | `swap-left`, `swap-right` | none |
 | `increase-masters`, `decrease-masters` | `Super+I`, `Super+Shift+I` |
