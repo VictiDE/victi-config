@@ -121,7 +121,7 @@ fn what_is_refused_and_where() {
     );
     bad(
         "[[widgets.item]]\nid = \"a\"\ntype = \"clock\"\noutput = \"DP-1\"\nx = 0\ny = 0\nw = 3",
-        1,
+        7,
         "unknown field `w`",
     );
     // Each id once: the second is the one named.
