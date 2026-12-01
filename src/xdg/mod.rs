@@ -444,6 +444,28 @@ impl Applications {
     }
 }
 
+/// The words that open `target` (a file's path or a URL) in the default
+/// application of the first of `types` that has one, as any program
+/// following the standards would; one that runs in a terminal
+/// (`Terminal=true`) in the default terminal. `None`: none of the types
+/// has a default (the caller may leave it to `xdg-open`).
+pub fn open_command(dirs: &Dirs, apps: &Applications, types: &[&str], target: &str) -> Option<Vec<String>> {
+    let m = mimeapps::MimeApps::load(dirs);
+    for t in types {
+        let Some(e) = m.default_for(apps, t).and_then(|id| apps.get(&id)) else {
+            continue;
+        };
+        let Ok(words) = exec::expand(e, &e.exec, &[target.to_owned()]) else {
+            continue;
+        };
+        if e.terminal {
+            return terminals::resolve(dirs, apps).map(|term| term.command(&words));
+        }
+        return Some(words);
+    }
+    None
+}
+
 /// An id with `.desktop` (`firefox` → `firefox.desktop`).
 pub fn desktop_id(id: &str) -> String {
     let id = id.trim();
@@ -593,5 +615,40 @@ pub(crate) mod tests {
         assert_eq!(a.get("kde-okular.desktop").unwrap().dir, 1);
         let ids: Vec<&str> = a.iter().map(|e| e.id.as_str()).collect();
         assert_eq!(ids, ["foot.desktop", "kde-okular.desktop"]);
+    }
+
+    #[test]
+    fn a_file_is_opened_in_its_types_default() {
+        let d = tempfile::tempdir().unwrap();
+        let dirs = Dirs {
+            config_home: d.path().join("config"),
+            data_home: d.path().join("data"),
+            desktops: desktops("victi"),
+            ..Dirs::default()
+        };
+        let apps_dir = dirs.data_home.join("applications");
+        write(
+            &apps_dir,
+            "eog.desktop",
+            &app("Eog", "MimeType=image/png;\n").replace("Exec=eog", "Exec=eog %U"),
+        );
+        write(
+            &apps_dir,
+            "vim.desktop",
+            &app("Vim", "MimeType=text/plain;\nTerminal=true\n").replace("Exec=vim", "Exec=vim %F"),
+        );
+        write(
+            &apps_dir,
+            "foot.desktop",
+            &app("Foot", "Categories=TerminalEmulator;\n"),
+        );
+        let apps = Applications::scan(dirs.applications(), &Locale::default(), &|_| true);
+        let open = |types: &[&str], t: &str| open_command(&dirs, &apps, types, t);
+        assert_eq!(open(&["image/png"], "/s.png").unwrap(), ["eog", "/s.png"]);
+        assert_eq!(
+            open(&["application/toml", "text/plain"], "/c/shell.toml").unwrap(),
+            ["foot", "-e", "vim", "/c/shell.toml"]
+        );
+        assert_eq!(open(&["video/mp4"], "/v.mp4"), None);
     }
 }
