@@ -62,11 +62,27 @@ fn defaults_are_the_shells_built_in_values() {
     );
     assert!(c.shell.host);
     assert!(c.polkit.agent);
+    assert!(c.network.agent);
+    assert!(c.bluetooth.agent);
+    assert_eq!(
+        c.updates,
+        UpdatesConfig {
+            check: false,
+            interval: 6,
+            command: vec!["checkupdates".into()],
+            aur_command: vec![],
+            action: ["victi-shell", "terminal", "--", "sudo", "pacman", "-Syu"]
+                .map(String::from)
+                .to_vec(),
+        }
+    );
 }
 
 #[test]
 fn empty_tables_are_the_defaults() {
-    let c = good("[wallpaper]\n[osd]\n[session]\n[screenshot]\n[clipboard]\n[night_light]\n[shell]\n[polkit]\n");
+    let c = good(
+        "[wallpaper]\n[osd]\n[session]\n[screenshot]\n[clipboard]\n[night_light]\n[shell]\n[polkit]\n[network]\n[bluetooth]\n[updates]\n",
+    );
     assert_eq!(c, ShellConfig::default());
 }
 
@@ -112,6 +128,10 @@ fn a_full_file_loads_and_round_trips() {
     );
     assert!(!c.clipboard.clear_on_lock && !c.clipboard.keep_pictures);
     assert!(!c.shell.host);
+    assert!(!c.network.agent && c.bluetooth.agent);
+    assert!(c.updates.check);
+    assert_eq!(c.updates.interval, 12);
+    assert_eq!(c.updates.aur_command, ["paru", "-Qua"]);
     let n = &c.night_light;
     assert!(n.enabled);
     assert_eq!(
@@ -510,6 +530,42 @@ fn polkit_agent() {
         2,
         "[polkit] agent = false",
     );
+}
+
+#[test]
+fn network_and_bluetooth_agents() {
+    let c = good("[network]\nagent = false\n[bluetooth]\nagent = false");
+    assert!(!c.network.agent && !c.bluetooth.agent);
+    assert!(good("[network]").network.agent);
+    assert!(good("[bluetooth]").bluetooth.agent);
+    bad("[network]\nagent = 1", 2, "invalid type");
+    bad("[bluetooth]\nenabled = true", 2, "unknown field `enabled`");
+    // The dialog is turned off by its tables, not as a component.
+    bad(
+        "[components]\nnetagent = { enabled = false, scene = \"n.scn\" }",
+        2,
+        "[network] agent = false and [bluetooth] agent = false",
+    );
+}
+
+#[test]
+fn updates() {
+    let c = good(
+        "[updates]\ncheck = true\ninterval = 1\ncommand = [\"fake-check\", \"--all\"]\naur_command = [\"paru\", \"-Qua\"]\naction = [\"foot\", \"-e\", \"sudo\", \"pacman\", \"-Syu\"]",
+    );
+    assert!(c.updates.check);
+    assert_eq!(c.updates.interval, 1);
+    assert_eq!(c.updates.command, ["fake-check", "--all"]);
+    assert_eq!(c.updates.aur_command, ["paru", "-Qua"]);
+    assert_eq!(c.updates.action, ["foot", "-e", "sudo", "pacman", "-Syu"]);
+    assert_eq!(good("[updates]\ninterval = 168").updates.interval, 168);
+    bad("[updates]\ninterval = 0", 2, "interval");
+    bad("[updates]\ninterval = 169", 2, "interval");
+    bad("[updates]\ncommand = []", 2, "command needs a non-empty command");
+    bad("[updates]\ncommand = [\"\"]", 2, "command needs a non-empty command");
+    bad("[updates]\naction = []", 2, "action needs a non-empty command");
+    bad("[updates]\ncheck = \"yes\"", 2, "invalid type");
+    bad("[updates]\nnotify = true", 2, "unknown field `notify`");
 }
 
 #[test]

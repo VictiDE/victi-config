@@ -48,3 +48,16 @@ transition = 45
 
 [shell]
 host = false
+
+[network]
+agent = false
+
+[bluetooth]
+agent = true
+
+[updates]
+check = true
+interval = 12
+command = ["checkupdates", "--nocolor"]
+aur_command = ["paru", "-Qua"]
+action = ["foot", "-e", "sudo", "pacman", "-Syu"]
