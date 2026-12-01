@@ -26,8 +26,9 @@ pub use schema::features::{
 pub use schema::frames::{FrameButton, FrameButtons, FrameRule, FramesConfig, TiledFrame};
 pub use schema::layout::{Centre, LayoutConfig, LayoutKind, MasterStackConfig, Orientation, SpiralConfig};
 pub use schema::limen::{
-    AccelProfile, ClickMethod, CursorConfig, InputConfig, KeyboardConfig, LimenConfig, MotionConfig, OutputConfig,
-    OutputMode, PointerConfig, Position, RenderConfig, ScrollMethod, TouchpadConfig, Transform, Vrr, XwaylandConfig,
+    AccelProfile, ClickMethod, CursorConfig, Curve, InputConfig, KeyboardConfig, LimenConfig, MotionConfig,
+    OutputConfig, OutputMode, PointerConfig, Position, RenderConfig, ScrollMethod, ShaderSource, ShadersConfig,
+    TouchpadConfig, Transform, Vrr, XwaylandConfig,
 };
 pub use schema::metator::{
     Action, Activation, Binding, Chord, ColumnsConfig, FocusConfig, KeyboardLayout, MetatorConfig, Mode, Modifiers,

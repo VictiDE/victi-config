@@ -78,6 +78,23 @@ spring_stiffness = 800.0
 # 1.0 settles without overshoot, less bounces (0.1 to 5).
 damping_ratio = 1.0
 
+# Windows opening, closing and resizing drawn through a shader of your own
+# (WGSL; the interface is in limen's docs/animation-shaders.md). Each is
+# optional: without one, that animation is the compositor's own. A value is
+# a file (relative to this folder, ~/... or absolute) or the WGSL itself
+# (a value with a newline or a `{`). Off with reduced motion.
+# [motion.shaders]
+# open = "shaders/open.wgsl"
+# close = "shaders/close.wgsl"
+# resize = "shaders/resize.wgsl"
+# How long opening and closing take, in milliseconds (50 to 5000).
+# open_duration = 250
+# close_duration = 200
+# "linear", "ease", "ease-in", "ease-out", "ease-in-out", [x1, y1, x2, y2]
+# (a cubic Bézier), or "spring" (the spring above).
+# open_curve = "ease-out"
+# close_curve = "ease-out"
+
 [render]
 # Part of the name of the GPU to use, or "software". Left out, limen picks.
 # gpu = "software"
