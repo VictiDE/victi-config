@@ -310,7 +310,8 @@ impl Default for NotificationsConfig {
 
 fn terminal<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
     let v = Vec::<String>::deserialize(d)?;
-    if v.first().is_none_or(|p| p.trim().is_empty()) {
+    // Empty: the default terminal. A program named must be a program.
+    if v.first().is_some_and(|p| p.trim().is_empty()) {
         Err(de::Error::custom("terminal needs a non-empty command"))
     } else {
         Ok(v)
@@ -322,7 +323,9 @@ fn terminal<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
 #[serde(default, deny_unknown_fields)]
 pub struct LauncherConfig {
     pub enabled: bool,
-    /// The program and its arguments, for entries that run in a terminal.
+    /// The program and its arguments, for entries that run in a terminal;
+    /// empty, the default terminal (`xdg-terminals.list`, through
+    /// `victi-shell terminal`).
     #[serde(deserialize_with = "terminal")]
     pub terminal: Vec<String>,
 }
@@ -331,7 +334,7 @@ impl Default for LauncherConfig {
     fn default() -> Self {
         LauncherConfig {
             enabled: true,
-            terminal: vec!["foot".to_owned()],
+            terminal: Vec::new(),
         }
     }
 }

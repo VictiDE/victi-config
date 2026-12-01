@@ -26,6 +26,8 @@ victi-config/
       shared.rs  limen.rs  metator.rs  rules.rs  frames.rs  shell.rs  features.rs
     load.rs            read, validate, layer over defaults
     watch.rs           file changes -> a new validated value, or an error
+    xdg/               the freedesktop files: applications, mimeapps.list,
+                       xdg-terminals.list, Exec lines
     migrate.rs         one step per schema version
     error.rs           file, line, what was expected
     bin/victi-config.rs   `check`, `defaults` (later: `migrate`, `schema`)
@@ -382,7 +384,7 @@ The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `lau
 | `max_visible` | 1 to 20 | 5 |
 | `do_not_disturb` | bool: start with do not disturb on (critical popups still show); the shell's switch changes it for the running session only | false |
 | `[launcher]` `enabled` | bool | true |
-| `terminal` | the program and its arguments, a list | `["foot"]` |
+| `terminal` | the program and its arguments, a list; empty: the default terminal (`xdg-terminals.list`, which Settings' Default apps writes), run as `victi-shell terminal` | `[]` |
 | `[dock]` `enabled` | bool | true |
 | `outputs` | `"all"` or a non-empty list of connector names (as `[bar]`) | `"all"` |
 | `pinned` | the programs kept in the dock, in order: desktop file ids (the file name without `.desktop`; a written `.desktop` is dropped), no `/`, no spaces, none twice. The dock's menu and victi-settings write it | `[]` |
@@ -436,6 +438,23 @@ The features (`schema/features.rs`) have the shell's own values as defaults. Fil
 `[night_light]` is `NightLightConfig { enabled, temperature, schedule, from, to, transition }`; `from` and `to` are `TimeOfDay` (hour and minute, `minutes()` since midnight, written `"HH:MM"`). This crate only defines the keys: victi-shell's supervisor reads them and sets the gamma ramps of every output through `wlr-gamma-control` (victi-shell `docs/architecture.md`, "The night light"); what the times mean across midnight and daylight-saving changes is said there. The schedule is fixed times only; sunset and sunrise from a location are not here, on purpose for now.
 
 `[lock]` is `LockConfig { idle_after, monitors_off_after, pam_service, lock_before_sleep, keep_warm }`; `idle_timeout()` gives `idle_after` and `monitors_off_timeout()` gives `monitors_off_after` as an `Option<Duration>`, `None` for 0, and `keep_warm_for()` gives `keep_warm` as a `Duration`. This crate only defines the keys: the launcher (idle and sleep) and `victi-lock` (PAM, idle, the monitors' power) read them. Whether the PAM service file exists is not checked here, since the file is read on the machine that locks.
+
+## The freedesktop files (`xdg`)
+
+`src/xdg/` reads what every program, VictiDE's or not, picks another program by. They are not VictiDE's files and are not validated or watched here: the module reads them when asked, and its writers return a file's new text for the caller to write (Settings, atomically, in `$XDG_CONFIG_HOME`; never a system file).
+
+| | Standard | Files | Used by |
+|---|---|---|---|
+| `Dirs`, `Applications`, `Entry` | Base Directory, Desktop Entry | `applications/` of `$XDG_DATA_HOME` and `$XDG_DATA_DIRS` (folders inside them give ids such as `kde-okular.desktop`); the first entry of an id wins, `Hidden=true` deletes it; installed = `Type=Application`, the program of `Exec` and `TryExec` on the `PATH`; shown = installed, not `NoDisplay`, `OnlyShowIn`/`NotShowIn` against `XDG_CURRENT_DESKTOP` | all below |
+| `mimeapps` | MIME Applications Associations | `$desktop-mimeapps.list` and `mimeapps.list` of `$XDG_CONFIG_HOME`, `$XDG_CONFIG_DIRS`, then of each `applications/` (with `defaults.list` and the folder's `mimeinfo.cache` order) | Settings (Default apps), the shell (a screenshot's Open) |
+| `terminals` | xdg-terminal-exec (proposed) | `$desktop-xdg-terminals.list` and `xdg-terminals.list` of `$XDG_CONFIG_HOME`, `$XDG_CONFIG_DIRS`, `xdg-terminal-exec/` of the data folders; entries in `TerminalEmulator` | Settings, `victi-shell terminal` (metator's Super+Return, the launcher's and dock's `Terminal=true` entries) |
+| `exec` | Desktop Entry, "The Exec key" | — | the shell, Settings |
+
+**The default of a type** is the first entry of the `[Default Applications]` lists, file by file in that order, that is installed; with none, the first association (added associations and the folders' own entries, less removed ones, level by level). The specification also asks that a default be associated with its type; GLib (xdg-desktop-portal's OpenURI, GTK programs) and xdg-utils (`xdg-open`) do not check it, and this module gives their answer, so a link opens in the same program whoever opens it. `tests/xdg.rs` checks the answers against `gio mime` and `xdg-mime query default` on the same folders, when they are installed. The one difference, on purpose: a default whose entry the user deleted (`Hidden=true`) is passed over here; GLib and xdg-utils still name it.
+
+**Writing a default** (`mimeapps::with_default`): every type of the group gets `TYPE=ID;` in `[Default Applications]` (the line replaced where it is, else added after the group's last key, else the group made at the end), the id first in `[Added Associations]` of the types its entry does not list (so it is associated, as the specification asks), and out of `[Removed Associations]` of the group's types. Every other line, comment and blank line keeps its place. A desktop-specific file of the user's (`victi-mimeapps.list`) overrides `mimeapps.list`, so where it names a default of the group already, that line is changed too (`with_default_where_named`); it is never made.
+
+**The terminal** is the first entry the lists name that is installed and a `TerminalEmulator` (its `OnlyShowIn` aside); else foot when installed (VictiDE's terminal before there was a choice), else the first `TerminalEmulator` entry this desktop shows by folder and id, those a list excludes (`-ID`) apart. A command runs in it after `X-TerminalArgExec` (`-e` when the entry does not say). `terminals::with_first` puts an id first in a list, keeping the rest.
 
 ## Open
 
