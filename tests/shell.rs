@@ -317,7 +317,7 @@ fn dock_rules() {
     assert!(d.pinned.is_empty(), "nothing is guessed to be installed");
     assert_eq!(
         (d.icon_size, d.magnification, d.hide),
-        (48, 1.6, DockHide::UnderWindows)
+        (44, 1.4, DockHide::UnderWindows)
     );
     let c = good(
         "[dock]\npinned = [\"foot\", \"org.mozilla.firefox.desktop\"]\nicon_size = 64\nmagnification = 1.0\nhide = \"never\"\noutputs = [\"DP-1\"]\nlauncher_button = false",
