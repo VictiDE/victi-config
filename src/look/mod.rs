@@ -1,0 +1,239 @@
+//! Looks: whole setups of the desktop (victi-session's docs/looks.md).
+//!
+//! * [`manifest`]: `look.toml`, its kinds and their rules;
+//! * [`style`]: a style's values written into the shell's design system;
+//! * [`scan`]: what a look's folder holds and asks for, its content hash;
+//! * [`approvals`]: the person's approvals of looks that run logic;
+//! * [`suggest`]: settings a look offers;
+//! * here: where looks are, finding one by id, the frame palette a look
+//!   gives under the person's own.
+
+pub mod approvals;
+pub mod manifest;
+pub mod scan;
+pub mod style;
+pub mod suggest;
+pub mod version;
+
+use std::path::{Path, PathBuf};
+
+pub use manifest::{DEFAULT_ID, Kind, Manifest, NEVER, REPLACEABLE};
+pub use version::{Level, Range, Version};
+
+use crate::{Color, Palette, Scheme, SharedConfig};
+
+/// Where a look was found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Origin {
+    User,
+    System,
+    /// Not installed: the built-in empty `victi` look.
+    BuiltIn,
+}
+
+impl Origin {
+    pub fn name(self) -> &'static str {
+        match self {
+            Origin::User => "user",
+            Origin::System => "system",
+            Origin::BuiltIn => "built-in",
+        }
+    }
+}
+
+/// A look found on disk (or the built-in default).
+#[derive(Debug, Clone)]
+pub struct Look {
+    pub manifest: Manifest,
+    /// Its folder (`None` for the built-in default).
+    pub dir: Option<PathBuf>,
+    pub origin: Origin,
+}
+
+impl Look {
+    pub fn id(&self) -> &str {
+        &self.manifest.look.id
+    }
+
+    /// VictiDE's own look with nothing in it: "no look".
+    pub fn builtin_default() -> Look {
+        Look {
+            manifest: Manifest::parse(
+                "[look]\nid = \"victi\"\nname = \"VictiDE\"\nversion = \"1.0.0\"\nauthor = \"VictiDE\"\nkind = \"style\"\n",
+            )
+            .expect("the built-in look"),
+            dir: None,
+            origin: Origin::BuiltIn,
+        }
+    }
+
+    /// Reads `dir/look.toml`. The folder's name must be the look's id.
+    pub fn load(dir: &Path, origin: Origin) -> Result<Look, String> {
+        let text = std::fs::read_to_string(dir.join("look.toml")).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let manifest = Manifest::parse(&text)?;
+        let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if name != manifest.look.id {
+            return Err(format!(
+                "{}: its folder is not named after its id \"{}\"",
+                dir.display(),
+                manifest.look.id
+            ));
+        }
+        if origin == Origin::User && manifest::reserved_id(&manifest.look.id) {
+            return Err(format!(
+                "{}: \"{}\" is VictiDE's own id; only the system's folder holds it",
+                dir.display(),
+                manifest.look.id
+            ));
+        }
+        Ok(Look {
+            manifest,
+            dir: Some(dir.to_owned()),
+            origin,
+        })
+    }
+
+    /// Whether it is the default look with nothing to apply.
+    pub fn is_plain(&self) -> bool {
+        self.manifest.look.kind == Kind::Style
+            && self.manifest.style.is_empty()
+            && self.manifest.face == Default::default()
+    }
+}
+
+/// The user's looks folder: `$XDG_DATA_HOME/victi/looks`.
+pub fn user_dir() -> Option<PathBuf> {
+    std::env::var_os("XDG_DATA_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .filter(|h| !h.is_empty())
+                .map(|h| PathBuf::from(h).join(".local/share"))
+        })
+        .map(|d| d.join("victi/looks"))
+}
+
+/// The system's looks folders: `victi/looks` in each of `$XDG_DATA_DIRS`
+/// (`/usr/local/share:/usr/share` without it). `VICTI_LOOKS_SYSTEM`
+/// names them outright (tests, a build tree), separated by `:`.
+pub fn system_dirs() -> Vec<PathBuf> {
+    if let Some(v) = std::env::var_os("VICTI_LOOKS_SYSTEM").filter(|v| !v.is_empty()) {
+        return std::env::split_paths(&v).filter(|p| p.is_absolute()).collect();
+    }
+    let dirs = std::env::var("XDG_DATA_DIRS").ok().filter(|v| !v.is_empty());
+    let dirs = dirs.as_deref().unwrap_or("/usr/local/share:/usr/share");
+    let mut out: Vec<PathBuf> = Vec::new();
+    for d in dirs.split(':').filter(|d| d.starts_with('/')) {
+        let p = PathBuf::from(d).join("victi/looks");
+        if !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    out
+}
+
+/// Finds a look by id: the user's folder first (except for VictiDE's
+/// reserved ids), then the system's. `victi` not installed is the
+/// built-in default.
+pub fn find(id: &str) -> Result<Look, String> {
+    if !manifest::valid_id(id) {
+        return Err(format!("\"{id}\" is not a look id"));
+    }
+    let mut tried: Vec<(PathBuf, Origin)> = Vec::new();
+    if !manifest::reserved_id(id)
+        && let Some(u) = user_dir()
+    {
+        tried.push((u.join(id), Origin::User));
+    }
+    for s in system_dirs() {
+        tried.push((s.join(id), Origin::System));
+    }
+    for (dir, origin) in tried {
+        if dir.join("look.toml").is_file() {
+            return Look::load(&dir, origin);
+        }
+    }
+    if id == DEFAULT_ID {
+        return Ok(Look::builtin_default());
+    }
+    Err(format!("no look \"{id}\" is installed"))
+}
+
+/// Every installed look (the user's shadowing the system's of the same id),
+/// and those that could not be read, with why. The default is always listed.
+pub fn list() -> (Vec<Look>, Vec<(PathBuf, String)>) {
+    let mut looks: Vec<Look> = Vec::new();
+    let mut bad = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    let mut folders: Vec<(PathBuf, Origin)> = Vec::new();
+    if let Some(u) = user_dir() {
+        folders.push((u, Origin::User));
+    }
+    for s in system_dirs() {
+        folders.push((s, Origin::System));
+    }
+    for (folder, origin) in folders {
+        let Ok(rd) = std::fs::read_dir(&folder) else { continue };
+        let mut dirs: Vec<PathBuf> = rd
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.join("look.toml").is_file())
+            .collect();
+        dirs.sort();
+        for d in dirs {
+            let name = d.file_name().and_then(|n| n.to_str()).unwrap_or("").to_owned();
+            if name.contains(".new") || name.ends_with(".old") || seen.contains(&name) {
+                continue;
+            }
+            match Look::load(&d, origin) {
+                Ok(l) => {
+                    seen.insert(name);
+                    looks.push(l);
+                }
+                Err(e) => bad.push((d, e)),
+            }
+        }
+    }
+    if !seen.contains(DEFAULT_ID) {
+        looks.push(Look::builtin_default());
+    }
+    looks.sort_by(|a, b| {
+        (a.id() != DEFAULT_ID, a.manifest.look.name.to_lowercase())
+            .cmp(&(b.id() != DEFAULT_ID, b.manifest.look.name.to_lowercase()))
+    });
+    (looks, bad)
+}
+
+/// The frame palette in effect: the look's (for the scheme), with every
+/// colour victi.toml `[theme.palette]` sets over it.
+pub fn effective_palette(look: &Manifest, shared: &SharedConfig) -> Palette {
+    look_palette(look, shared.appearance.scheme).under(&shared.theme.palette)
+}
+
+/// The look's own frame palette for a scheme.
+pub fn look_palette(look: &Manifest, scheme: Scheme) -> Palette {
+    let mut p = Palette::default();
+    for (name, c) in &look.style.palette {
+        let v = if scheme == Scheme::Light { c.light() } else { c.dark() };
+        if let Ok(color) = v.parse::<Color>() {
+            p.set(name, Some(color));
+        }
+    }
+    p
+}
+
+/// The colours of the look's palette victi.toml does not set: what a
+/// shell pushes to metator with `set-palette`.
+pub fn palette_to_push(look: &Manifest, shared: &SharedConfig) -> Vec<(&'static str, Color)> {
+    let own = look_palette(look, shared.appearance.scheme);
+    Palette::NAMES
+        .iter()
+        .filter(|n| shared.theme.palette.get(n).is_none())
+        .filter_map(|n| own.get(n).map(|c| (*n, c)))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;

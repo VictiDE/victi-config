@@ -185,6 +185,35 @@ pub struct Theme {
     pub palette: Palette,
 }
 
+/// The `[look]` table: which look the desktop wears (victi-session's
+/// docs/looks.md). `victi`, the default, is VictiDE's own.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct LookConfig {
+    /// A look's id: a slug or reverse-DNS (`victi-classic`, `org.example.aurora`).
+    #[serde(deserialize_with = "look_id")]
+    pub id: String,
+}
+
+impl Default for LookConfig {
+    fn default() -> Self {
+        LookConfig {
+            id: crate::look::DEFAULT_ID.to_owned(),
+        }
+    }
+}
+
+fn look_id<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    let v = String::deserialize(d)?;
+    if crate::look::manifest::valid_id(&v) {
+        Ok(v)
+    } else {
+        Err(de::Error::custom(format!(
+            "look id \"{v}\": lower-case letters, digits and '-' in dot-separated parts, at most 64 bytes"
+        )))
+    }
+}
+
 /// The whole of `victi.toml`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -194,6 +223,8 @@ pub struct SharedConfig {
     pub appearance: Appearance,
     /// The window frames' palette.
     pub theme: Theme,
+    /// The look.
+    pub look: LookConfig,
 }
 
 impl Default for SharedConfig {
@@ -202,6 +233,7 @@ impl Default for SharedConfig {
             version: super::default_version(),
             appearance: Appearance::default(),
             theme: Theme::default(),
+            look: LookConfig::default(),
         }
     }
 }

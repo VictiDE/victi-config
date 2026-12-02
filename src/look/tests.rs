@@ -1,0 +1,409 @@
+//! Manifests, the kinds' rules, the scan, finding looks.
+
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+
+use super::scan::check_dir;
+use super::*;
+
+const STYLE: &str = r##"
+[look]
+id = "victi-classic"
+name = "Victi Classic"
+version = "1.0.0"
+author = "VictiDE"
+licence = "GPL-3.0-only"
+kind = "style"
+previews = ["previews/dark.png"]
+
+[requires]
+victide = ">=0.3.0"
+language = "0.9"
+
+[style.tokens]
+radius_island = 4
+bar_strip = 1
+
+[style.glass]
+tint_island_on = "48%"
+
+[style.colors]
+fg = { dark = "#f4f6f8", light = "#101317" }
+
+[style.palette]
+border_active = "#7aa2f7"
+surface = { dark = "#101418", light = "#eef1f5" }
+
+[style.motion]
+spring_stiffness = 900.0
+open = "shaders/open.wgsl"
+
+[[suggest]]
+file = "shell.toml"
+key = "bar.position"
+value = "bottom"
+why = "the strip sits at the bottom"
+"##;
+
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
+
+fn write(dir: &Path, rel: &str, bytes: &[u8]) {
+    let p = dir.join(rel);
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(p, bytes).unwrap();
+}
+
+fn style_dir(root: &Path) -> std::path::PathBuf {
+    let d = root.join("victi-classic");
+    write(&d, "look.toml", STYLE.as_bytes());
+    write(&d, "previews/dark.png", PNG);
+    write(
+        &d,
+        "shaders/open.wgsl",
+        b"fn open_color(c: vec2<f32>, a: WindowAnim) -> vec4<f32> { return window_picture(c); }\n",
+    );
+    write(&d, "README.md", b"Victi Classic\n");
+    d
+}
+
+fn parts_manifest(extra: &str) -> String {
+    format!(
+        r#"
+[look]
+id = "aurora"
+name = "Aurora"
+version = "1.0.0"
+kind = "parts"
+
+[parts.bar]
+scene = "bar/bar.scn"
+services = ["clock", "audio"]
+run = ["date"]
+{extra}
+"#
+    )
+}
+
+fn parts_dir(root: &Path, extra: &str, scene: &str, luau: &str) -> std::path::PathBuf {
+    let d = root.join("aurora");
+    write(&d, "look.toml", parts_manifest(extra).as_bytes());
+    write(&d, "bar/bar.scn", scene.as_bytes());
+    write(&d, "bar/bar.luau", luau.as_bytes());
+    d
+}
+
+#[test]
+fn a_style_manifest_reads() {
+    let m = Manifest::parse(STYLE).unwrap();
+    assert_eq!(m.look.kind, Kind::Style);
+    assert_eq!(m.version(), Version(1, 0, 0));
+    assert!(m.unmet(Version(0, 3, 0), Some(Level(0, 9))).is_none());
+    assert_eq!(
+        m.unmet(Version(0, 2, 4), None).as_deref(),
+        Some("needs VictiDE 0.3.0 or newer")
+    );
+    assert!(
+        m.unmet(Version(0, 3, 0), Some(Level(0, 8)))
+            .unwrap()
+            .contains("scene language 0.9")
+    );
+    let o = style::overrides(&m.style).unwrap();
+    assert_eq!(o["lib/theme.scn"]["fg_dark"], style::Literal::Color("#f4f6f8".into()));
+    assert_eq!(o["lib/theme.scn"]["fg_light"], style::Literal::Color("#101317".into()));
+    assert_eq!(o["lib/glass.scn"]["tint_island_on"], style::Literal::Percent(48.0));
+}
+
+#[test]
+fn manifests_are_refused_for_what_they_get_wrong() {
+    let bad = |from: &str, to: &str| Manifest::parse(&STYLE.replace(from, to)).unwrap_err();
+    assert!(bad("id = \"victi-classic\"", "id = \"Victi Classic\"").contains("look.id"));
+    assert!(bad("id = \"victi-classic\"", "id = \"../etc\"").contains("look.id"));
+    assert!(bad("version = \"1.0.0\"", "version = \"one\"").contains("look.version"));
+    assert!(bad("kind = \"style\"", "kind = \"theme\"").contains("look.toml"));
+    assert!(bad("radius_island = 4", "radius_island = true").contains("style.tokens.radius_island"));
+    assert!(bad("radius_island = 4", "\"radius island\" = 4").contains("not a name"));
+    assert!(bad("tint_island_on = \"48%\"", "tint_island_on = \"if(a, 1, 2)\"").contains("tint_island_on"));
+    assert!(bad("fg = {", "gradient = {").contains("not a colour role"));
+    assert!(bad("border_active = \"#7aa2f7\"", "border_active = \"blue\"").contains("style.palette"));
+    assert!(bad("spring_stiffness = 900.0", "spring_stiffness = 1.0").contains("spring_stiffness"));
+    assert!(bad("open = \"shaders/open.wgsl\"", "open = \"/etc/shadow\"").contains("inside the look"));
+    assert!(bad("open = \"shaders/open.wgsl\"", "open = \"../x.wgsl\"").contains("inside the look"));
+    assert!(bad("value = \"bottom\"", "value = \"sideways\"").contains("suggest"));
+    assert!(bad("file = \"shell.toml\"", "file = \"/etc/passwd\"").contains("suggest"));
+    assert!(bad("[requires]", "[requires]\nno_such = 1").contains("look.toml"));
+    assert!(bad("[style.tokens]", "post_install = \"rm -rf ~\"\n[style.tokens]").contains("look.toml"));
+    assert!(bad("victide = \">=0.3.0\"", "victide = \"newest\"").contains("victide"));
+}
+
+#[test]
+fn the_lock_and_the_dialogs_are_never_replaced() {
+    for name in ["lock", "greeter", "polkit", "netagent", "portal"] {
+        let text = parts_manifest("").replace("[parts.bar]", &format!("[parts.{name}]"));
+        let e = Manifest::parse(&text).unwrap_err();
+        assert!(e.contains("no look may replace"), "{name}: {e}");
+    }
+    let e = Manifest::parse(&parts_manifest("").replace("[parts.bar]", "[parts.taskbar]")).unwrap_err();
+    assert!(e.contains("not a part of the shell"), "{e}");
+    for s in [
+        "polkit",
+        "polkit.*",
+        "netagent.*",
+        "auth",
+        "pairing",
+        "say:victi-lock",
+        "say:*",
+    ] {
+        let text = parts_manifest("").replace("\"clock\", \"audio\"", &format!("\"clock\", \"{s}\""));
+        assert!(Manifest::parse(&text).unwrap_err().contains("never granted"), "{s}");
+    }
+    let shell = "[look]\nid = \"vitreus\"\nname = \"V\"\nversion = \"1.0.0\"\nkind = \"shell\"\n[shell]\nentry = \"v.plm\"\nkeep = [\"lock\"]\n";
+    assert!(Manifest::parse(shell).unwrap_err().contains("shell.keep"));
+}
+
+#[test]
+fn kinds_hold_what_they_may() {
+    let style_with_parts = format!("{STYLE}\n[parts.bar]\nscene = \"bar/bar.scn\"\n");
+    assert!(
+        Manifest::parse(&style_with_parts)
+            .unwrap_err()
+            .contains("style look has no [parts]")
+    );
+    let empty_parts = "[look]\nid = \"a\"\nname = \"A\"\nversion = \"1.0.0\"\nkind = \"parts\"\n";
+    assert!(Manifest::parse(empty_parts).unwrap_err().contains("at least one part"));
+    let shell = "[look]\nid = \"vitreus\"\nname = \"Vitreus\"\nversion = \"1.0.0\"\nkind = \"shell\"\n[shell]\nentry = \"vitreus.plm\"\nsatellites = [\"lockscreen/lockscreen.plm\"]\nautostart = [[\"bin/vitreus-keep\", \"x.plm\"]]\nkeep = [\"notifications\"]\n[shell.suggest]\nfixed_workspaces = 10\n";
+    let m = Manifest::parse(shell).unwrap();
+    assert!(m.shell.as_ref().unwrap().keep.contains(&"notifications".to_owned()));
+    assert!(
+        Manifest::parse(&shell.replace("bin/vitreus-keep", "/usr/bin/rm"))
+            .unwrap_err()
+            .contains("autostart")
+    );
+}
+
+#[test]
+fn a_style_folder_holds_no_logic() {
+    let root = tempfile::tempdir().unwrap();
+    let d = style_dir(root.path());
+    let m = Manifest::parse(STYLE).unwrap();
+    let f = check_dir(&d, &m).unwrap();
+    assert!(f.asks.is_empty());
+    assert_eq!(f.hash.len(), 64);
+
+    write(&d, "logic.luau", b"run(\"curl\", {\"x\"})\n");
+    assert!(check_dir(&d, &m).unwrap_err().contains("logic in a style"));
+    std::fs::remove_file(d.join("logic.luau")).unwrap();
+
+    write(&d, "bar.scn", b"scene X {}\n");
+    assert!(check_dir(&d, &m).unwrap_err().contains("a scene in a style"));
+    std::fs::remove_file(d.join("bar.scn")).unwrap();
+
+    write(&d, "tool", b"#!/bin/sh\n");
+    std::fs::set_permissions(d.join("tool"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(check_dir(&d, &m).unwrap_err().contains("executable"));
+    std::fs::remove_file(d.join("tool")).unwrap();
+
+    write(&d, "previews/dark.png", b"not a picture");
+    assert!(check_dir(&d, &m).unwrap_err().contains("not a PNG"));
+    write(&d, "previews/dark.png", PNG);
+
+    std::os::unix::fs::symlink("/etc/passwd", d.join("README")).unwrap();
+    assert!(check_dir(&d, &m).unwrap_err().contains("symbolic link"));
+    std::fs::remove_file(d.join("README")).unwrap();
+
+    std::fs::remove_file(d.join("shaders/open.wgsl")).unwrap();
+    assert!(check_dir(&d, &m).unwrap_err().contains("is not in the look"));
+}
+
+#[test]
+fn the_hash_follows_content_and_the_executable_bit() {
+    let root = tempfile::tempdir().unwrap();
+    let d = style_dir(root.path());
+    let m = Manifest::parse(STYLE).unwrap();
+    let a = check_dir(&d, &m).unwrap().hash;
+    write(&d, "README.md", b"Victi Classic!\n");
+    let b = check_dir(&d, &m).unwrap().hash;
+    assert_ne!(a, b);
+    write(&d, "files.sha256", b"anything\n");
+    assert_eq!(
+        check_dir(&d, &m).unwrap().hash,
+        b,
+        "the package's own files are not content"
+    );
+}
+
+#[test]
+fn what_a_parts_look_asks_is_found_and_must_be_declared() {
+    let root = tempfile::tempdir().unwrap();
+    let scene = "scene Bar {\n permissions { services: \"clock\", \"audio\"; run: \"date\" }\n}\n";
+    let d = parts_dir(root.path(), "", scene, "run(\"date\", {\"+%H\"}, f)\nspawn(\"date\")\n");
+    let m = Manifest::parse(&parts_manifest("")).unwrap();
+    let f = check_dir(&d, &m).unwrap();
+    assert!(f.asks.programs.contains("date"));
+    assert!(!f.asks.network());
+    assert!(f.asks.lines().contains("service bar audio"));
+
+    // A scene asking more than its part declares.
+    let d = parts_dir(
+        root.path(),
+        "",
+        &scene.replace("\"audio\"", "\"audio\", \"tray.*\""),
+        "",
+    );
+    assert!(check_dir(&d, &m).unwrap_err().contains("does not declare"));
+
+    // The network, found and not declared; then declared.
+    let d = parts_dir(root.path(), "", scene, "run(\"curl\", {\"https://x\"}, f)\n");
+    let e = check_dir(&d, &m).unwrap_err();
+    assert!(e.contains("does not use the network, but runs curl"), "{e}");
+    let m2 = Manifest::parse(&parts_manifest("network = true\nwhy = \"weather\"")).unwrap();
+    let f = check_dir(&d, &m2).unwrap();
+    assert!(f.asks.network_programs.contains("curl"));
+    assert!(
+        f.asks
+            .describe()
+            .iter()
+            .any(|l| l.contains("curl (reaches the network)"))
+    );
+
+    // Never granted, even if declared somewhere else.
+    let d = parts_dir(root.path(), "", &scene.replace("\"audio\"", "\"polkit.*\""), "");
+    assert!(check_dir(&d, &m).unwrap_err().contains("never granted"));
+
+    // An interpreter.
+    let d = parts_dir(root.path(), "", scene, "run(\"sh\", {\"-c\", x})\n");
+    let f = check_dir(&d, &m).unwrap();
+    assert!(f.asks.interpreters.contains("sh"));
+}
+
+#[test]
+fn a_shells_programs_are_listed_loudly() {
+    let root = tempfile::tempdir().unwrap();
+    let d = root.path().join("vitreus");
+    let text = "[look]\nid = \"vitreus\"\nname = \"Vitreus\"\nversion = \"1.0.0\"\nkind = \"shell\"\n[shell]\nentry = \"vitreus.plm\"\nnetwork = true\nservices = [\"clock\"]\n";
+    write(&d, "look.toml", text.as_bytes());
+    write(&d, "vitreus.plm", b"scene V { permissions { services: \"clock\" } }\n");
+    write(&d, "bin/vitreus-weather", b"#!/bin/sh\ncurl -s https://wttr.in\n");
+    std::fs::set_permissions(d.join("bin/vitreus-weather"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let m = Manifest::parse(text).unwrap();
+    let f = check_dir(&d, &m).unwrap();
+    assert!(f.asks.bin.contains("bin/vitreus-weather"));
+    assert!(f.asks.network_programs.contains("curl"));
+    assert!(
+        f.asks
+            .describe()
+            .iter()
+            .any(|l| l.contains("runs its own programs with your rights"))
+    );
+    // Executables outside bin/ are refused even in a shell.
+    write(&d, "tool", b"#!/bin/sh\n");
+    std::fs::set_permissions(d.join("tool"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(check_dir(&d, &m).unwrap_err().contains("executable"));
+}
+
+#[test]
+fn faces_are_layout_and_style_only() {
+    assert!(scan::check_face("scene Lock { text clock { at: 1, 2 } }\n", "f.scn").is_ok());
+    assert!(scan::check_face("scene Lock { permissions { services: \"auth\" } }", "f.scn").is_err());
+    assert!(scan::check_face("scene Lock { service clock as c { time: text } }", "f.scn").is_err());
+    assert!(scan::check_face("import \"/etc/x.scn\"\nscene Lock {}", "f.scn").is_err());
+    assert!(scan::check_face("import \"../../x.scn\"\nscene Lock {}", "f.scn").is_err());
+    assert!(scan::check_face("import \"../lib/tokens.scn\"\nscene Lock {}", "f.scn").is_ok());
+}
+
+#[test]
+fn looks_are_found_by_id_the_users_first_but_never_for_victis_own() {
+    let root = tempfile::tempdir().unwrap();
+    let user = root.path().join("data/victi/looks");
+    let system = root.path().join("sys");
+    // A user's "victi-classic" must not pass for VictiDE's.
+    style_dir(&user);
+    style_dir(&system);
+    let aurora_text = STYLE.replace("victi-classic", "aurora");
+    write(&user.join("aurora"), "look.toml", aurora_text.as_bytes());
+    let _env = EnvGuard::set(&[
+        ("XDG_DATA_HOME", root.path().join("data").to_str().unwrap()),
+        ("VICTI_LOOKS_SYSTEM", system.to_str().unwrap()),
+    ]);
+    let classic = find("victi-classic").unwrap();
+    assert_eq!(classic.origin, Origin::System);
+    let a = find("aurora").unwrap();
+    assert_eq!(a.origin, Origin::User);
+    assert_eq!(find("victi").unwrap().origin, Origin::BuiltIn);
+    assert!(find("nope").is_err());
+    assert!(find("../x").is_err());
+    let (looks, bad) = list();
+    let ids: Vec<&str> = looks.iter().map(Look::id).collect();
+    assert_eq!(ids[0], "victi");
+    assert!(ids.contains(&"aurora") && ids.contains(&"victi-classic"));
+    assert!(
+        bad.iter()
+            .any(|(p, e)| p.starts_with(&user) && e.contains("VictiDE's own id"))
+    );
+}
+
+#[test]
+fn the_frame_palette_lies_under_the_persons_own() {
+    let m = Manifest::parse(STYLE).unwrap();
+    let mut shared = crate::SharedConfig::default();
+    let push = palette_to_push(&m, &shared);
+    assert!(push.contains(&("border_active", "#7aa2f7".parse().unwrap())));
+    assert!(push.contains(&("surface", "#101418".parse().unwrap())));
+    shared.theme.palette.border_active = Some("#ff0000".parse().unwrap());
+    shared.appearance.scheme = crate::Scheme::Light;
+    let push = palette_to_push(&m, &shared);
+    assert!(
+        !push.iter().any(|(n, _)| *n == "border_active"),
+        "the person's colour wins"
+    );
+    assert!(push.contains(&("surface", "#eef1f5".parse().unwrap())));
+    assert_eq!(
+        effective_palette(&m, &shared).border_active,
+        Some("#ff0000".parse().unwrap())
+    );
+}
+
+#[test]
+fn victi_toml_names_the_look() {
+    let c =
+        crate::load_str::<crate::SharedConfig>(Path::new("victi.toml"), "[look]\nid = \"victi-classic\"\n").unwrap();
+    assert_eq!(c.look.id, "victi-classic");
+    assert_eq!(crate::SharedConfig::default().look.id, "victi");
+    assert!(crate::load_str::<crate::SharedConfig>(Path::new("victi.toml"), "[look]\nid = \"A B\"\n").is_err());
+    assert!(crate::load_str::<crate::SharedConfig>(Path::new("victi.toml"), "[look]\nname = \"x\"\n").is_err());
+}
+
+/// Sets environment variables for one test at a time (they are the
+/// process's), and puts them back.
+pub(crate) struct EnvGuard {
+    old: Vec<(String, Option<std::ffi::OsString>)>,
+    _lock: std::sync::MutexGuard<'static, ()>,
+}
+
+static ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+impl EnvGuard {
+    pub(crate) fn set(vars: &[(&str, &str)]) -> EnvGuard {
+        let lock = ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let mut old = Vec::new();
+        for (k, v) in vars {
+            old.push(((*k).to_owned(), std::env::var_os(k)));
+            // SAFETY: tests that change the environment hold ENV.
+            unsafe { std::env::set_var(k, v) };
+        }
+        EnvGuard { old, _lock: lock }
+    }
+}
+
+impl Drop for EnvGuard {
+    fn drop(&mut self) {
+        for (k, v) in self.old.drain(..) {
+            // SAFETY: as in `set`.
+            unsafe {
+                match v {
+                    Some(v) => std::env::set_var(&k, v),
+                    None => std::env::remove_var(&k),
+                }
+            }
+        }
+    }
+}

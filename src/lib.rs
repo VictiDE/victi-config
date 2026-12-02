@@ -9,9 +9,12 @@
 //! * [`xdg`] reads the freedesktop.org files every program picks another
 //!   by: the installed applications, the default application of a type
 //!   (`mimeapps.list`) and the default terminal (`xdg-terminals.list`).
+//! * [`look`] reads looks: their manifests, what they hold and ask for,
+//!   and a style's values written into the shell's scenes.
 
 pub mod error;
 pub mod load;
+pub mod look;
 pub mod migrate;
 pub mod schema;
 pub mod watch;
@@ -39,7 +42,7 @@ pub use schema::metator::{
     PointerAction, PointerBinding, PointerButton, PointerChord, SizeChange,
 };
 pub use schema::rules::{Pattern, Rule, RulePosition, WindowSize};
-pub use schema::shared::{Appearance, Color, Palette, Scheme, SharedConfig, Theme};
+pub use schema::shared::{Appearance, Color, LookConfig, Palette, Scheme, SharedConfig, Theme};
 pub use schema::shell::{
     BUILTIN_COMPONENTS, BarConfig, BarModule, BarOutputs, BarPosition, ClockConfig, ComponentConfig, ComponentName,
     Corner, DockConfig, DockHide, FilesConfig, LauncherConfig, LockConfig, NotificationsConfig, ShellConfig,

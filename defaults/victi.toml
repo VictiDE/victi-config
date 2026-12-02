@@ -29,3 +29,9 @@ high_contrast = false
 # accent = "#5b8def"           # the shown tab of a tabbed column
 # accent2 = "#9a7bf0"          # the other tabs
 # urgent = "#f2b84b"           # a window that asks for attention
+
+# The look: a whole setup of the desktop (Settings, Appearance, Look).
+# "victi" is VictiDE's own. Your own settings (above, and in the other
+# files) stay yours and lie over the look's.
+[look]
+id = "victi"
