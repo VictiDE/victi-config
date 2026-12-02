@@ -26,6 +26,6 @@ high_contrast = false
 # text = "#eef0f3"             # the title and the buttons' glyphs
 # border_active = "#5b8def"    # the outline of the focused window
 # border_inactive = "#3b4048"  # the outline of the others
-# accent = "#5b8def"           # the shown tab, a hovered button
+# accent = "#5b8def"           # the shown tab of a tabbed column
 # accent2 = "#9a7bf0"          # the other tabs
 # urgent = "#f2b84b"           # a window that asks for attention

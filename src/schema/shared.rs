@@ -112,7 +112,7 @@ pub struct Palette {
     /// The outline of the other windows.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub border_inactive: Option<Color>,
-    /// Lit things: the shown tab, a hovered button.
+    /// Lit things: the shown tab of a tabbed column.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub accent: Option<Color>,
     /// The second hue: the tabs that are not shown.
