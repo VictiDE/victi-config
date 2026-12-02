@@ -1842,6 +1842,8 @@ pub struct MetatorConfig {
     pub stacking: StackingConfig,
     /// Named workspaces, in the order written (the first is topmost).
     pub workspaces: Vec<WorkspaceConfig>,
+    /// A fixed set of numbered workspaces (0: dynamic workspaces).
+    pub fixed_workspaces: super::workspaces::FixedWorkspacesConfig,
     pub bindings: Vec<Binding>,
     pub focus: FocusConfig,
     pub pointer_bindings: Vec<PointerBinding>,
@@ -2015,6 +2017,7 @@ impl Default for MetatorConfig {
             layout: LayoutConfig::default(),
             stacking: StackingConfig::default(),
             workspaces: Vec::new(),
+            fixed_workspaces: Default::default(),
             bindings: vec![
                 Binding::builtin("Super+Q", CloseWindow),
                 Binding::builtin("Super+Left", FocusLeft),

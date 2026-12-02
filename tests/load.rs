@@ -279,3 +279,29 @@ fn the_default_bindings_include_the_shell_and_the_lock() {
     // The default terminal (xdg-terminals.list), through the shell.
     assert_eq!(spawn("Super+Return"), ["victi-shell", "terminal"]);
 }
+
+#[test]
+fn the_frames_palette_is_read_and_layered() {
+    let c: SharedConfig = load_str(
+        Path::new("victi.toml"),
+        "[theme.palette]\nsurface = \"#101214\"\nborder_active = \"#ff8800\"\n",
+    )
+    .unwrap();
+    let p = c.theme.palette;
+    assert_eq!(p.surface, Some(Color::rgb(0x10, 0x12, 0x14)));
+    assert_eq!(p.get("border_active"), Some(Color::rgb(0xff, 0x88, 0x00)));
+    assert_eq!(p.text, None, "an unset colour takes the scheme's");
+    // A pushed palette goes over the file's, colour by colour.
+    let mut pushed = Palette::default();
+    assert!(pushed.set("text", Some(Color::rgb(1, 2, 3))));
+    assert!(pushed.set("surface", Some(Color::rgb(4, 5, 6))));
+    assert!(!pushed.set("glow", None));
+    let both = p.under(&pushed);
+    assert_eq!(both.surface, Some(Color::rgb(4, 5, 6)));
+    assert_eq!(both.text, Some(Color::rgb(1, 2, 3)));
+    assert_eq!(both.border_active, Some(Color::rgb(0xff, 0x88, 0x00)));
+    let e = load_str::<SharedConfig>(Path::new("victi.toml"), "[theme.palette]\nshadow = \"#000000\"\n").unwrap_err();
+    assert_eq!(e.line, Some(2), "{e}");
+    let e = load_str::<SharedConfig>(Path::new("victi.toml"), "[theme.palette]\ntext = \"white\"\n").unwrap_err();
+    assert!(e.message.contains("#rrggbb"), "{e}");
+}
