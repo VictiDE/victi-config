@@ -1,3 +1,8 @@
+// The same file in every VictiDE program: never reformatted here (see its head).
+#[rustfmt::skip]
+#[path = "../victi_version.rs"]
+mod victi_version;
+
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -6,6 +11,7 @@ use victi_config::{
 };
 
 const USAGE: &str = "usage:
+  victi-config --version         VictiDE's version and the revision this was built from
   victi-config check [FILE...]   validate files (default: the files in the config directory)
   victi-config defaults <name>   print a default file; name is victi, metator, limen or shell";
 
@@ -32,6 +38,10 @@ fn check_one(path: &Path) -> Result<Vec<String>, ConfigError> {
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
+        Some("--version") => {
+            println!("{}", victi_version::line("victi-config"));
+            ExitCode::SUCCESS
+        }
         Some("check") => {
             let mut files: Vec<PathBuf> = args.map(PathBuf::from).collect();
             if files.is_empty() {
