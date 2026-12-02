@@ -159,6 +159,30 @@ impl Default for SpiralConfig {
     }
 }
 
+/// The most room `[layout.struts]` keeps on one side, in logical pixels.
+pub const MAX_STRUT: u32 = 2048;
+
+fn strut<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    super::ranged_int(d, "a strut", 0, MAX_STRUT)
+}
+
+/// The `[layout.struts]` table: room kept free at each side of every
+/// output, in logical pixels, beside what panels reserve (their exclusive
+/// zones): windows are laid out in what is left. 0 to 2048 each; a shell
+/// can ask for more of its own while it runs (metator's `set-struts`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct StrutsConfig {
+    #[serde(deserialize_with = "strut")]
+    pub left: u32,
+    #[serde(deserialize_with = "strut")]
+    pub top: u32,
+    #[serde(deserialize_with = "strut")]
+    pub right: u32,
+    #[serde(deserialize_with = "strut")]
+    pub bottom: u32,
+}
+
 /// The `[layout]` table: tiling mode's layouts.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -174,6 +198,8 @@ pub struct LayoutConfig {
     pub cycle: Vec<LayoutKind>,
     pub master_stack: MasterStackConfig,
     pub spiral: SpiralConfig,
+    /// Room kept free at the sides of every output, in every mode.
+    pub struts: StrutsConfig,
 }
 
 impl Default for LayoutConfig {
@@ -183,6 +209,7 @@ impl Default for LayoutConfig {
             cycle: LayoutKind::TILING.to_vec(),
             master_stack: MasterStackConfig::default(),
             spiral: SpiralConfig::default(),
+            struts: StrutsConfig::default(),
         }
     }
 }

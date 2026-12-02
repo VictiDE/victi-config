@@ -64,6 +64,15 @@ orientation = "left"
 # Each split's share for the window it gives (0.1 to 0.9).
 ratio = 0.5
 
+# Room kept free at each side of every output, in logical pixels (0 to 2048),
+# in every mode, beside what panels reserve: windows are laid out in what is
+# left. A shell can ask for more while it runs (metator's set-struts).
+[layout.struts]
+left = 0
+top = 0
+right = 0
+bottom = 0
+
 # Free windows: stacking mode and floating windows.
 [stacking]
 # Snapping by dragging a window against an edge of its output: the left and
@@ -85,10 +94,23 @@ remember = true
 # "~/.local/state/victi/metator-windows.json". Empty: in memory only.
 state_file = ""
 
+# A fixed set of numbered workspaces instead of dynamic ones. 0 keeps them
+# dynamic: each output has its own, an empty one is always at the end, and an
+# empty one goes once you leave it. N (1 to 99) gives the desktop exactly N
+# workspaces, numbered 1 to N across all outputs (as Hyprland numbers them):
+# each lives on one output, a new output takes the lowest-numbered empty one no
+# output shows, empty ones stay, and focus-workspace N always shows workspace
+# N where it is. (This table is not [workspaces]: that name is the list of
+# named workspaces below.)
+[fixed_workspaces]
+count = 0
+
 # Named workspaces: none by default. Each [[workspaces]] is made at the top of
 # its output, in the order written, and stays when it is empty. focus-workspace
 # shows one by its name (workspace = "web"). A name is a word, not a number,
-# and is used once.
+# and is used once. With [fixed_workspaces], they name the numbered
+# workspaces in order instead (the first names workspace 1) and output is not
+# used.
 #
 # [[workspaces]]
 # name = "web"

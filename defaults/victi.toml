@@ -17,3 +17,15 @@ font_size = 11.0
 reduced_motion = false
 # Opaque materials and stronger contrast.
 high_contrast = false
+
+# The window frames' colours, each "#rrggbb". One left out (all are, by
+# default) takes what scheme and accent above give. A shell that themes
+# itself can push a palette of its own while it runs, over this one.
+[theme.palette]
+# surface = "#1b1d21"          # the frame's body
+# text = "#eef0f3"             # the title and the buttons' glyphs
+# border_active = "#5b8def"    # the outline of the focused window
+# border_inactive = "#3b4048"  # the outline of the others
+# accent = "#5b8def"           # the shown tab of a tabbed column
+# accent2 = "#9a7bf0"          # the other tabs
+# urgent = "#f2b84b"           # a window that asks for attention

@@ -26,7 +26,9 @@ pub use schema::features::{
     TimeOfDay, UpdatesConfig, WallpaperConfig, WallpaperFit, WallpaperMode, WallpaperOutput,
 };
 pub use schema::frames::{FrameButton, FrameButtons, FrameRule, FramesConfig, TiledFrame};
-pub use schema::layout::{Centre, LayoutConfig, LayoutKind, MasterStackConfig, Orientation, SpiralConfig};
+pub use schema::layout::{
+    Centre, LayoutConfig, LayoutKind, MAX_STRUT, MasterStackConfig, Orientation, SpiralConfig, StrutsConfig,
+};
 pub use schema::limen::{
     AccelProfile, ClickMethod, CursorConfig, Curve, InputConfig, KeyboardConfig, LimenConfig, MotionConfig,
     OutputConfig, OutputMode, PointerConfig, Position, RenderConfig, ScrollMethod, ShaderSource, ShadersConfig,
@@ -37,13 +39,13 @@ pub use schema::metator::{
     PointerAction, PointerBinding, PointerButton, PointerChord, SizeChange,
 };
 pub use schema::rules::{Pattern, Rule, RulePosition, WindowSize};
-pub use schema::shared::{Appearance, Color, Scheme, SharedConfig};
+pub use schema::shared::{Appearance, Color, Palette, Scheme, SharedConfig, Theme};
 pub use schema::shell::{
     BUILTIN_COMPONENTS, BarConfig, BarModule, BarOutputs, BarPosition, ClockConfig, ComponentConfig, ComponentName,
     Corner, DockConfig, DockHide, FilesConfig, LauncherConfig, LockConfig, NotificationsConfig, ShellConfig,
 };
 pub use schema::widgets::{WeatherConfig, WeatherUnits, WidgetItem, WidgetOption, WidgetSize, WidgetsConfig};
-pub use schema::workspaces::{SnapZone, StackingConfig, WorkspaceConfig};
+pub use schema::workspaces::{FixedWorkspacesConfig, MAX_FIXED_WORKSPACES, SnapZone, StackingConfig, WorkspaceConfig};
 pub use watch::{ConfigEvent, WatchHandle, watch, watch_channel, watch_with};
 
 /// The schema version this crate reads and writes.

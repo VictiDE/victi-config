@@ -70,7 +70,11 @@ font = "Inter"
 font_size = 11.0         # points, 6 to 96
 reduced_motion = false
 high_contrast = false
+[theme.palette]          # the window frames' colours, each optional: "#rrggbb"
+surface = "#1b1d21"      # also text, border_active, border_inactive, accent, accent2, urgent
 ```
+
+`[theme.palette]` (`SharedConfig.theme.palette`, a `Palette`) colours metator's window frames: `surface`, `text`, `border_active`, `border_inactive`, `accent`, `accent2`, `urgent`, each `Option<Color>`; one not set takes what `scheme` and `accent` give, so the empty palette (the default) leaves the frames as they were. `Palette::NAMES` lists them, `get`/`set` take a colour by name, and `under` layers a palette pushed at run time (metator's `set-palette`) over the file's, colour by colour.
 
 `metator.toml`:
 
@@ -210,6 +214,15 @@ orientation = "left"             # "left" | "top" | "right" | "bottom"
 [layout.spiral]                  # spiral and dwindle
 ratio = 0.5                      # 0.1 to 0.9
 
+[layout.struts]                  # room kept free at each side of every output, px, 0 to 2048
+left = 0
+top = 0
+right = 0
+bottom = 0
+
+[fixed_workspaces]               # not [workspaces]: that name is the [[workspaces]] list
+count = 0                        # 0: dynamic workspaces; 1 to 99: that many, numbered across the outputs
+
 [columns]                        # beside default_width, gap, outer_gap
 centre = "never"                 # "never" | "always" | "on-overflow"
 centre_single = false            # a lone column in the middle, whatever centre says
@@ -244,6 +257,8 @@ snap = "left"                    # "left" | "right" | "top-left" | "top-right" |
 | `masters` | 0 to 64 (`increase-masters` stops at 64 too) | 1 |
 | `orientation` | `"left"`, `"top"`, `"right"`, `"bottom"` | `"left"` |
 | `[layout.spiral]` `ratio` | 0.1 to 0.9 | 0.5 |
+| `[layout.struts]` `left`, `top`, `right`, `bottom` | 0 to 2048 logical pixels (`MAX_STRUT`), kept free on every output in every mode, beside layer surfaces' exclusive zones; metator's `set-struts` adds a shell's own at run time | 0 |
+| `[fixed_workspaces]` `count` | 0 to 99 (`MAX_FIXED_WORKSPACES`). 0: dynamic workspaces (each output its own, one empty at the end, empty ones go when left). N: exactly N workspaces numbered 1 to N across all outputs, Hyprland's way (each on one output; a new output takes the lowest-numbered empty one no output shows; empty ones stay; `focus-workspace N` shows N where it is); named `[[workspaces]]` then name workspaces 1, 2, … in order | 0 |
 | `[columns]` `centre` | `"never"`, `"always"`, `"on-overflow"` | `"never"` |
 | `centre_single` | bool | false |
 | `presets` | 1 to 8 widths, each 0.1 to 1 (as `default_width`), each larger than the one before | a third, a half, two thirds, 1 (written as the numbers `1/3` and `2/3` are in `f64`, so the defaults file is the default in code) |

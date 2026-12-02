@@ -89,6 +89,34 @@ impl StackingConfig {
     }
 }
 
+/// The most workspaces `[fixed_workspaces] count` takes.
+pub const MAX_FIXED_WORKSPACES: u32 = 99;
+
+fn fixed_count<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    super::ranged_int(d, "count", 0, MAX_FIXED_WORKSPACES)
+}
+
+/// The `[fixed_workspaces]` table: a fixed set of numbered workspaces
+/// instead of dynamic ones. (Not `[workspaces]`: that name is the list of
+/// named workspaces, `[[workspaces]]`, and TOML cannot have both.)
+///
+/// `count = 0` (the default) keeps workspaces dynamic: each output has its
+/// own, an empty one is always at the end, and empty ones go once left.
+/// `count = N` gives the desktop exactly N workspaces, numbered 1 to N
+/// across all outputs, as Hyprland numbers them: each lives on one output
+/// (an output that appears takes the lowest-numbered empty one no output
+/// shows),
+/// empty ones stay, and `focus-workspace N` always shows workspace N where
+/// it is, focusing its output. Named workspaces then name the numbered
+/// ones, in order (the first `[[workspaces]]` names workspace 1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct FixedWorkspacesConfig {
+    /// 0 to 99; 0 is dynamic workspaces.
+    #[serde(deserialize_with = "fixed_count")]
+    pub count: u32,
+}
+
 /// One entry of `[[workspaces]]`: a named workspace, made at the top of its
 /// output when the output appears and kept when it is empty.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -642,3 +642,31 @@ fn bad_files_report_the_line() {
     e("bad-metator-set-layout.toml", 4, "needs layout");
     e("bad-metator-rule-snap.toml", 5, "unknown variant `middle`");
 }
+
+#[test]
+fn struts_keep_room_at_each_side() {
+    let c = good("[layout.struts]\nleft = 48\ntop = 32\nbottom = 12\n");
+    assert_eq!(
+        c.layout.struts,
+        StrutsConfig {
+            left: 48,
+            top: 32,
+            right: 0,
+            bottom: 12
+        }
+    );
+    assert_eq!(MetatorConfig::default().layout.struts, StrutsConfig::default());
+    bad("[layout.struts]\nleft = -1\n", 2, "a strut must be between 0 and 2048");
+    bad("[layout.struts]\ntop = 4096\n", 2, "a strut must be between 0 and 2048");
+    bad("[layout.struts]\nmiddle = 3\n", 2, "unknown field");
+}
+
+#[test]
+fn fixed_workspaces_are_counted() {
+    assert_eq!(MetatorConfig::default().fixed_workspaces.count, 0);
+    let c = good("[fixed_workspaces]\ncount = 10\n\n[[workspaces]]\nname = \"web\"\n");
+    assert_eq!(c.fixed_workspaces.count, 10);
+    assert_eq!(c.workspaces.len(), 1, "named workspaces sit beside it");
+    bad("[fixed_workspaces]\ncount = 100\n", 2, "count must be between 0 and 99");
+    bad("[fixed_workspaces]\nnumber = 3\n", 2, "unknown field");
+}

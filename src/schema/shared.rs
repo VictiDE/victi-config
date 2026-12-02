@@ -92,6 +92,99 @@ impl Default for Appearance {
     }
 }
 
+/// The `[theme.palette]` table: colours for the window frames, each
+/// `#rrggbb`. One that is not set takes what the scheme and the accent
+/// give (the frames as they are without a palette). A shell that themes
+/// itself (from a wallpaper, say) may push a palette of its own while it
+/// runs (metator's `set-palette`), over this one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Palette {
+    /// The frame's body (its glass is tinted with it).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub surface: Option<Color>,
+    /// The title and the buttons' glyphs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<Color>,
+    /// The outline of the focused window.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub border_active: Option<Color>,
+    /// The outline of the other windows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub border_inactive: Option<Color>,
+    /// Lit things: the shown tab of a tabbed column.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accent: Option<Color>,
+    /// The second hue: the tabs that are not shown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accent2: Option<Color>,
+    /// A window that asks for attention (its outline), and the close
+    /// button under the pointer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub urgent: Option<Color>,
+}
+
+impl Palette {
+    /// The names of the colours, as the file and `set-palette` write them.
+    pub const NAMES: [&'static str; 7] = [
+        "surface",
+        "text",
+        "border_active",
+        "border_inactive",
+        "accent",
+        "accent2",
+        "urgent",
+    ];
+
+    /// The colour named `name` (one of [`Palette::NAMES`]).
+    pub fn get(&self, name: &str) -> Option<Color> {
+        match name {
+            "surface" => self.surface,
+            "text" => self.text,
+            "border_active" => self.border_active,
+            "border_inactive" => self.border_inactive,
+            "accent" => self.accent,
+            "accent2" => self.accent2,
+            "urgent" => self.urgent,
+            _ => None,
+        }
+    }
+
+    /// Sets the colour named `name`; false for a name that is none.
+    pub fn set(&mut self, name: &str, color: Option<Color>) -> bool {
+        let slot = match name {
+            "surface" => &mut self.surface,
+            "text" => &mut self.text,
+            "border_active" => &mut self.border_active,
+            "border_inactive" => &mut self.border_inactive,
+            "accent" => &mut self.accent,
+            "accent2" => &mut self.accent2,
+            "urgent" => &mut self.urgent,
+            _ => return false,
+        };
+        *slot = color;
+        true
+    }
+
+    /// This palette with the colours `over` sets put over it.
+    pub fn under(&self, over: &Palette) -> Palette {
+        let mut p = *self;
+        for name in Palette::NAMES {
+            if let Some(c) = over.get(name) {
+                p.set(name, Some(c));
+            }
+        }
+        p
+    }
+}
+
+/// The `[theme]` table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Theme {
+    pub palette: Palette,
+}
+
 /// The whole of `victi.toml`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -99,6 +192,8 @@ pub struct SharedConfig {
     #[serde(deserialize_with = "super::version")]
     pub version: u32,
     pub appearance: Appearance,
+    /// The window frames' palette.
+    pub theme: Theme,
 }
 
 impl Default for SharedConfig {
@@ -106,6 +201,7 @@ impl Default for SharedConfig {
         SharedConfig {
             version: super::default_version(),
             appearance: Appearance::default(),
+            theme: Theme::default(),
         }
     }
 }
