@@ -104,7 +104,8 @@ fn fixed_count<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
 /// own, an empty one is always at the end, and empty ones go once left.
 /// `count = N` gives the desktop exactly N workspaces, numbered 1 to N
 /// across all outputs, as Hyprland numbers them: each lives on one output
-/// (an output that appears takes the lowest-numbered one no output shows),
+/// (an output that appears takes the lowest-numbered empty one no output
+/// shows),
 /// empty ones stay, and `focus-workspace N` always shows workspace N where
 /// it is, focusing its output. Named workspaces then name the numbered
 /// ones, in order (the first `[[workspaces]]` names workspace 1).

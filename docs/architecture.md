@@ -258,7 +258,7 @@ snap = "left"                    # "left" | "right" | "top-left" | "top-right" |
 | `orientation` | `"left"`, `"top"`, `"right"`, `"bottom"` | `"left"` |
 | `[layout.spiral]` `ratio` | 0.1 to 0.9 | 0.5 |
 | `[layout.struts]` `left`, `top`, `right`, `bottom` | 0 to 2048 logical pixels (`MAX_STRUT`), kept free on every output in every mode, beside layer surfaces' exclusive zones; metator's `set-struts` adds a shell's own at run time | 0 |
-| `[fixed_workspaces]` `count` | 0 to 99 (`MAX_FIXED_WORKSPACES`). 0: dynamic workspaces (each output its own, one empty at the end, empty ones go when left). N: exactly N workspaces numbered 1 to N across all outputs, Hyprland's way (each on one output; a new output takes the lowest-numbered one no output shows; empty ones stay; `focus-workspace N` shows N where it is); named `[[workspaces]]` then name workspaces 1, 2, … in order | 0 |
+| `[fixed_workspaces]` `count` | 0 to 99 (`MAX_FIXED_WORKSPACES`). 0: dynamic workspaces (each output its own, one empty at the end, empty ones go when left). N: exactly N workspaces numbered 1 to N across all outputs, Hyprland's way (each on one output; a new output takes the lowest-numbered empty one no output shows; empty ones stay; `focus-workspace N` shows N where it is); named `[[workspaces]]` then name workspaces 1, 2, … in order | 0 |
 | `[columns]` `centre` | `"never"`, `"always"`, `"on-overflow"` | `"never"` |
 | `centre_single` | bool | false |
 | `presets` | 1 to 8 widths, each 0.1 to 1 (as `default_width`), each larger than the one before | a third, a half, two thirds, 1 (written as the numbers `1/3` and `2/3` are in `f64`, so the defaults file is the default in code) |

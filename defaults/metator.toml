@@ -98,7 +98,7 @@ state_file = ""
 # dynamic: each output has its own, an empty one is always at the end, and an
 # empty one goes once you leave it. N (1 to 99) gives the desktop exactly N
 # workspaces, numbered 1 to N across all outputs (as Hyprland numbers them):
-# each lives on one output, a new output takes the lowest-numbered one no
+# each lives on one output, a new output takes the lowest-numbered empty one no
 # output shows, empty ones stay, and focus-workspace N always shows workspace
 # N where it is. (This table is not [workspaces]: that name is the list of
 # named workspaces below.)
