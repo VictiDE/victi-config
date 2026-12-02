@@ -1,6 +1,6 @@
 [package]
 name = "victi-config"
-version = "0.1.0"
+version = "0.3.0-dev"
 edition = "2024"
 description = "The shared settings schema, loader and watcher of VictiDE"
 license = "GPL-3.0-only"
