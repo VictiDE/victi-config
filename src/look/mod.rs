@@ -4,11 +4,13 @@
 //! * [`style`]: a style's values written into the shell's design system;
 //! * [`scan`]: what a look's folder holds and asks for, its content hash;
 //! * [`approvals`]: the person's approvals of looks that run logic;
+//! * [`face`]: a look's lock and login screen faces, layout and style only;
 //! * [`suggest`]: settings a look offers;
 //! * here: where looks are, finding one by id, the frame palette a look
 //!   gives under the person's own.
 
 pub mod approvals;
+pub mod face;
 pub mod manifest;
 pub mod scan;
 pub mod style;

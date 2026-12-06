@@ -517,15 +517,10 @@ pub fn check_dir(dir: &Path, m: &Manifest) -> Result<Findings, String> {
             Kind::Parts | Kind::Shell => {}
         }
     }
+    // A face: its folder whole, as the lock and the login screen check it
+    // again when they load it (look/face.rs).
     for face in &faces {
-        check_face(&fs::read_to_string(dir.join(face)).map_err(|e| e.to_string())?, face)?;
-        let fdir = face.rsplit_once('/').map(|(d, _)| format!("{d}/")).unwrap_or_default();
-        if entries
-            .iter()
-            .any(|e| e.path.starts_with(&fdir) && ext(&e.path) == "luau")
-        {
-            return Err(format!("{face}: a face has no logic"));
-        }
+        super::face::check(dir, face)?;
     }
     // What parts and shells ask.
     let mut declared_run: BTreeSet<String> = BTreeSet::new();
@@ -658,37 +653,9 @@ pub fn check_dir(dir: &Path, m: &Manifest) -> Result<Findings, String> {
     })
 }
 
-/// A face: layout and style only.
+/// A face's scene: layout and style only ([`super::face::check_scene`]).
 pub fn check_face(text: &str, path: &str) -> Result<(), String> {
-    for (word, why) in [
-        ("permissions", "a permissions block"),
-        ("service", "a service"),
-        ("run", "a program"),
-        ("terminal", "a terminal"),
-        ("popup", "a popup"),
-        ("input", "a text field"),
-    ] {
-        if find_word(&strip_comments(text), word).is_some() {
-            return Err(format!("{path}: a face holds layout and style only, not {why}"));
-        }
-    }
-    for line in text.lines() {
-        let t = line.trim_start();
-        if let Some(rest) = t.strip_prefix("import ") {
-            let target = quoted(rest).into_iter().next().unwrap_or_default();
-            let ok = target.starts_with("../lib/") || (!target.contains("..") && !target.starts_with('/'));
-            if !ok {
-                return Err(format!(
-                    "{path}: imports \"{target}\" (a face imports the shell's lib/ and its own files only)"
-                ));
-            }
-        }
-    }
-    Ok(())
-}
-
-fn strip_comments(text: &str) -> String {
-    text.lines().map(strip_comment).collect::<Vec<_>>().join("\n")
+    super::face::check_scene(text, path).map(|_| ())
 }
 
 /// `dir` itself, made absolute without following its last link.
