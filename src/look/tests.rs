@@ -301,6 +301,36 @@ fn a_shells_programs_are_listed_loudly() {
 }
 
 #[test]
+fn a_shell_answers_victides_orders_only_for_the_parts_it_replaces() {
+    let base = "[look]\nid = \"vitreus\"\nname = \"Vitreus\"\nversion = \"1.0.0\"\nkind = \"shell\"\n[shell]\nentry = \"vitreus.plm\"\nkeep = [\"notifications\"]\n";
+    let m = Manifest::parse(&format!(
+        "{base}[shell.msg]\n\"launcher toggle\" = [\"pleamar\", \"--say\", \"vitreus\", \"emit launch_toggle\"]\n\"osd volume up\" = [\"bin/vol\", \"up\"]\n"
+    ))
+    .unwrap();
+    let sh = m.shell.as_ref().unwrap();
+    assert_eq!(sh.msg["launcher toggle"][0], "pleamar");
+    assert_eq!(sh.msg["osd volume up"], ["bin/vol", "up"]);
+    // Not a part, a kept part, an empty command, a path out of bin/.
+    for (order, cmd, says) in [
+        ("look apply x", "[\"true\"]", "replaceable part"),
+        ("notifications centre", "[\"true\"]", "kept"),
+        ("launcher toggle", "[]", "empty command"),
+        ("launcher toggle", "[\"/usr/bin/x\"]", "bin/"),
+    ] {
+        let e = Manifest::parse(&format!("{base}[shell.msg]\n\"{order}\" = {cmd}\n")).unwrap_err();
+        assert!(e.contains(says), "{order}: {e}");
+    }
+    // Its programs are among those it runs, as listed before it is installed.
+    let root = tempfile::tempdir().unwrap();
+    let d = root.path().join("vitreus");
+    let text = format!("{base}[shell.msg]\n\"session\" = [\"wpctl\", \"x\"]\n");
+    write(&d, "look.toml", text.as_bytes());
+    write(&d, "vitreus.plm", b"scene V { }\n");
+    let f = check_dir(&d, &Manifest::parse(&text).unwrap()).unwrap();
+    assert!(f.asks.programs.contains("wpctl"), "{:?}", f.asks.programs);
+}
+
+#[test]
 fn faces_are_layout_and_style_only() {
     assert!(scan::check_face("scene Lock { text clock { at: 1, 2 } }\n", "f.scn").is_ok());
     assert!(scan::check_face("scene Lock { permissions { services: \"auth\" } }", "f.scn").is_err());

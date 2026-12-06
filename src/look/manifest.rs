@@ -227,6 +227,13 @@ pub struct ShellSpec {
     pub why: String,
     #[serde(default)]
     pub suggest: BTreeMap<String, toml::Value>,
+    /// `[shell.msg]`: orders of `victi-shell msg` the shell answers in
+    /// place of the parts it replaces, each the command that does it, run
+    /// as its other programs are (`"launcher toggle" = ["pleamar", "--say",
+    /// "vitreus", "emit launch_toggle"]`): VictiDE's own key bindings, which
+    /// send those orders, then reach the shell.
+    #[serde(default)]
+    pub msg: BTreeMap<String, Vec<String>>,
 }
 
 fn pleamar() -> String {
@@ -564,6 +571,25 @@ impl Manifest {
                     if prog.contains('/') && !(prog.starts_with("bin/") && valid_inner_path(prog)) {
                         return Err(format!(
                             "shell.autostart: \"{prog}\" must be a program's name or a file of the look's bin/"
+                        ));
+                    }
+                }
+                for (order, cmd) in &sh.msg {
+                    let part = order.split_whitespace().next().unwrap_or("");
+                    if !REPLACEABLE.contains(&part) {
+                        return Err(format!(
+                            "shell.msg.\"{order}\": an order of a replaceable part (bar, launcher, osd, session…)"
+                        ));
+                    }
+                    if sh.keep.iter().any(|k| k == part) {
+                        return Err(format!("shell.msg.\"{order}\": the {part} is kept, it answers itself"));
+                    }
+                    let Some(prog) = cmd.first() else {
+                        return Err(format!("shell.msg.\"{order}\": an empty command"));
+                    };
+                    if prog.contains('/') && !(prog.starts_with("bin/") && valid_inner_path(prog)) {
+                        return Err(format!(
+                            "shell.msg.\"{order}\": \"{prog}\" must be a program's name or a file of the look's bin/"
                         ));
                     }
                 }

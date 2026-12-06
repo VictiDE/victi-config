@@ -552,7 +552,7 @@ pub fn check_dir(dir: &Path, m: &Manifest) -> Result<Findings, String> {
             sh.network,
         ));
         declared_run.extend(sh.run.iter().map(|r| program_name(r)));
-        for cmd in &sh.autostart {
+        for cmd in sh.autostart.iter().chain(sh.msg.values()) {
             if let Some(p) = cmd.first()
                 && !p.starts_with("bin/")
             {
