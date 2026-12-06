@@ -285,8 +285,9 @@ command = ["checkupdates"]
 # A second count for the AUR, an AUR helper's (["paru", "-Qua"],
 # ["yay", "-Qua"]); [] for none.
 aur_command = []
-# What "Update…" runs: the default terminal with pacman in it.
-action = ["victi-shell", "terminal", "--", "sudo", "pacman", "-Syu"]
+# What "Update…" runs: the default terminal with pacman in it, held open
+# once pacman ends (its exit status) until a key is pressed.
+action = ["victi-shell", "terminal", "--", "victi-shell", "hold", "--", "sudo", "pacman", "-Syu"]
 
 [widgets]
 # Widgets on the desktop, under the windows: a clock, the calendar, what is

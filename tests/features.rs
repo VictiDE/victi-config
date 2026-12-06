@@ -81,9 +81,19 @@ fn defaults_are_the_shells_built_in_values() {
             interval: 6,
             command: vec!["checkupdates".into()],
             aur_command: vec![],
-            action: ["victi-shell", "terminal", "--", "sudo", "pacman", "-Syu"]
-                .map(String::from)
-                .to_vec(),
+            action: [
+                "victi-shell",
+                "terminal",
+                "--",
+                "victi-shell",
+                "hold",
+                "--",
+                "sudo",
+                "pacman",
+                "-Syu"
+            ]
+            .map(String::from)
+            .to_vec(),
         }
     );
 }

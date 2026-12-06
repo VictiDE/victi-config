@@ -701,7 +701,8 @@ pub struct UpdatesConfig {
     /// `["paru", "-Qua"]`); empty: none.
     pub aur_command: Vec<String>,
     /// What "Update…" runs: by default the default terminal with
-    /// `sudo pacman -Syu` in it.
+    /// `sudo pacman -Syu` in it, held open once it ends until a key is
+    /// pressed, on its exit status (`victi-shell hold`).
     #[serde(deserialize_with = "updates_action")]
     pub action: Vec<String>,
 }
@@ -713,9 +714,19 @@ impl Default for UpdatesConfig {
             interval: 6,
             command: vec!["checkupdates".to_owned()],
             aur_command: Vec::new(),
-            action: ["victi-shell", "terminal", "--", "sudo", "pacman", "-Syu"]
-                .map(str::to_owned)
-                .to_vec(),
+            action: [
+                "victi-shell",
+                "terminal",
+                "--",
+                "victi-shell",
+                "hold",
+                "--",
+                "sudo",
+                "pacman",
+                "-Syu",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
         }
     }
 }
