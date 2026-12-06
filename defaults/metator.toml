@@ -859,6 +859,18 @@ action = "resize-window"
 #   snap = "left"              opens snapped: "left", "right", "top-left",
 #                              "top-right", "bottom-left", "bottom-right" or
 #                              "maximize"
+# Effects for these windows (over what [effects] says for every window):
+#   inactive_opacity = 0.85    0 to 1, while another window has the focus
+#   blur = 12                  blur behind the window: sigma, 0 (none) to 64
+#   corner = 10                corner radius, 0 to 64 logical pixels
+#   shadow = true              a shadow as [effects] draws it, or none
+#   dim = 0.2                  dimmed this much while not focused, 0 to 1
+#   tint = { color = "#ff8800", amount = 0.1, saturation = 1.2, brightness = 1 }
+#   shader = "~/.config/victi/look.wgsl"
+#                              a window shader (fn window_effect); "": none
+#   shader_animated = false    its time runs (frames keep coming while shown)
+#   override_redirect = true   effects on a window that places itself (an X11
+#                              tooltip or menu); none otherwise
 #
 # [[rules]]
 # app_id = "org.gnome.*"
@@ -866,6 +878,43 @@ action = "resize-window"
 # floating = true
 # size = [800, 600]
 # position = "centre"
+
+# Effects over every window, drawn by limen: all off by default (a window looks
+# as its program draws it). A fullscreen window gets none unless fullscreen =
+# true; rules above can set them for some windows.
+[effects]
+# Opacity of the windows without the focus, 0.1 to 1.
+inactive_opacity = 1.0
+# Blur behind translucent windows: sigma in logical pixels, 0 (off) to 64.
+blur = 0
+# How much the blur is tinted, 0 to 1, with blur_tint_color (the palette's
+# surface colour from [theme.palette] in victi.toml when not set).
+blur_tint = 0
+# blur_tint_color = "#20242c"
+# Rounded corners, 0 (square) to 64 logical pixels.
+corner_radius = 0
+# A shadow under every window: its radius (0 to 128), offset [x, y], opacity
+# (0 to 1), and how much larger the focused window's is (1 to 2). Black unless
+# shadow_color is set.
+shadow = false
+shadow_radius = 24
+shadow_offset = [0, 6]
+shadow_opacity = 0.45
+shadow_active = 1.25
+# shadow_color = "#000000"
+# Dim the windows without the focus this much, 0 (off) to 1, towards dim_color
+# (the palette's surface colour when not set).
+inactive_dim = 0
+# dim_color = "#000000"
+# Effects on fullscreen windows too (they are then composed, never scanned out
+# directly).
+fullscreen = false
+# A window shader every window is drawn through: a WGSL file with
+# fn window_effect(coords: vec2<f32>, w: WindowEffect) -> vec4<f32> that reads
+# the window with window_picture(coords). "": none. A shader that is refused or
+# too slow is switched off with a notification.
+shader = ""
+shader_animated = false
 
 # Server-side window frames: a border, and a title bar with buttons.
 [frames]

@@ -1855,6 +1855,10 @@ pub struct MetatorConfig {
     /// Hot corners: the pointer resting in a monitor's corner runs an
     /// action. None by default.
     pub hot_corners: super::corners::HotCornersConfig,
+    /// Effects over every window (`[effects]`): opacity of the windows
+    /// without the focus, blur behind, rounded corners, shadow, dim, a
+    /// window shader. All off by default.
+    pub effects: super::effects::EffectsConfig,
     /// What loading read differently from how the file says it, for the
     /// log (`victi-config check` prints them): a file written before
     /// scrolling was a mode of its own ([`MetatorConfig::resolve`]). Not
@@ -2245,6 +2249,7 @@ impl Default for MetatorConfig {
             rules: Vec::new(),
             frames: FramesConfig::default(),
             hot_corners: super::corners::HotCornersConfig::default(),
+            effects: Default::default(),
             notices: Vec::new(),
         }
     }

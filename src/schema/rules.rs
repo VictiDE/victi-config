@@ -223,6 +223,49 @@ pub struct Rule {
     /// geometry).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub snap: Option<SnapZone>,
+    /// Effects (`[effects]` for every window; these for the windows the
+    /// rule matches): the opacity while another window has the focus,
+    /// 0 to 1.
+    #[serde(
+        deserialize_with = "super::effects::opt_inactive_opacity",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub inactive_opacity: Option<f64>,
+    /// Blur behind the window: σ in logical pixels, 0 (none) to 64.
+    #[serde(
+        deserialize_with = "super::effects::opt_blur",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub blur: Option<f64>,
+    /// Corner radius, logical pixels, 0 (square) to 64.
+    #[serde(
+        deserialize_with = "super::effects::opt_corner",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub corner: Option<f64>,
+    /// A shadow (as `[effects]` draws it), or none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shadow: Option<bool>,
+    /// Dimmed this much while another window has the focus, 0 to 1.
+    #[serde(
+        deserialize_with = "super::effects::opt_dim",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub dim: Option<f64>,
+    /// The window's colour: `{ color, amount, saturation, brightness }`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tint: Option<super::effects::RuleTint>,
+    /// A window shader file (WGSL, `fn window_effect`); empty: none (also
+    /// none of `[effects]`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shader: Option<String>,
+    /// Its time runs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shader_animated: Option<bool>,
+    /// Effects on a window that places itself (an X11 tooltip, menu or
+    /// override-redirect window): none unless this is true.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub override_redirect: Option<bool>,
 }
 
 fn opt_workspace<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u32>, D::Error> {
