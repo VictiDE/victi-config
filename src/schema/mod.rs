@@ -32,6 +32,20 @@ pub(crate) fn default_version() -> u32 {
     crate::CURRENT_VERSION
 }
 
+/// `version` of shell.toml: 1 (read as it was meant, `ShellConfig::resolve`)
+/// or [`crate::SHELL_VERSION`]; the value kept is always the newest.
+pub(crate) fn shell_version<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    let v = i64::deserialize(d)?;
+    if (1..=i64::from(crate::SHELL_VERSION)).contains(&v) {
+        Ok(crate::SHELL_VERSION)
+    } else {
+        Err(D::Error::custom(format!(
+            "expected version = {} (or 1, from before)",
+            crate::SHELL_VERSION
+        )))
+    }
+}
+
 /// A float (or integer) within `[min, max]`.
 pub(crate) fn ranged<'de, D: Deserializer<'de>>(d: D, what: &str, min: f64, max: f64) -> Result<f64, D::Error> {
     let v = f64::deserialize(d)?;

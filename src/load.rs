@@ -20,6 +20,8 @@ pub trait ConfigFile: DeserializeOwned + Default + Clone + PartialEq + Send + 's
     const FILE_NAME: &'static str;
     /// The shipped default file, with comments.
     const DEFAULTS_TOML: &'static str;
+    /// The newest schema version of the file (`version = N`).
+    const VERSION: u32 = CURRENT_VERSION;
 
     /// Where to report an error whose message names a place in the file but
     /// whose span is coarser (a byte offset in `source`).
@@ -72,9 +74,14 @@ impl ConfigFile for LimenConfig {
 impl ConfigFile for ShellConfig {
     const FILE_NAME: &'static str = "shell.toml";
     const DEFAULTS_TOML: &'static str = include_str!("../defaults/shell.toml");
+    const VERSION: u32 = crate::SHELL_VERSION;
 
     fn validate(&self, source: &str) -> Result<(), (String, usize)> {
         ShellConfig::validate(self, source)
+    }
+
+    fn resolve(&mut self, table: &toml::Table) {
+        ShellConfig::resolve(self, table)
     }
 }
 
@@ -120,17 +127,19 @@ pub fn load_str<T: ConfigFile>(path: &Path, source: &str) -> Result<T, ConfigErr
     if let Some(v) = probe.version {
         let found = *v.as_ref();
         let at = |kind, msg: String| ConfigError::at_offset(path, source, v.span().start, kind, msg);
-        if found > i64::from(CURRENT_VERSION) {
+        let newest = T::VERSION;
+        if found > i64::from(newest) {
             return Err(at(
                 ErrorKind::UnsupportedVersion {
                     found,
-                    supported: CURRENT_VERSION,
+                    supported: newest,
                 },
-                format!(
-                    "this file is version {found}, but only versions up to {CURRENT_VERSION} are supported; update VictiDE"
-                ),
+                format!("this file is version {found}, but only versions up to {newest} are supported; update VictiDE"),
             ));
         }
+        // The common chain (migrate.rs). A file with a version of its own
+        // above it (shell.toml) reads its older versions itself, from the
+        // file as written (`ConfigFile::resolve`), so errors keep their lines.
         if found < i64::from(CURRENT_VERSION) {
             migrated = migrate::migrate_source(source, found).map_err(|m| at(ErrorKind::Migration, m))?;
             source = &migrated;

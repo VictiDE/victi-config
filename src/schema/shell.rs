@@ -227,7 +227,8 @@ pub struct BarConfig {
     pub enabled: bool,
     pub position: BarPosition,
     /// The height of the bar's islands, logical pixels, 16 to 256. The bar
-    /// keeps that and a gap of 8 px on either side (46 px at 30).
+    /// keeps that and a gap of 8 px on either side (46 px at 30). In a file
+    /// of version 1 it was the bar's whole height ([`version_1_readings`]).
     #[serde(deserialize_with = "bar_height")]
     pub height: u32,
     pub outputs: BarOutputs,
@@ -724,7 +725,7 @@ pub const BUILTIN_COMPONENTS: [&str; 10] = [
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ShellConfig {
-    #[serde(deserialize_with = "super::version")]
+    #[serde(deserialize_with = "super::shell_version")]
     pub version: u32,
     pub bar: BarConfig,
     pub notifications: NotificationsConfig,
@@ -754,12 +755,17 @@ pub struct ShellConfig {
     pub updates: UpdatesConfig,
     /// Extra scenes the supervisor starts, by name.
     pub components: BTreeMap<ComponentName, ComponentConfig>,
+    /// What loading read differently from how the file says it, for the
+    /// log (`victi-config check` prints them, the shell logs them): a file
+    /// of version 1 ([`ShellConfig::read_version_1`]). Not part of the file.
+    #[serde(skip)]
+    pub notices: Vec<String>,
 }
 
 impl Default for ShellConfig {
     fn default() -> Self {
         ShellConfig {
-            version: super::default_version(),
+            version: crate::SHELL_VERSION,
             bar: BarConfig::default(),
             notifications: NotificationsConfig::default(),
             launcher: LauncherConfig::default(),
@@ -779,11 +785,124 @@ impl Default for ShellConfig {
             bluetooth: BluetoothConfig::default(),
             updates: UpdatesConfig::default(),
             components: BTreeMap::new(),
+            notices: Vec::new(),
         }
     }
 }
 
+/// One value a shell.toml of version 1 (VictiDE 0.2.4 and older) means
+/// differently from version 2: where (`[TABLE] KEY`), what it is read as,
+/// and the note that says so.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reading {
+    pub table: &'static str,
+    pub key: &'static str,
+    pub value: toml::Value,
+    pub note: String,
+}
+
+/// The bar's whole height in a version-1 file when it was the default (and
+/// 0.2.4's Settings and copies of its defaults wrote it out).
+pub const OLD_BAR_HEIGHT: i64 = 40;
+/// The dock's icon size and magnification that were the defaults then.
+pub const OLD_DOCK_ICON_SIZE: i64 = 48;
+pub const OLD_DOCK_MAGNIFICATION: f64 = 1.6;
+
+/// What a shell.toml of version 1 (`table`, the file as written) means in
+/// version 2, value by value:
+///
+/// - `[bar] height` was the bar's whole height; it is now the islands'
+///   (the bar keeps them and 8 px either side). The old default, 40, is
+///   read as the new default, 30 (a 46 px bar): it was not chosen, only
+///   written out. Any other value keeps the bar as tall as it was: the
+///   islands are 16 px lower (at least 16; the shell makes them taller
+///   when the font needs it).
+/// - `[dock] icon_size = 48` and `magnification = 1.6`, the old defaults
+///   written out, are read as the new ones, 44 and 1.4.
+///
+/// Empty for a file of version 2 or without a version (read as written).
+pub fn version_1_readings(table: &toml::Table) -> Vec<Reading> {
+    let mut out = Vec::new();
+    if table.get("version").and_then(toml::Value::as_integer) != Some(1) {
+        return out;
+    }
+    let get = |t: &str, k: &str| table.get(t).and_then(|v| v.get(k));
+    if let Some(h) = get("bar", "height").and_then(toml::Value::as_integer) {
+        let gaps = 2 * i64::from(BAR_GAP);
+        let (islands, why) = if h == OLD_BAR_HEIGHT {
+            (
+                30,
+                format!("the default then; read as the new default, 30 (a {} px bar)", 30 + gaps),
+            )
+        } else {
+            let i = (h - gaps).max(16);
+            (i, format!("read as {i}, so the bar is {} px tall as before", i + gaps))
+        };
+        out.push(Reading {
+            table: "bar",
+            key: "height",
+            value: toml::Value::Integer(islands),
+            note: format!(
+                "[bar] height = {h}: a file of version 1 (VictiDE 0.2.4 and older), where it was the bar's whole height ({h} px); it is now the height of the bar's islands, which keep {gap} px from the edge either side: {why}. Settings writes the file as version 2 at its next change (or write version = 2 and height = {islands} yourself)",
+                gap = BAR_GAP,
+            ),
+        });
+    }
+    if get("dock", "icon_size").and_then(toml::Value::as_integer) == Some(OLD_DOCK_ICON_SIZE) {
+        out.push(Reading {
+            table: "dock",
+            key: "icon_size",
+            value: toml::Value::Integer(44),
+            note: format!("[dock] icon_size = {OLD_DOCK_ICON_SIZE}: the default of version 1 written out; read as the new default, 44"),
+        });
+    }
+    let magnification =
+        get("dock", "magnification").and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64)));
+    if magnification.is_some_and(|m| (m - OLD_DOCK_MAGNIFICATION).abs() < 1e-9) {
+        out.push(Reading {
+            table: "dock",
+            key: "magnification",
+            value: toml::Value::Float(1.4),
+            note: format!("[dock] magnification = {OLD_DOCK_MAGNIFICATION}: the default of version 1 written out; read as the new default, 1.4"),
+        });
+    }
+    out
+}
+
+/// The bar's islands keep this far from the edge, either side (the bar's
+/// room is the islands' height and twice this).
+pub const BAR_GAP: u32 = 8;
+
 impl ShellConfig {
+    /// Reads the file as it was meant when it was written (`table`, the
+    /// file as written): a file of version 1 by [`version_1_readings`],
+    /// each reading a line of [`ShellConfig::notices`].
+    pub fn resolve(&mut self, table: &toml::Table) {
+        for r in version_1_readings(table) {
+            match (r.table, r.key) {
+                ("bar", "height") => {
+                    self.bar.height = r
+                        .value
+                        .as_integer()
+                        .and_then(|v| u32::try_from(v).ok())
+                        .unwrap_or(self.bar.height)
+                }
+                ("dock", "icon_size") => {
+                    self.dock.icon_size = r
+                        .value
+                        .as_integer()
+                        .and_then(|v| u32::try_from(v).ok())
+                        .unwrap_or(self.dock.icon_size)
+                }
+                ("dock", "magnification") => {
+                    self.dock.magnification = r.value.as_float().unwrap_or(self.dock.magnification)
+                }
+                _ => {}
+            }
+            self.notices.push(r.note);
+        }
+    }
+
     /// Checks that cannot be expressed per field. Returns the message and the
     /// byte offset in `source` to report it at.
     pub(crate) fn validate(&self, source: &str) -> Result<(), (String, usize)> {

@@ -27,7 +27,7 @@ fn check_one(path: &Path) -> Result<Vec<String>, ConfigError> {
     } else if name.contains("limen") {
         load_file::<LimenConfig>(path).map(|_| Vec::new())
     } else if name.contains("shell") {
-        load_file::<ShellConfig>(path).map(|_| Vec::new())
+        load_file::<ShellConfig>(path).map(|c| c.notices)
     } else if name.contains("victi") {
         load_file::<SharedConfig>(path).map(|_| Vec::new())
     } else {

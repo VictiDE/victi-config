@@ -31,7 +31,7 @@ fn defaults_file_equals_defaults_in_code() {
 #[test]
 fn defaults() {
     let c = ShellConfig::default();
-    assert_eq!(c.version, 1);
+    assert_eq!(c.version, 2);
     assert!(c.bar.enabled);
     assert_eq!((c.bar.position, c.bar.height), (BarPosition::Top, 30));
     assert_eq!(c.bar.outputs, BarOutputs::All);
@@ -354,8 +354,65 @@ fn dock_rules() {
 
 #[test]
 fn a_file_from_before_the_dock_loads() {
-    let c = good("version = 1\n[bar]\nheight = 32\n[launcher]\nterminal = [\"foot\"]\n");
+    let c = good("version = 1\n[bar]\nheight = 48\n[launcher]\nterminal = [\"foot\"]\n");
     assert_eq!(c.dock, DockConfig::default());
+    assert_eq!(c.bar.height, 32);
+}
+
+#[test]
+fn a_version_1_file_is_read_as_it_was_meant() {
+    // 0.2.4's defaults written out: the bar's whole height 40, the dock's 48 at 1.6.
+    let old = "version = 1\n[bar]\nheight = 40\n[dock]\nicon_size = 48\nmagnification = 1.6\n";
+    let c = good(old);
+    assert_eq!(c.version, SHELL_VERSION);
+    assert_eq!((c.bar.height, c.dock.icon_size, c.dock.magnification), (30, 44, 1.4));
+    assert_eq!(c.notices.len(), 3, "{:?}", c.notices);
+    let n = &c.notices[0];
+    assert!(n.starts_with("[bar] height = 40: a file of version 1"), "{n}");
+    assert!(
+        n.contains("the bar's whole height (40 px)") && n.contains("the new default, 30 (a 46 px bar)"),
+        "{n}"
+    );
+    assert!(
+        c.notices[1].contains("icon_size = 48") && c.notices[2].contains("magnification = 1.6"),
+        "{:?}",
+        c.notices
+    );
+    // Another height keeps the bar as tall as it was (the islands 16 px lower, at least 16).
+    let c = good("version = 1\n[bar]\nheight = 50\n");
+    assert_eq!(c.bar.height, 34);
+    assert!(
+        c.notices[0].contains("read as 34, so the bar is 50 px tall as before"),
+        "{:?}",
+        c.notices
+    );
+    assert_eq!(good("version = 1\n[bar]\nheight = 20\n").bar.height, 16);
+    // A dock the person chose is kept.
+    let c = good("version = 1\n[dock]\nicon_size = 64\nmagnification = 2.0\n");
+    assert_eq!((c.dock.icon_size, c.dock.magnification, c.notices.len()), (64, 2.0, 0));
+    // Version 2, or no version: as written, no note.
+    for src in [
+        "version = 2\n[bar]\nheight = 40\n[dock]\nicon_size = 48\n",
+        "[bar]\nheight = 40\n[dock]\nicon_size = 48\n",
+    ] {
+        let c = good(src);
+        assert_eq!((c.bar.height, c.dock.icon_size), (40, 48), "{src}");
+        assert!(c.notices.is_empty(), "{src}: {:?}", c.notices);
+    }
+    // An error in a version-1 file is said at its own line (nothing is rewritten).
+    bad(
+        "version = 1\n\n[bar]\nheight = 40\nposition = \"left\"\n",
+        5,
+        "unknown variant",
+    );
+    // The pure readings, as Settings applies them to the text.
+    let t: toml::Table = old.parse().unwrap();
+    let r = victi_config::schema::shell::version_1_readings(&t);
+    assert_eq!(
+        r.iter().map(|r| (r.table, r.key)).collect::<Vec<_>>(),
+        [("bar", "height"), ("dock", "icon_size"), ("dock", "magnification")]
+    );
+    assert_eq!(r[0].value, toml::Value::Integer(30));
 }
 
 #[test]
@@ -387,8 +444,10 @@ fn component_rules() {
 
 #[test]
 fn version_rules() {
-    bad("version = 2", 1, "update VictiDE");
+    bad("version = 3", 1, "only versions up to 2 are supported; update VictiDE");
     bad("version = 0", 1, "no migration from version 0");
+    assert_eq!(good("version = 2").version, 2);
+    assert_eq!(good("version = 1").version, 2);
 }
 
 #[test]

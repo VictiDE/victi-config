@@ -3,7 +3,10 @@
 # Every key is optional; what is missing takes the value shown here.
 # Unknown keys are an error, so a typo is noticed.
 
-version = 1
+# 2: [bar] height is the islands' height. A file of version 1 (VictiDE 0.2.4
+# and older, where it was the bar's whole height) is read as it was meant,
+# with a note (`victi-config check`); Settings writes it as version 2.
+version = 2
 
 [bar]
 enabled = true

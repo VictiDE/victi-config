@@ -45,12 +45,20 @@ pub use schema::metator::{
 pub use schema::rules::{Pattern, Rule, RulePosition, WindowSize};
 pub use schema::shared::{Appearance, Color, LookConfig, Palette, Scheme, SharedConfig, Theme};
 pub use schema::shell::{
-    BUILTIN_COMPONENTS, BarConfig, BarModule, BarOutputs, BarPosition, ClockConfig, ComponentConfig, ComponentName,
-    Corner, DockConfig, DockHide, FilesConfig, LauncherConfig, LockConfig, NotificationsConfig, ShellConfig,
+    BAR_GAP, BUILTIN_COMPONENTS, BarConfig, BarModule, BarOutputs, BarPosition, ClockConfig, ComponentConfig,
+    ComponentName, Corner, DockConfig, DockHide, FilesConfig, LauncherConfig, LockConfig, NotificationsConfig,
+    ShellConfig,
 };
 pub use schema::widgets::{WeatherConfig, WeatherUnits, WidgetItem, WidgetOption, WidgetSize, WidgetsConfig};
 pub use schema::workspaces::{FixedWorkspacesConfig, MAX_FIXED_WORKSPACES, SnapZone, StackingConfig, WorkspaceConfig};
 pub use watch::{ConfigEvent, WatchHandle, watch, watch_channel, watch_with};
 
-/// The schema version this crate reads and writes.
+/// The schema version this crate reads and writes (victi.toml, metator.toml,
+/// limen.toml; shell.toml has its own, [`SHELL_VERSION`]).
 pub const CURRENT_VERSION: u32 = 1;
+
+/// shell.toml's schema version. 2: `[bar] height` is the height of the
+/// bar's islands (the bar keeps 8 px more on either side), where in 1 it
+/// was the bar's whole height; a version-1 file is read as it was meant
+/// (`ShellConfig::read_version_1`).
+pub const SHELL_VERSION: u32 = 2;
