@@ -23,6 +23,7 @@ pub mod xdg;
 pub use error::{ConfigError, ErrorKind};
 pub use load::{ConfigFile, config_dir, load_dir, load_file, load_str};
 pub use schema::corners::{HotCorner, HotCornersConfig, corner_name};
+pub use schema::effects::{EffectsConfig, RuleTint};
 pub use schema::features::{
     BluetoothConfig, ClipboardConfig, HostConfig, NIGHT_LIGHT_KELVIN, NetworkConfig, NightLightConfig,
     NightLightSchedule, OsdConfig, PlayerConfig, PolkitConfig, ScreenshotConfig, SessionAction, SessionConfig,
