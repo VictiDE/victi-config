@@ -237,5 +237,65 @@ pub fn palette_to_push(look: &Manifest, shared: &SharedConfig) -> Vec<(&'static 
         .collect()
 }
 
+/// Whether `program` (a name, or a path) can be run: a path that is an
+/// executable file, or a name found in one of `dirs`.
+pub fn program_found(program: &str, dirs: &[PathBuf]) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let runnable = |p: &Path| {
+        p.metadata()
+            .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    };
+    if program.contains('/') {
+        return runnable(Path::new(program));
+    }
+    dirs.iter().any(|d| runnable(&d.join(program)))
+}
+
+/// The compat folder (`hyprctl`, `pleamar`) a shell look's programs find
+/// first: `SCAENA_COMPAT_BIN`, else `PREFIX/lib/victi/compat/bin` beside
+/// this program's `PREFIX/bin`, as scaena finds it.
+pub fn compat_bin() -> Option<PathBuf> {
+    if let Some(d) = std::env::var_os("SCAENA_COMPAT_BIN").filter(|d| !d.is_empty()) {
+        return Some(d.into());
+    }
+    let exe = std::env::current_exe().ok()?;
+    Some(exe.parent()?.parent()?.join("lib/victi/compat/bin"))
+}
+
+/// A shell look's programs that are not installed here: those of
+/// `[shell.optional]` and those it starts with itself (`[shell] autostart`),
+/// each with what stops working without it, looked for in the look's `bin/`
+/// (`dir`), the compat folder and `PATH`. The look comes up without them.
+pub fn missing_programs(m: &Manifest, dir: Option<&Path>, compat_bin: Option<&Path>) -> Vec<(String, String)> {
+    let Some(sh) = &m.shell else { return Vec::new() };
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    dirs.extend(dir.map(|d| d.join("bin")));
+    dirs.extend(compat_bin.map(Path::to_path_buf));
+    dirs.extend(
+        std::env::var_os("PATH")
+            .map(|p| std::env::split_paths(&p).collect::<Vec<_>>())
+            .unwrap_or_default(),
+    );
+    let mut out: Vec<(String, String)> = Vec::new();
+    for cmd in &sh.autostart {
+        let Some(prog) = cmd.first() else { continue };
+        if prog.starts_with("bin/") || program_found(prog, &dirs) || out.iter().any(|(p, _)| p == prog) {
+            continue;
+        }
+        let what = sh
+            .optional
+            .get(prog)
+            .cloned()
+            .unwrap_or_else(|| format!("`{}`, which the look starts with itself, is not started", cmd.join(" ")));
+        out.push((prog.clone(), what));
+    }
+    for (prog, what) in &sh.optional {
+        if !program_found(prog, &dirs) && !out.iter().any(|(p, _)| p == prog) {
+            out.push((prog.clone(), what.clone()));
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests;

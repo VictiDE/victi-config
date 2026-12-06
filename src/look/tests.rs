@@ -437,3 +437,39 @@ impl Drop for EnvGuard {
         }
     }
 }
+
+#[test]
+fn a_shell_looks_missing_programs_are_listed_with_what_stops_working() {
+    let dir = tempfile::tempdir().unwrap();
+    let bin = dir.path().join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let own = bin.join("look-own");
+    std::fs::write(&own, "#!/bin/sh\n").unwrap();
+    std::fs::set_permissions(&own, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let text = "[look]\nid = \"vitreus\"\nname = \"V\"\nversion = \"1.0.0\"\nkind = \"shell\"\n[shell]\nentry = \"v.plm\"\n\
+                autostart = [[\"no-such-daemon-x5\"], [\"sh\", \"-c\", \"true\"], [\"bin/look-own\"]]\n\
+                [shell.optional]\nno-such-daemon-x5 = \"the wallpaper\"\nno-such-grabber-x5 = \"screenshots\"\nlook-own = \"its own\"\nsh = \"never missing\"\n";
+    let m = Manifest::parse(text).unwrap();
+    let missing = missing_programs(&m, Some(dir.path()), None);
+    assert_eq!(
+        missing,
+        [
+            ("no-such-daemon-x5".to_owned(), "the wallpaper".to_owned()),
+            ("no-such-grabber-x5".to_owned(), "screenshots".to_owned()),
+        ]
+    );
+    // An autostart program without a line of its own says what is not started.
+    let m = Manifest::parse(&text.replace("no-such-daemon-x5 = \"the wallpaper\"\n", "")).unwrap();
+    let missing = missing_programs(&m, Some(dir.path()), None);
+    assert!(
+        missing[0]
+            .1
+            .contains("`no-such-daemon-x5`, which the look starts with itself"),
+        "{missing:?}"
+    );
+    assert!(program_found(
+        "sh",
+        &[std::path::PathBuf::from("/bin"), std::path::PathBuf::from("/usr/bin")]
+    ));
+    assert!(program_found(own.to_str().unwrap(), &[]));
+}

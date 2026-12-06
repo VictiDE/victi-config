@@ -234,6 +234,21 @@ pub struct ShellSpec {
     /// send those orders, then reach the shell.
     #[serde(default)]
     pub msg: BTreeMap<String, Vec<String>>,
+    /// `[shell.optional]`: programs the shell uses that need not be
+    /// installed, each with what stops working without it (`grim =
+    /// "screenshots"`). The shell comes up without them; `victi-look info`
+    /// and Settings' install dialog list the ones that are missing
+    /// ([`super::missing_programs`]).
+    #[serde(default)]
+    pub optional: BTreeMap<String, String>,
+    /// For a shell written for upstream pleamar that runs one copy of its
+    /// entry per monitor (`screens: each max N` on the entry's top surface)
+    /// and starts itself again to make N the monitors plugged in: VictiDE
+    /// writes N (the outputs, at most this many) into its run copy before
+    /// starting it, so it comes up fitting them instead of going away a few
+    /// seconds after it appeared. 0: never.
+    #[serde(default)]
+    pub fit_screens: u32,
 }
 
 fn pleamar() -> String {
