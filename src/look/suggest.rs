@@ -41,6 +41,16 @@ pub fn binding_chord(s: &Suggest) -> Result<Option<String>, String> {
     Ok(Some(chord.to_owned()))
 }
 
+/// metator's actions that switch the window-management mode or the
+/// tiling layout: a look's binding never takes the place of one.
+pub const MODE_ACTIONS: &[&str] = &[
+    "toggle-mode",
+    "set-mode",
+    "next-layout",
+    "previous-layout",
+    "set-layout",
+];
+
 /// Whether the suggestion is a key and value its file accepts.
 pub fn check(s: &Suggest) -> Result<(), String> {
     let defaults = match s.file.as_str() {
@@ -55,6 +65,22 @@ pub fn check(s: &Suggest) -> Result<(), String> {
     }
     let mut table: toml::Table = defaults.parse().map_err(|e| format!("{e}"))?;
     if let Some(chord) = binding_chord(s)? {
+        // The window-management modes and layouts keep their keys: a look
+        // that took Super+Space for its launcher left the person no way to
+        // switch modes (2026-12-07).
+        let list = table.get("bindings").and_then(toml::Value::as_array);
+        let taken = list.into_iter().flatten().find(|b| {
+            b.get("chord").and_then(toml::Value::as_str) == Some(chord.as_str())
+                && b.get("action")
+                    .and_then(toml::Value::as_str)
+                    .is_some_and(|a| MODE_ACTIONS.contains(&a))
+        });
+        if let Some(b) = taken {
+            return Err(format!(
+                "suggest metator.toml bindings: {chord} is {}: a look does not take the keys that switch the window-management mode or layout",
+                b.get("action").and_then(toml::Value::as_str).unwrap_or("")
+            ));
+        }
         // One key binding, added to the list (in place of the one of the
         // same chord): the file's list replaces every default, so the value
         // is never the whole list.
@@ -77,6 +103,91 @@ pub fn check(s: &Suggest) -> Result<(), String> {
         _ => crate::load_str::<LimenConfig>(path, &text).map(|_| ()),
     };
     r.map_err(|e| format!("suggest {} {}: {}", s.file, s.key, e.message))
+}
+
+/// A key binding a look's suggestion took the place of, so that the person
+/// gets theirs back when the look goes (`look revert`, another look, the
+/// trial turned back). Kept in `$XDG_STATE_HOME/victi/look-bindings.toml`:
+/// Settings adds one when the person ticks a binding suggestion, the
+/// supervisor gives the bindings back when it applies another look.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Replaced {
+    /// The look whose suggestion it was.
+    pub look: String,
+    pub chord: String,
+    /// The binding the suggestion wrote.
+    pub written: toml::Value,
+    /// The person's binding of that chord before, if there was one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub was: Option<toml::Value>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Ledger {
+    #[serde(default)]
+    pub replaced: Vec<Replaced>,
+}
+
+impl Ledger {
+    pub fn path() -> Option<std::path::PathBuf> {
+        super::approvals::state_dir().map(|d| d.join("look-bindings.toml"))
+    }
+
+    pub fn load(path: &Path) -> Ledger {
+        std::fs::read_to_string(path)
+            .ok()
+            .and_then(|t| toml::from_str(&t).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        if let Some(d) = path.parent() {
+            std::fs::create_dir_all(d)?;
+        }
+        let text = toml::to_string(self).map_err(std::io::Error::other)?;
+        let tmp = path.with_extension(format!("toml.{}", std::process::id()));
+        std::fs::write(&tmp, text)?;
+        std::fs::rename(&tmp, path)
+    }
+
+    /// Adds a binding the look `look` wrote in place of `was` (the first
+    /// record of a chord is kept: what the person had before any look).
+    pub fn record(&mut self, look: &str, written: &toml::Value, was: Option<&toml::Value>) {
+        let Some(chord) = written.get("chord").and_then(toml::Value::as_str) else {
+            return;
+        };
+        if let Some(r) = self.replaced.iter_mut().find(|r| r.chord == chord) {
+            r.look = look.to_owned();
+            r.written = written.clone();
+            return;
+        }
+        self.replaced.push(Replaced {
+            look: look.to_owned(),
+            chord: chord.to_owned(),
+            written: written.clone(),
+            was: was.cloned(),
+        });
+    }
+
+    /// What to do to `bindings` (metator.toml's list) now that `look` is
+    /// the look: for every binding written by another look and still as it
+    /// wrote it, its index and the person's binding to put back (None: take
+    /// it out, there was none). A binding the person changed since is
+    /// theirs and stays. Every record of another look is dropped.
+    pub fn restore(&mut self, look: &str, bindings: &[toml::Value]) -> Vec<(usize, Option<toml::Value>)> {
+        let mut out = Vec::new();
+        self.replaced.retain(|r| {
+            if r.look == look {
+                return true;
+            }
+            if let Some(i) = bindings.iter().position(|b| *b == r.written) {
+                out.push((i, r.was.clone()));
+            }
+            false
+        });
+        out.sort_by_key(|(i, _)| std::cmp::Reverse(*i));
+        out
+    }
 }
 
 #[cfg(test)]
@@ -128,5 +239,49 @@ mod tests {
         bad.insert("action".into(), toml::Value::String("no-such-action".into()));
         assert!(check(&s("metator.toml", "bindings", toml::Value::Table(bad))).is_err());
         assert_eq!(binding_chord(&s("shell.toml", "bindings", b)).unwrap(), None);
+    }
+
+    #[test]
+    fn a_look_keeps_off_the_mode_keys() {
+        for chord in ["Super+Space", "Super+Shift+Space", "Super+Ctrl+Space"] {
+            let b: toml::Value = toml::from_str(&format!(
+                "chord = \"{chord}\"\naction = \"spawn\"\ncommand = [\"scaena\", \"--say\", \"vitreus\", \"emit launch_toggle\"]\n"
+            ))
+            .unwrap();
+            let e = check(&s("metator.toml", "bindings", b)).unwrap_err();
+            assert!(e.contains("window-management mode"), "{chord}: {e}");
+        }
+    }
+    #[test]
+    fn the_person_s_bindings_come_back_when_the_look_goes() {
+        let v = |t: &str| -> toml::Value { toml::from_str(t).unwrap() };
+        let theirs = v("chord = \"Super+Space\"\naction = \"toggle-mode\"\n");
+        let looks = v("chord = \"Super+Space\"\naction = \"spawn\"\ncommand = [\"x\"]\n");
+        let new = v("chord = \"Super+B\"\naction = \"spawn\"\ncommand = [\"y\"]\n");
+        let mut l = Ledger::default();
+        l.record("vitreus", &looks, Some(&theirs));
+        l.record("vitreus", &new, None);
+        let list = vec![
+            v("chord = \"Super+D\"\naction = \"spawn\"\n"),
+            looks.clone(),
+            new.clone(),
+        ];
+        // While the look is applied, nothing.
+        assert!(l.clone().restore("vitreus", &list).is_empty());
+        let mut back = l.clone();
+        assert_eq!(back.restore("victi", &list), vec![(2, None), (1, Some(theirs.clone()))]);
+        assert!(back.replaced.is_empty());
+        // One the person changed since is theirs.
+        let changed = vec![
+            list[0].clone(),
+            v("chord = \"Super+Space\"\naction = \"close-window\"\n"),
+        ];
+        let mut l2 = l.clone();
+        assert!(l2.restore("victi", &changed).is_empty());
+        assert!(l2.replaced.is_empty());
+        // Ticked twice: what the person had first is what comes back.
+        let mut l3 = l.clone();
+        l3.record("vitreus", &looks, Some(&looks));
+        assert_eq!(l3.replaced[0].was, Some(theirs));
     }
 }
