@@ -547,7 +547,12 @@ pub fn check_dir(dir: &Path, m: &Manifest) -> Result<Findings, String> {
             sh.network,
         ));
         declared_run.extend(sh.run.iter().map(|r| program_name(r)));
-        for cmd in sh.autostart.iter().chain(sh.msg.values()) {
+        for cmd in sh
+            .autostart
+            .iter()
+            .chain(sh.msg.values())
+            .chain(std::iter::once(&sh.wallpaper))
+        {
             if let Some(p) = cmd.first()
                 && !p.starts_with("bin/")
             {

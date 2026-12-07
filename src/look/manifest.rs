@@ -249,6 +249,14 @@ pub struct ShellSpec {
     /// seconds after it appeared. 0: never.
     #[serde(default)]
     pub fit_screens: u32,
+    /// For a shell that draws the wallpaper itself (`keep` without
+    /// `wallpaper`): the command that shows a picture, the picture's path
+    /// added at its end (`["awww", "img"]`). VictiDE runs it when the look
+    /// comes up and whenever the wallpaper is chosen in its Settings or with
+    /// `victi-shell msg wallpaper`, so the shell shows the person's choice
+    /// and takes its colours from it. Empty: the shell's own choice only.
+    #[serde(default)]
+    pub wallpaper: Vec<String>,
 }
 
 fn pleamar() -> String {
@@ -606,6 +614,16 @@ impl Manifest {
                         return Err(format!(
                             "shell.msg.\"{order}\": \"{prog}\" must be a program's name or a file of the look's bin/"
                         ));
+                    }
+                }
+                if let Some(prog) = sh.wallpaper.first() {
+                    if prog.contains('/') && !(prog.starts_with("bin/") && valid_inner_path(prog)) {
+                        return Err(format!(
+                            "shell.wallpaper: \"{prog}\" must be a program's name or a file of the look's bin/"
+                        ));
+                    }
+                    if sh.keep.iter().any(|k| k == "wallpaper") {
+                        return Err("shell.wallpaper: the wallpaper is kept, VictiDE draws it".into());
                     }
                 }
                 check_services(&sh.services, "shell.services")?;

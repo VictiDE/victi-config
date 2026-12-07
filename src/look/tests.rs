@@ -310,6 +310,7 @@ fn a_shell_answers_victides_orders_only_for_the_parts_it_replaces() {
     let sh = m.shell.as_ref().unwrap();
     assert_eq!(sh.msg["launcher toggle"][0], "pleamar");
     assert_eq!(sh.msg["osd volume up"], ["bin/vol", "up"]);
+    assert!(sh.wallpaper.is_empty());
     // Not a part, a kept part, an empty command, a path out of bin/.
     for (order, cmd, says) in [
         ("look apply x", "[\"true\"]", "replaceable part"),
@@ -320,6 +321,13 @@ fn a_shell_answers_victides_orders_only_for_the_parts_it_replaces() {
         let e = Manifest::parse(&format!("{base}[shell.msg]\n\"{order}\" = {cmd}\n")).unwrap_err();
         assert!(e.contains(says), "{order}: {e}");
     }
+    // The wallpaper's command: a program or a file of bin/, not with the
+    // wallpaper kept.
+    let w = Manifest::parse(&format!("{base}wallpaper = [\"awww\", \"img\"]\n")).unwrap();
+    assert_eq!(w.shell.as_ref().unwrap().wallpaper, ["awww", "img"]);
+    assert!(Manifest::parse(&format!("{base}wallpaper = [\"/usr/bin/awww\"]\n")).is_err());
+    let kept = base.replace("[\"notifications\"]", "[\"wallpaper\"]");
+    assert!(Manifest::parse(&format!("{kept}wallpaper = [\"awww\", \"img\"]\n")).is_err());
     // Its programs are among those it runs, as listed before it is installed.
     let root = tempfile::tempdir().unwrap();
     let d = root.path().join("vitreus");
