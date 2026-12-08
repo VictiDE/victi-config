@@ -45,6 +45,17 @@ impl Kind {
         }
     }
 
+    /// The text a writer starts the file from when there is none yet: a
+    /// short header and `version = N` ([`crate::new_file_text`]).
+    pub fn new_file(self) -> String {
+        match self {
+            Kind::Victi => crate::new_file_text::<SharedConfig>(),
+            Kind::Metator => crate::new_file_text::<MetatorConfig>(),
+            Kind::Limen => crate::new_file_text::<LimenConfig>(),
+            Kind::Shell => crate::new_file_text::<ShellConfig>(),
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Kind::Victi => "victi",
@@ -289,17 +300,46 @@ impl Doc {
         if let Some(e) = &self.error {
             return Err(Refused::Broken(e.clone()));
         }
-        let base = self.text.as_deref().unwrap_or(self.kind.defaults());
+        // A file that is not there yet starts as a short header: it then
+        // holds only what was changed, never every default.
+        let fresh;
+        let base = match self.text.as_deref() {
+            Some(t) => t,
+            None => {
+                fresh = self.kind.new_file();
+                fresh.as_str()
+            }
+        };
         let mut doc: DocumentMut = base
             .parse()
             .map_err(|e: toml_edit::TomlError| Refused::Edit(e.to_string()))?;
         if self.kind == Kind::Shell && touches_version_1_keys(op) {
             upgrade_shell_version_1(&mut doc, base);
         }
-        edit::apply(&mut doc, op).map_err(|e| Refused::Edit(e.0))?;
+        self.apply_seeded(&mut doc, op).map_err(|e| Refused::Edit(e.0))?;
         let text = doc.to_string();
         let parsed = check(self.kind, &self.path, &text).map_err(Refused::Invalid)?;
         Ok((text, parsed))
+    }
+
+    /// Applies `op` to `doc`. A step that adds to, removes from or moves in
+    /// a list of values the file does not have (`dock.pinned`) starts from
+    /// the default list, as the person sees it, not from an empty one: the
+    /// file is short, and the list is written only once it is changed.
+    fn apply_seeded(&self, doc: &mut DocumentMut, op: &Op) -> Result<(), edit::EditError> {
+        match op {
+            Op::Many(ops) => ops.iter().try_for_each(|o| self.apply_seeded(doc, o)),
+            Op::Append(path, _) | Op::RemoveItem(path, _) | Op::MoveItem(path, _, _) => {
+                if !edit::has(doc, path)
+                    && let Some(d) = self.default_at(path)
+                    && d.as_array().is_some_and(|a| !a.is_empty())
+                {
+                    edit::apply(doc, &Op::Set(path.clone(), d))?;
+                }
+                edit::apply(doc, op)
+            }
+            _ => edit::apply(doc, op),
+        }
     }
 
     /// Applies `op`, validates it and writes the file. `what` names the

@@ -25,7 +25,7 @@ pub mod watch;
 pub mod xdg;
 
 pub use error::{ConfigError, ErrorKind};
-pub use load::{ConfigFile, config_dir, load_dir, load_file, load_str};
+pub use load::{ConfigFile, config_dir, load_dir, load_file, load_str, new_file_text};
 pub use schema::corners::{HotCorner, HotCornersConfig, corner_name};
 pub use schema::effects::{EffectsConfig, RuleTint};
 pub use schema::features::{

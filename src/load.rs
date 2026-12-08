@@ -85,6 +85,30 @@ impl ConfigFile for ShellConfig {
     }
 }
 
+/// What a writer starts a file from when there is none yet: what the file
+/// is for (the first lines of the default file), where to read every
+/// default, and `version = N`. The first change then writes only itself
+/// under it; every key left out keeps its default, and a default that
+/// changes in a later release reaches the person.
+pub fn new_file_text<C: ConfigFile>() -> String {
+    let stem = C::FILE_NAME.trim_end_matches(".toml");
+    let mut out = String::new();
+    for line in C::DEFAULTS_TOML.lines() {
+        if !line.starts_with('#') || line.starts_with("# Every key is optional") {
+            break;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    out.push_str(&format!(
+        "# Every key is optional; what is missing takes its default\n\
+         # (`victi-config defaults {stem}` prints them all, with what each does).\n\
+         # Unknown keys are an error, so a typo is noticed.\n\nversion = {}\n",
+        C::VERSION
+    ));
+    out
+}
+
 /// `$XDG_CONFIG_HOME/victi`, or `~/.config/victi`.
 pub fn config_dir() -> Option<PathBuf> {
     let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
