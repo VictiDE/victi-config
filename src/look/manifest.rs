@@ -264,6 +264,15 @@ pub struct ShellSpec {
     /// by a look that does not say it.
     #[serde(default)]
     pub settings: bool,
+    /// `[shell.owns]`: VictiDE's settings that the shell has a control of
+    /// its own for while it is applied, each with the name of its page
+    /// that has it (`accent = "Theme"`). The settings interface says so on
+    /// those rows (`owner`), so that a look that shows VictiDE's settings
+    /// shows each of them once: its own control, and in VictiDE's row's
+    /// place a way to it. Keys are settings' ids, or a part VictiDE's
+    /// Settings draws (`open:appearance:pictures`).
+    #[serde(default)]
+    pub owns: BTreeMap<String, String>,
 }
 
 fn pleamar() -> String {
@@ -413,6 +422,25 @@ impl Manifest {
         }
         self.validate_style()?;
         self.validate_kind()?;
+        if let Some(sh) = &self.shell {
+            for (id, page) in &sh.owns {
+                let known = crate::settings::catalog::setting(id).is_some()
+                    || id.strip_prefix("open:").is_some_and(|rest| {
+                        rest.split_once(':').is_some_and(|(page, part)| {
+                            crate::settings::catalog::Page::from_id(page)
+                                .is_some_and(|p| crate::settings::iface::elsewhere(p).iter().any(|e| e.0 == part))
+                        })
+                    });
+                if !known {
+                    return Err(format!("shell.owns.{id}: not one of VictiDE's settings"));
+                }
+                if page.trim().is_empty() || page.chars().count() > 40 || page.chars().any(char::is_control) {
+                    return Err(format!(
+                        "shell.owns.{id}: the name of the shell's page that has it, 1 to 40 characters"
+                    ));
+                }
+            }
+        }
         for s in &self.suggest {
             if !SUGGEST_FILES.contains(&s.file.as_str()) {
                 return Err(format!(

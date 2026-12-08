@@ -481,3 +481,36 @@ fn a_shell_looks_missing_programs_are_listed_with_what_stops_working() {
     ));
     assert!(program_found(own.to_str().unwrap(), &[]));
 }
+
+/// `[shell] settings`: whether the look shows (and changes) VictiDE's
+/// settings; unsaid, it does not.
+#[test]
+fn a_shell_look_says_whether_it_changes_victide_s_settings() {
+    let base = "[look]\nid = \"v\"\nname = \"V\"\nversion = \"1.0.0\"\nkind = \"shell\"\n[shell]\nentry = \"v.plm\"\n";
+    assert!(!Manifest::parse(base).unwrap().shell.unwrap().settings);
+    let says = format!("{base}settings = true\n");
+    assert!(Manifest::parse(&says).unwrap().shell.unwrap().settings);
+    let wrong = format!("{base}settings = \"yes\"\n");
+    assert!(Manifest::parse(&wrong).is_err());
+}
+
+/// `[shell.owns]`: VictiDE's settings the shell has a control of its own
+/// for, by id (a setting, or a part only VictiDE's Settings draws), each
+/// with its page's name; an id VictiDE does not have is refused.
+#[test]
+fn a_shell_look_names_the_settings_it_has_its_own_control_for() {
+    let base = "[look]\nid = \"v\"\nname = \"V\"\nversion = \"1.0.0\"\nkind = \"shell\"\n[shell]\nentry = \"v.plm\"\n";
+    assert!(Manifest::parse(base).unwrap().shell.unwrap().owns.is_empty());
+    let owns = format!("{base}[shell.owns]\naccent = \"Theme\"\n\"open:appearance:pictures\" = \"Wallpaper\"\n");
+    let m = Manifest::parse(&owns).unwrap().shell.unwrap();
+    assert_eq!(m.owns.get("accent").map(String::as_str), Some("Theme"));
+    assert_eq!(m.owns.len(), 2);
+    for wrong in [
+        "nothing = \"Theme\"",
+        "\"open:appearance:nowhere\" = \"Wallpaper\"",
+        "accent = \"\"",
+    ] {
+        let text = format!("{base}[shell.owns]\n{wrong}\n");
+        assert!(Manifest::parse(&text).is_err(), "{wrong}");
+    }
+}

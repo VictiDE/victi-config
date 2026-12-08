@@ -15,6 +15,8 @@
 //! window rules, the arrangement of the displays…) is an `open` row naming
 //! the page to open there.
 
+use std::collections::BTreeMap;
+
 use serde::Serialize;
 use toml::Value;
 
@@ -80,6 +82,11 @@ pub struct Row {
     pub key: String,
     /// More words a search finds it by.
     pub words: &'static str,
+    /// The page of the shell look applied that has a control of its own
+    /// for this setting (the look's `[shell.owns]`), or empty: a look that
+    /// shows VictiDE's settings draws a way to that page in this row's
+    /// place.
+    pub owner: String,
 }
 
 impl Row {
@@ -106,6 +113,7 @@ impl Row {
             file: "",
             key: String::new(),
             words: "",
+            owner: String::new(),
         }
     }
 
@@ -127,7 +135,9 @@ impl Row {
 /// The row of the look (Appearance), without its choices: the program that
 /// applies looks (the shell) fills them in.
 pub fn look_row_base() -> Row {
-    let mut r = Row::new("look", Page::Appearance, "Look", "look", "Look");
+    // a choice whose choices are the looks that can be applied (the shell
+    // fills them in: it knows which are installed and met)
+    let mut r = Row::new("look", Page::Appearance, "Look", "choice", "Look");
     r.help = "The whole setup of the desktop: its style, and for a shell look its own bar and panels".into();
     r.file = file_of(Kind::Victi);
     r.key = "look.id".into();
@@ -140,6 +150,9 @@ pub fn look_row_base() -> Row {
 pub struct Context {
     /// The name of the shell look applied, if one is (its notes).
     pub shell_look: Option<String>,
+    /// What that look has a control of its own for: setting (or part) id,
+    /// the look's page (`[shell.owns]`).
+    pub owns: BTreeMap<String, String>,
 }
 
 /// The glyph of a page.
@@ -306,13 +319,21 @@ pub fn rows(store: &Store, page: Page, ctx: &Context) -> Vec<Row> {
     for (part, label, help) in elsewhere(page) {
         out.push(Row::open(page, part, label, help));
     }
-    out
+    out.into_iter().map(|r| owned(r, ctx)).collect()
+}
+
+/// The row, with the page of the look that has a control for it.
+fn owned(mut r: Row, ctx: &Context) -> Row {
+    if let Some(page) = ctx.owns.get(&r.id) {
+        r.owner = page.clone();
+    }
+    r
 }
 
 /// One row by its id, wherever it is.
 pub fn row(store: &Store, id: &str, ctx: &Context) -> Option<Row> {
     if let Some(s) = catalog::setting(id) {
-        return Some(setting_row(store, s));
+        return Some(owned(setting_row(store, s), ctx));
     }
     Page::ALL
         .into_iter()
@@ -927,7 +948,7 @@ pub fn set(store: &mut Store, id: &str, text: &str, ctx: &Context) -> Result<Row
         None => (Op::Remove(path), format!("{}: default", s.label)),
     };
     store.apply(s.kind, &op.0, &op.1).map_err(|r| refused(s.kind, r))?;
-    Ok(setting_row(store, s))
+    Ok(owned(setting_row(store, s), ctx))
 }
 
 /// Puts the row `id` back to its default (the key leaves the file).
@@ -950,7 +971,7 @@ pub fn reset(store: &mut Store, id: &str, ctx: &Context) -> Result<Row, String> 
             .apply(s.kind, &Op::Remove(path), &format!("{}: default", s.label))
             .map_err(|r| refused(s.kind, r))?;
     }
-    Ok(setting_row(store, s))
+    Ok(owned(setting_row(store, s), ctx))
 }
 
 /// A shortcut given new keys (`bind:N`), or a default the list leaves out

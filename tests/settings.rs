@@ -236,3 +236,29 @@ fn a_broken_file_makes_its_rows_say_why_and_refuses_a_set() {
     assert!(!r.enabled && r.why.contains("limen.toml"), "{r:?}");
     assert!(iface::set(&mut store, "tp_natural", "on", &ctx).is_err());
 }
+
+/// A look's `[shell.owns]`: the rows it has a control of its own for say
+/// which of its pages has it, wherever they are read (a page, one row, the
+/// answer to a set); the others say nothing, and the value is still set
+/// and read as before.
+#[test]
+fn rows_a_look_has_a_control_for_name_its_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path());
+    let ctx = Context {
+        shell_look: Some("Glassy".into()),
+        owns: [("accent", "Theme"), ("open:appearance:pictures", "Wallpaper")]
+            .into_iter()
+            .map(|(a, b)| (a.to_owned(), b.to_owned()))
+            .collect(),
+    };
+    let page = iface::rows(&store, Page::Appearance, &ctx);
+    let owner = |id: &str| page.iter().find(|r| r.id == id).map(|r| r.owner.clone());
+    assert_eq!(owner("accent").as_deref(), Some("Theme"));
+    assert_eq!(owner("open:appearance:pictures").as_deref(), Some("Wallpaper"));
+    assert_eq!(owner("scheme").as_deref(), Some(""));
+    assert_eq!(iface::row(&store, "accent", &ctx).unwrap().owner, "Theme");
+    let r = iface::set(&mut store, "accent", "#3f7fbf", &ctx).unwrap();
+    assert_eq!((r.owner.as_str(), r.shown.as_str()), ("Theme", "#3f7fbf"));
+    assert_eq!(iface::row(&store, "accent", &Context::default()).unwrap().owner, "");
+}
