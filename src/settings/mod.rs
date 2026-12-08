@@ -13,5 +13,8 @@ pub mod actions;
 pub mod catalog;
 pub mod edit;
 pub mod iface;
+pub mod lists;
+pub mod records;
 pub mod store;
 pub mod words;
+pub mod xkb;

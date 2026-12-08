@@ -75,7 +75,11 @@ fn every_row_of_every_page_round_trips() {
     let all = rows(&store);
     assert!(all.len() > 150, "{} rows", all.len());
     let mut changed = 0;
-    for r in all.iter().filter(|r| !matches!(r.kind, "note" | "open")) {
+    // Lists have their own orders (tests/lists.rs).
+    for r in all
+        .iter()
+        .filter(|r| !matches!(r.kind, "note" | "open" | "list" | "records"))
+    {
         if r.id == "gpu" {
             // Nothing reads it: refused, saying so.
             let e = iface::set(&mut store, &r.id, "software", &ctx).unwrap_err();
@@ -151,6 +155,81 @@ fn a_set_keeps_the_file_s_comments_and_writes_only_its_key() {
     assert_eq!(r.value, Some(Value::String("light".into())));
     let now = fs::read_to_string(dir.path().join("victi.toml")).unwrap();
     assert_eq!(now, text.replace("\"dark\"", "\"light\""));
+}
+
+/// A home with no files: the first change of each file writes its header,
+/// `version` and that one key; the rest keep their defaults. A shortcut is
+/// the exception the format makes: a `[[bindings]]` list replaces every
+/// default, so its first change writes the whole list.
+#[test]
+fn a_first_change_in_a_new_home_writes_only_that_key() {
+    let ctx = Context::default();
+    for (id, value, file) in [
+        ("scheme", "light", "victi.toml"),
+        ("font_size", "12", "victi.toml"),
+        ("tp_natural", "on", "limen.toml"),
+        ("bar_position", "bottom", "shell.toml"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(dir.path());
+        if iface::row(&store, id, &ctx).is_none() {
+            continue;
+        }
+        iface::set(&mut store, id, value, &ctx).unwrap();
+        let text = fs::read_to_string(dir.path().join(file)).unwrap();
+        assert!(text.lines().count() < 14, "{id}: {text}");
+        assert!(text.contains("\nversion = "), "{id}: {text}");
+        let keys = text
+            .lines()
+            .filter(|l| !l.starts_with('#') && l.contains(" = ") && !l.starts_with("version"))
+            .count();
+        assert_eq!(keys, 1, "{id}: {text}");
+    }
+    // Every row of every page set once in a new home of its own: each file
+    // written stays short (no default copied), shortcuts aside.
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path());
+    for r in rows(&store)
+        .into_iter()
+        .filter(|r| r.enabled && !r.id.starts_with("bind:") && !r.id.starts_with("unbound:"))
+    {
+        let Some(c) = candidates(&r).into_iter().next() else {
+            continue;
+        };
+        let d = tempfile::tempdir().unwrap();
+        let mut s = Store::open(d.path());
+        if iface::set(&mut s, &r.id, &c, &ctx).is_err() {
+            continue;
+        }
+        for f in ["victi.toml", "metator.toml", "limen.toml", "shell.toml"] {
+            if let Ok(t) = fs::read_to_string(d.path().join(f)) {
+                assert!(t.lines().count() < 20, "{} wrote {f}:\n{t}", r.id);
+            }
+        }
+    }
+}
+
+/// A text left empty says what empty means, never an empty box; its field
+/// still starts empty (the value is none), with an example to type.
+#[test]
+fn an_empty_text_says_what_empty_means() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path());
+    let ctx = Context::default();
+    for (id, shown) in [("gpu", "Automatic"), ("effects_shader", "None")] {
+        let r = iface::row(&store, id, &ctx).unwrap();
+        assert_eq!(r.shown, shown, "{id}");
+        assert!(
+            r.value.as_ref().and_then(Value::as_str).unwrap_or("").is_empty(),
+            "{id}"
+        );
+        assert!(!r.placeholder.is_empty(), "{id}");
+    }
+    for r in rows(&store) {
+        if matches!(r.kind, "text" | "words") {
+            assert!(!r.shown.is_empty(), "{} shows nothing", r.id);
+        }
+    }
 }
 
 #[test]
@@ -261,4 +340,25 @@ fn rows_a_look_has_a_control_for_name_its_page() {
     let r = iface::set(&mut store, "accent", "#3f7fbf", &ctx).unwrap();
     assert_eq!((r.owner.as_str(), r.shown.as_str()), ("Theme", "#3f7fbf"));
     assert_eq!(iface::row(&store, "accent", &Context::default()).unwrap().owner, "");
+}
+
+/// The notes a look shows on its own pages speak from inside it: never
+/// "the look's settings show these", which are the page they are on.
+#[test]
+fn a_look_s_notes_speak_from_inside_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path());
+    let ctx = Context {
+        shell_look: Some("Glassy".into()),
+        owns: Default::default(),
+    };
+    for page in Page::ALL {
+        for r in iface::rows(&store, page, &ctx).iter().filter(|r| r.kind == "note") {
+            assert!(!r.help.contains("settings show"), "{}: {}", page.id(), r.help);
+            assert!(!r.help.contains("'s own settings"), "{}: {}", page.id(), r.help);
+            assert!(!r.help.contains("(a shell look)"), "{}: {}", page.id(), r.help);
+        }
+    }
+    let n = iface::rows(&store, Page::Windows, &ctx);
+    assert_eq!(n[0].kind, "note");
 }
