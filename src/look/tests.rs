@@ -514,3 +514,52 @@ fn a_shell_look_names_the_settings_it_has_its_own_control_for() {
         assert!(Manifest::parse(&text).is_err(), "{wrong}");
     }
 }
+
+/// A command line given as one text: its program, not a piece of shell. A
+/// line that needs a shell runs `sh`, and says so.
+#[test]
+fn a_command_line_is_read_as_a_shell_reads_it() {
+    use super::scan::{line_programs, luau_targets};
+    let t = |s: &str| luau_targets(s).into_iter().collect::<Vec<_>>();
+    assert_eq!(t("spawn('pleamar --say v \"emit x\"')"), ["pleamar"]);
+    assert_eq!(
+        t("spawn('PATH=\"$HOME/.local/bin:$PATH\" vitreus-files')"),
+        ["sh", "vitreus-files"]
+    );
+    assert_eq!(t("spawn('t=$(command -v foot kitty | head -n1); exec \"$t\"')"), ["sh"]);
+    assert_eq!(t("spawn(\"xdg-open '\" .. url .. \"'\")"), ["xdg-open"]);
+    assert_eq!(t("run(\"date\", {\"+%H\"}, f)"), ["date"]);
+    assert_eq!(t("spawn('/usr/bin/foot -e htop')"), ["foot"]);
+    assert_eq!(t("run(\"say \\\"hi\\\" now\")"), ["say"]);
+    assert_eq!(t("run(x, {})"), ["?"]);
+    assert_eq!(line_programs("LANG=C sort -u"), ["sort", "sh"]);
+    assert_eq!(line_programs("a; b"), ["sh"]);
+    for bogus in ["bin:$PATH\"", "t=$(command"] {
+        let all: Vec<String> = [
+            "spawn('PATH=\"$HOME/.local/bin:$PATH\" vitreus-files')",
+            "spawn('t=$(command -v xdg-terminal-exec kitty foot |head -n1)')",
+        ]
+        .iter()
+        .flat_map(|s| luau_targets(s))
+        .collect();
+        assert!(!all.iter().any(|p| p == bogus), "{all:?}");
+    }
+}
+
+/// What a look changes, each with its verb: `victi-look info` lists them
+/// one a line, the install dialog says "It …; …".
+#[test]
+fn a_look_s_changes_each_have_one_verb() {
+    let base = "[look]\nid = \"v\"\nname = \"V\"\nversion = \"1.0.0\"\nkind = \"shell\"\n[shell]\nentry = \"v.plm\"\nsettings = true\n";
+    let m = Manifest::parse(base).unwrap();
+    let c = changes(&m);
+    assert!(c.contains(&"replaces the whole shell".to_owned()), "{c:?}");
+    for line in &c {
+        let first = line.split_whitespace().next().unwrap();
+        assert!(["changes", "replaces", "shows"].contains(&first), "{line}");
+        assert!(
+            !line.starts_with("changes replaces") && !line.starts_with("changes shows"),
+            "{line}"
+        );
+    }
+}

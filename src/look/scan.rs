@@ -337,14 +337,21 @@ fn find_word(hay: &str, word: &str) -> Option<usize> {
     None
 }
 
-/// The double- or single-quoted strings of `s`, in order.
+/// The double- or single-quoted strings of `s`, in order. A backslash
+/// keeps the character after it (`"say \"hi\""` is `say "hi"`).
 fn quoted(s: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut chars = s.char_indices();
     while let Some((_, c)) = chars.next() {
         if c == '"' || c == '\'' {
             let mut v = String::new();
-            for (_, d) in chars.by_ref() {
+            while let Some((_, d)) = chars.next() {
+                if d == '\\' {
+                    if let Some((_, e)) = chars.next() {
+                        v.push(e);
+                    }
+                    continue;
+                }
                 if d == c {
                     break;
                 }
@@ -352,6 +359,51 @@ fn quoted(s: &str) -> Vec<String> {
             }
             out.push(v);
         }
+    }
+    out
+}
+
+/// The programs a command line given as one text names: its first word,
+/// after any `NAME=value` in front, when it is a program's name or path;
+/// and `sh` when the line needs a shell to mean anything (`$…`, `;`, `|`,
+/// `&&`, a redirection, `NAME=value` in front): a shell runs it, and a
+/// shell can run anything.
+pub fn line_programs(line: &str) -> Vec<String> {
+    const SHELL: [char; 12] = ['$', ';', '|', '&', '>', '<', '`', '(', ')', '\n', '*', '?'];
+    let mut out = Vec::new();
+    let mut words = line.split_whitespace().peekable();
+    let mut assigned = false;
+    let mut lost = false;
+    while let Some(w) = words.peek() {
+        let Some((name, value)) = w.split_once('=') else { break };
+        if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            break;
+        }
+        assigned = true;
+        // A value that a shell works out (`t=$(command -v …)`) or that is
+        // quoted across words: where the program's name starts is not
+        // known without one.
+        let quotes = value.matches(['"', '\'']).count();
+        if value.contains("$(") || value.contains('`') || quotes % 2 == 1 {
+            lost = true;
+            break;
+        }
+        words.next();
+    }
+    if !lost
+        && let Some(first) = words.next()
+        && first
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphanumeric() || c == '/' || c == '.' || c == '_')
+        && first
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '_' | '-' | '+'))
+    {
+        out.push(program_name(first));
+    }
+    if assigned || line.contains(SHELL) || out.is_empty() {
+        out.push("sh".to_owned());
     }
     out
 }
@@ -368,9 +420,13 @@ pub fn luau_targets(text: &str) -> BTreeSet<String> {
             let Some(args) = after.strip_prefix('(') else { continue };
             let args = args.trim_start();
             match quoted(args.split(',').next().unwrap_or("")).first() {
+                // One word: the program. Several: a command line, which
+                // may be a shell's (`spawn('t=$(command -v foot); …')`).
                 Some(v) if args.starts_with('"') || args.starts_with('\'') => {
-                    if let Some(prog) = v.split_whitespace().next() {
-                        out.insert(prog.to_owned());
+                    if v.split_whitespace().count() == 1 {
+                        out.insert(v.trim().to_owned());
+                    } else if !v.trim().is_empty() {
+                        out.extend(line_programs(v));
                     }
                 }
                 _ => {

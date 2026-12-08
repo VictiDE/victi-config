@@ -297,5 +297,51 @@ pub fn missing_programs(m: &Manifest, dir: Option<&Path>, compat_bin: Option<&Pa
     out
 }
 
+/// What a look changes, each a clause with its verb ("changes the window
+/// frames' colours", "replaces the whole shell"), as `victi-look info` lists
+/// them and the install dialog says them ("It changes …; replaces …").
+/// Its suggestions are said apart (each is offered); none for VictiDE's own.
+pub fn changes(m: &Manifest) -> Vec<String> {
+    let s = &m.style;
+    let mut out = Vec::new();
+    let n = s.tokens.len() + s.glass.len() + s.theme.len() + s.materials.len();
+    if n > 0 {
+        out.push(format!(
+            "changes {n} sizes, radii, glass and motion values of the shell"
+        ));
+    }
+    if !s.colors.is_empty() {
+        out.push(format!(
+            "changes the colours {}",
+            s.colors.keys().cloned().collect::<Vec<_>>().join(", ")
+        ));
+    }
+    if !s.palette.is_empty() {
+        out.push("changes the window frames' colours".into());
+    }
+    if !s.motion.is_empty() {
+        out.push("changes the window animations".into());
+    }
+    if s.fonts.icons.is_some() {
+        out.push("changes the icon font".into());
+    }
+    if !m.parts.is_empty() {
+        out.push(format!(
+            "replaces {}",
+            m.parts.keys().cloned().collect::<Vec<_>>().join(", ")
+        ));
+    }
+    if m.shell.is_some() {
+        out.push("replaces the whole shell".into());
+    }
+    if m.shell.as_ref().is_some_and(|s| s.settings) {
+        out.push("shows VictiDE's settings in its own settings and can change every one of them".into());
+    }
+    if m.face.lock.is_some() || m.face.greeter.is_some() {
+        out.push("changes the face of the lock and login screens".into());
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests;
