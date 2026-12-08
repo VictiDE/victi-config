@@ -257,6 +257,13 @@ pub struct ShellSpec {
     /// and takes its colours from it. Empty: the shell's own choice only.
     #[serde(default)]
     pub wallpaper: Vec<String>,
+    /// The shell shows VictiDE's settings in its own settings and changes
+    /// them (`victi-shell msg settings …`, any of them, checked and written
+    /// as VictiDE's Settings writes them). Said in one line by `victi-look
+    /// info` and the install dialog; the supervisor refuses a change asked
+    /// by a look that does not say it.
+    #[serde(default)]
+    pub settings: bool,
 }
 
 fn pleamar() -> String {

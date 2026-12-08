@@ -9,6 +9,9 @@
 //! * [`xdg`] reads the freedesktop.org files every program picks another
 //!   by: the installed applications, the default application of a type
 //!   (`mimeapps.list`) and the default terminal (`xdg-terminals.list`).
+//! * [`settings`] is the settings as a person changes them: the catalogue,
+//!   edits that keep the file's comments, and the interface any program
+//!   shows and changes them through.
 //! * [`look`] reads looks: their manifests, what they hold and ask for,
 //!   and a style's values written into the shell's scenes.
 
@@ -17,6 +20,7 @@ pub mod load;
 pub mod look;
 pub mod migrate;
 pub mod schema;
+pub mod settings;
 pub mod watch;
 pub mod xdg;
 

@@ -1,0 +1,238 @@
+//! The settings interface (`victi_config::settings::iface`): every row of
+//! every page read, set to another valid value and read again; values
+//! outside a row's range or choices refused; shortcuts changed, refused on
+//! a conflict and taken; every setting of the catalogue reachable.
+
+use std::fs;
+
+use toml::Value;
+use victi_config::settings::catalog::{Page, SETTINGS};
+use victi_config::settings::iface::{self, Context, Row};
+use victi_config::settings::store::Store;
+
+fn rows(store: &Store) -> Vec<Row> {
+    Page::ALL
+        .into_iter()
+        .flat_map(|p| iface::rows(store, p, &Context::default()))
+        .collect()
+}
+
+/// Values worth trying for a row, the current one left out.
+fn candidates(r: &Row) -> Vec<String> {
+    let cur = r.value.clone();
+    let mut out: Vec<String> = match r.kind {
+        "toggle" => vec![if cur == Some(Value::Boolean(true)) { "off" } else { "on" }.into()],
+        "choice" => r.choices.iter().map(|c| c.value.clone()).collect(),
+        "number" | "slider" => {
+            let (min, max, step) = (r.min.unwrap(), r.max.unwrap(), r.step.unwrap());
+            let f = |x: f64| {
+                if r.decimals == 0 && (step.fract() == 0.0) {
+                    format!("{}", x.round() as i64)
+                } else {
+                    format!("{x}")
+                }
+            };
+            vec![f(min), f(max), f(min + step), f(max - step)]
+        }
+        "colour" => vec!["#123456".into(), "#abcdef".into()],
+        "words" => vec!["foot -e htop".into(), "true".into()],
+        "text" => vec![
+            "#123456".into(),
+            "07:30".into(),
+            "Test Sans".into(),
+            "shot-%H%M.png".into(),
+            "/tmp".into(),
+            "%H:%M".into(),
+            "foot".into(),
+            "victi".into(),
+            "Adwaita".into(),
+            "Berlin".into(),
+        ],
+        "binding" => vec!["Super+Ctrl+Alt+F9".into()],
+        _ => vec![],
+    };
+    out.retain(|c| {
+        let as_value = match r.kind {
+            "toggle" => Some(Value::Boolean(c == "on")),
+            "choice" | "text" | "colour" | "binding" => Some(Value::String(c.clone())),
+            _ => None,
+        };
+        let same_number = match (&cur, c.parse::<f64>()) {
+            (Some(Value::Integer(n)), Ok(f)) => (*n as f64 - f).abs() < 1e-9,
+            (Some(Value::Float(n)), Ok(f)) => (n - f).abs() < 1e-9,
+            _ => false,
+        };
+        !same_number && (as_value.is_none() || as_value != cur)
+    });
+    out
+}
+
+#[test]
+fn every_row_of_every_page_round_trips() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path());
+    let ctx = Context::default();
+    let all = rows(&store);
+    assert!(all.len() > 150, "{} rows", all.len());
+    let mut changed = 0;
+    for r in all.iter().filter(|r| !matches!(r.kind, "note" | "open")) {
+        if r.id == "gpu" {
+            // Nothing reads it: refused, saying so.
+            let e = iface::set(&mut store, &r.id, "software", &ctx).unwrap_err();
+            assert!(e.contains("software"), "{e}");
+            continue;
+        }
+        let before = iface::row(&store, &r.id, &ctx).unwrap().value;
+        let mut errors = Vec::new();
+        let mut done = false;
+        for c in candidates(r) {
+            match iface::set(&mut store, &r.id, &c, &ctx) {
+                Ok(now) => {
+                    let again = iface::row(&store, &now.id, &ctx).expect("the row is there after it was set");
+                    assert_eq!(again.value, now.value, "{}: what set answers is what is read", r.id);
+                    assert_ne!(again.value, before, "{}: {c} changed nothing", r.id);
+                    if !r.file.is_empty() {
+                        let text = fs::read_to_string(dir.path().join(r.file)).unwrap();
+                        let parsed: toml::Table = text.parse().unwrap();
+                        if r.kind != "binding" {
+                            let mut v = Some(&Value::Table(parsed.clone()));
+                            for k in r.key.split('.') {
+                                v = v.and_then(|v| v.get(k));
+                            }
+                            assert!(v.is_some(), "{}: {} not in {}", r.id, r.key, r.file);
+                        }
+                    }
+                    changed += 1;
+                    done = true;
+                    // And back, so later rows meet the defaults.
+                    iface::reset(&mut store, &now.id, &ctx).unwrap();
+                    break;
+                }
+                Err(e) => errors.push(format!("{c}: {e}")),
+            }
+        }
+        assert!(done, "{} ({}) took none of its candidates: {errors:?}", r.id, r.kind);
+    }
+    assert!(changed > 150, "{changed} rows changed");
+}
+
+#[test]
+fn values_outside_a_row_s_range_or_choices_are_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path());
+    let ctx = Context::default();
+    let bad = [
+        ("font_size", "500"),
+        ("font_size", "ten"),
+        ("scheme", "purple"),
+        ("accent", "red"),
+        ("tp_natural", "maybe"),
+        ("nope", "1"),
+    ];
+    for (id, v) in bad {
+        assert!(iface::set(&mut store, id, v, &ctx).is_err(), "{id} = {v} was taken");
+    }
+    assert!(
+        !dir.path().join("victi.toml").exists(),
+        "nothing written for a refused value"
+    );
+    // A number between two steps is put on the nearer one.
+    let r = iface::set(&mut store, "font_size", "11.3", &ctx).unwrap();
+    assert!(r.value.is_some());
+}
+
+#[test]
+fn a_set_keeps_the_file_s_comments_and_writes_only_its_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = "# mine\n[appearance]\nscheme = \"dark\" # at night\naccent = \"#5b8def\"\n";
+    fs::write(dir.path().join("victi.toml"), text).unwrap();
+    let mut store = Store::open(dir.path());
+    let r = iface::set(&mut store, "scheme", "Light", &Context::default()).unwrap();
+    assert_eq!(r.value, Some(Value::String("light".into())));
+    let now = fs::read_to_string(dir.path().join("victi.toml")).unwrap();
+    assert_eq!(now, text.replace("\"dark\"", "\"light\""));
+}
+
+#[test]
+fn a_file_changed_elsewhere_is_read_before_a_set() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path());
+    let ctx = Context::default();
+    iface::set(&mut store, "scheme", "light", &ctx).unwrap();
+    let path = dir.path().join("victi.toml");
+    let t = fs::read_to_string(&path).unwrap().replace("light", "dark");
+    fs::write(&path, &t).unwrap();
+    iface::set(&mut store, "font_size", "12", &ctx).unwrap();
+    let now = fs::read_to_string(&path).unwrap();
+    assert!(now.contains("scheme = \"dark\""), "{now}");
+}
+
+#[test]
+fn shortcuts_change_refuse_a_conflict_and_take_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path());
+    let ctx = Context::default();
+    let shortcuts = iface::rows(&store, Page::Shortcuts, &ctx);
+    let b: Vec<&Row> = shortcuts.iter().filter(|r| r.id.starts_with("bind:")).collect();
+    assert!(b.len() > 20);
+    let first = b[0].clone();
+    let second = b[1].clone();
+    let taken = second.value.clone().unwrap();
+    let e = iface::set(&mut store, &first.id, taken.as_str().unwrap(), &ctx).unwrap_err();
+    assert!(e.starts_with("conflict: "), "{e}");
+    let r = iface::set(&mut store, &first.id, "Super+Ctrl+Alt+F9", &ctx).unwrap();
+    assert_eq!(r.value, Some(Value::String("Super+Ctrl+Alt+F9".into())));
+    assert_eq!(r.label, first.label);
+    // The whole default list is written the first time, the one changed.
+    let text = fs::read_to_string(dir.path().join("metator.toml")).unwrap();
+    assert!(text.contains("Super+Ctrl+Alt+F9"));
+    let n = iface::rows(&store, Page::Shortcuts, &ctx)
+        .iter()
+        .filter(|r| r.id.starts_with("bind:"))
+        .count();
+    assert_eq!(n, b.len(), "every other default stays bound");
+    // Taken: the other one loses its keys (it is then "Not set").
+    let r = iface::set_binding(&mut store, &r.id, taken.as_str().unwrap(), true, &ctx).unwrap();
+    assert_eq!(r.value, Some(taken.clone()));
+    let rows = iface::rows(&store, Page::Shortcuts, &ctx);
+    assert!(
+        rows.iter()
+            .any(|x| x.id.starts_with("unbound:") && x.label == second.label)
+    );
+    // Reset: its default keys again.
+    let back = iface::reset(&mut store, &r.id, &ctx).unwrap();
+    assert_eq!(back.value, first.value);
+}
+
+#[test]
+fn every_setting_of_the_catalogue_is_reachable_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path());
+    let ids = iface::ids(&store, &Context::default());
+    for s in SETTINGS {
+        assert_eq!(
+            ids.iter().filter(|i| *i == s.id).count(),
+            1,
+            "{} is reachable once",
+            s.id
+        );
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for i in &ids {
+        assert!(seen.insert(i), "{i} twice");
+    }
+    let pages = iface::pages(&store, &Context::default());
+    assert_eq!(pages.len(), Page::ALL.len());
+    assert!(pages.iter().all(|p| p.rows > 0), "{pages:?}");
+}
+
+#[test]
+fn a_broken_file_makes_its_rows_say_why_and_refuses_a_set() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("limen.toml"), "[input.touchpad]\nnatural_scroll = 3\n").unwrap();
+    let mut store = Store::open(dir.path());
+    let ctx = Context::default();
+    let r = iface::row(&store, "tp_natural", &ctx).unwrap();
+    assert!(!r.enabled && r.why.contains("limen.toml"), "{r:?}");
+    assert!(iface::set(&mut store, "tp_natural", "on", &ctx).is_err());
+}

@@ -1,0 +1,1081 @@
+//! The settings as any program may show and change them: the pages, their
+//! rows (what each is, its range or its choices, its value and its default),
+//! a value set or reset. VictiDE's Settings window reads and writes through
+//! these functions, and the shell's supervisor answers them on its socket
+//! (`victi-shell msg settings …`), so a look can draw VictiDE's settings in
+//! its own style and change them exactly as the window does: checked against
+//! the catalogue's range or choices, validated by victi-config, written with
+//! the file's comments kept, only the key that changed.
+//!
+//! A row's `id` is the catalogue's ([`super::catalog::SETTINGS`]) for a
+//! plain setting; the parts of a page with structure have ids of their own:
+//! `session_action:NAME` (a switch of the session menu), `bind:N` (the N-th
+//! shortcut of the effective list), `unbound:K` (the K-th default shortcut the
+//! list leaves out). What only VictiDE's Settings can draw (keyboard layouts,
+//! window rules, the arrangement of the displays…) is an `open` row naming
+//! the page to open there.
+
+use serde::Serialize;
+use toml::Value;
+
+use super::catalog::{self, Ctl, MODES, Page, SESSION_ACTIONS, SETTINGS, Setting, UNREAD};
+use super::edit::{KeyPath, Op};
+use super::store::{Doc, Kind, Parsed, Refused, Store, defaults, lookup};
+
+/// A page, as the sidebar shows it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PageInfo {
+    pub id: &'static str,
+    pub title: &'static str,
+    pub subtitle: &'static str,
+    /// A glyph's name for it (`palette`, `display`, `keyboard`…).
+    pub icon: &'static str,
+    /// How many rows the interface gives for it.
+    pub rows: usize,
+    /// What only VictiDE's Settings draws on it, in words (each an `open` row).
+    pub elsewhere: Vec<&'static str>,
+}
+
+/// One of a choice's values.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Choice {
+    pub value: String,
+    pub label: String,
+}
+
+/// One row of a page.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Row {
+    pub id: String,
+    pub page: &'static str,
+    /// The card it is in (the window's section).
+    pub section: String,
+    /// `toggle`, `number`, `slider`, `choice`, `text`, `words` (a command
+    /// typed as one line), `colour` (`#rrggbb`), `binding` (a shortcut: its
+    /// value is the chord), `note` (words only), `open` (a page of VictiDE's
+    /// Settings: `value` is the page's id).
+    pub kind: &'static str,
+    pub label: String,
+    /// The line under the label.
+    pub help: String,
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+    pub step: Option<f64>,
+    pub unit: &'static str,
+    pub decimals: usize,
+    pub choices: Vec<Choice>,
+    /// The value in effect (the default when the file leaves it out; none
+    /// for an optional setting that is not set).
+    pub value: Option<Value>,
+    /// The value for a person (`On`, `12 px`, a choice's label, keycaps).
+    pub shown: String,
+    pub default: Option<Value>,
+    /// The file sets it to something else than the default.
+    pub modified: bool,
+    pub enabled: bool,
+    /// Why not, when it is not.
+    pub why: String,
+    /// `metator.toml`… (empty for a row of no file).
+    pub file: &'static str,
+    pub key: String,
+    /// More words a search finds it by.
+    pub words: &'static str,
+}
+
+impl Row {
+    fn new(id: impl Into<String>, page: Page, section: &str, kind: &'static str, label: impl Into<String>) -> Row {
+        Row {
+            id: id.into(),
+            page: page.id(),
+            section: section.to_owned(),
+            kind,
+            label: label.into(),
+            help: String::new(),
+            min: None,
+            max: None,
+            step: None,
+            unit: "",
+            decimals: 0,
+            choices: Vec::new(),
+            value: None,
+            shown: String::new(),
+            default: None,
+            modified: false,
+            enabled: true,
+            why: String::new(),
+            file: "",
+            key: String::new(),
+            words: "",
+        }
+    }
+
+    fn note(page: Page, section: &str, text: impl Into<String>) -> Row {
+        let mut r = Row::new(format!("note:{}:{section}", page.id()), page, section, "note", "");
+        r.help = text.into();
+        r
+    }
+
+    fn open(page: Page, part: &'static str, label: &str, help: &str) -> Row {
+        let mut r = Row::new(format!("open:{}:{part}", page.id()), page, label, "open", label);
+        r.help = help.to_owned();
+        r.value = Some(Value::String(page.id().to_owned()));
+        r.shown = "Open".into();
+        r
+    }
+}
+
+/// The row of the look (Appearance), without its choices: the program that
+/// applies looks (the shell) fills them in.
+pub fn look_row_base() -> Row {
+    let mut r = Row::new("look", Page::Appearance, "Look", "look", "Look");
+    r.help = "The whole setup of the desktop: its style, and for a shell look its own bar and panels".into();
+    r.file = file_of(Kind::Victi);
+    r.key = "look.id".into();
+    r.default = Some(Value::String("victi".into()));
+    r
+}
+
+/// What the caller knows that the files do not say.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Context {
+    /// The name of the shell look applied, if one is (its notes).
+    pub shell_look: Option<String>,
+}
+
+/// The glyph of a page.
+pub fn icon(page: Page) -> &'static str {
+    match page {
+        Page::Appearance => "palette",
+        Page::Displays => "display",
+        Page::Keyboard => "keyboard",
+        Page::Pointer => "mouse",
+        Page::Windows => "windows",
+        Page::Shortcuts => "keys",
+        Page::Rules => "rules",
+        Page::Bar => "bar",
+        Page::Capture => "camera",
+        Page::Widgets => "widgets",
+        Page::DefaultApps => "apps",
+        Page::Lock => "lock",
+        Page::Privacy => "shield",
+        Page::Advanced => "code",
+        Page::About => "info",
+        Page::Network => "wifi",
+        Page::Bluetooth => "bluetooth",
+    }
+}
+
+/// The parts of a page only VictiDE's Settings draws: (part, label, what).
+pub fn elsewhere(page: Page) -> &'static [(&'static str, &'static str, &'static str)] {
+    match page {
+        Page::Appearance => &[(
+            "pictures",
+            "Pictures that come with VictiDE",
+            "Tide, Blinds and Light as tiles, and a picture chosen from a folder",
+        )],
+        Page::Displays => &[(
+            "arrangement",
+            "Arrangement",
+            "Where each display is, its mode, scale and rotation, the primary one, its own wallpaper, bar and dock",
+        )],
+        Page::Keyboard => &[(
+            "layouts",
+            "Keyboard layouts",
+            "The layouts, their variants, the switch key and other options",
+        )],
+        Page::Windows => &[(
+            "structure",
+            "Column widths, layouts and workspaces",
+            "The widths a column steps through, the layouts the arrangement key goes round, named workspaces and what each hot corner does",
+        )],
+        Page::Shortcuts => &[(
+            "editor",
+            "Add a shortcut, or change what one does",
+            "A command or a layout switch of your own, and how a shortcut works on the lock screen",
+        )],
+        Page::Rules => &[(
+            "rules",
+            "Window rules",
+            "What happens to a window when it opens: where it goes, its size, its frame",
+        )],
+        Page::Bar => &[(
+            "lists",
+            "Bar modules, kept programs and file folders",
+            "What the bar shows and in what order, the clock's format, the dock's kept programs, the launcher's folders",
+        )],
+        Page::Widgets => &[(
+            "widgets",
+            "Desktop widgets",
+            "Which widgets are on the desktop, where, and their options",
+        )],
+        Page::DefaultApps => &[(
+            "apps",
+            "Default apps",
+            "The programs that open links, mail, folders, pictures, music, video, text and the terminal",
+        )],
+        Page::Lock => &[(
+            "power",
+            "Power mode",
+            "Power saver, balanced or performance (power-profiles-daemon)",
+        )],
+        Page::Privacy => &[(
+            "captures",
+            "Screen sharing",
+            "What programs share of the screen now, and what they may share again",
+        )],
+        Page::Network => &[(
+            "network",
+            "Networks",
+            "Wi-Fi, wired connections, VPNs, airplane mode, a connection's details",
+        )],
+        Page::Bluetooth => &[("devices", "Devices", "Pairing, connecting and forgetting devices")],
+        Page::Advanced => &[(
+            "toml",
+            "Every key as TOML",
+            "Any key of the four files, as victi-config reads it",
+        )],
+        Page::About => &[("about", "About VictiDE", "Versions, graphics, the settings files")],
+        Page::Capture => &[],
+        Page::Pointer => &[],
+    }
+}
+
+/// Every page, in the order of VictiDE's Settings.
+pub fn pages(store: &Store, ctx: &Context) -> Vec<PageInfo> {
+    Page::ALL
+        .into_iter()
+        .map(|p| PageInfo {
+            id: p.id(),
+            title: p.title(),
+            subtitle: p.subtitle(),
+            icon: icon(p),
+            rows: rows(store, p, ctx).len(),
+            elsewhere: elsewhere(p).iter().map(|(_, label, _)| *label).collect(),
+        })
+        .collect()
+}
+
+/// The sections of a page's plain settings, in the catalogue's order.
+fn sections(page: Page) -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = Vec::new();
+    for s in catalog::of_page(page) {
+        if !out.contains(&s.section) {
+            out.push(s.section);
+        }
+    }
+    out
+}
+
+/// What a shell look's being applied means for a page.
+pub fn look_note(page: Page, name: &str) -> Option<String> {
+    Some(match page {
+        Page::Bar => format!(
+            "{name} (a shell look) draws its own bar, dock and launcher now: the settings on this page are VictiDE's shell's and apply again when it is back (Appearance, Look, Revert). The bar's place and size are set in {name}'s own settings."
+        ),
+        Page::Windows => format!(
+            "Window effects, frames and gaps stay VictiDE's with {name}: they apply as set here, and {name}'s settings show these same settings."
+        ),
+        Page::Appearance => format!(
+            "{name} (a shell look) draws the bar, dock, launcher and panels with its own theme. The wallpaper chosen here is shown by {name}, and its colours follow it. While it takes its colours from the wallpaper, VictiDE's dialogs, the lock screen and the window frames take its accent too; the colours here come back when it goes. Text, cursor and motion settings still apply to VictiDE's own surfaces."
+        ),
+        _ => return None,
+    })
+}
+
+/// The rows of a page: notes, its plain settings by section, the parts with
+/// structure the interface draws (session menu, shortcuts), and an `open`
+/// row for each part only VictiDE's Settings draws.
+pub fn rows(store: &Store, page: Page, ctx: &Context) -> Vec<Row> {
+    let mut out = Vec::new();
+    if let Some(name) = &ctx.shell_look
+        && let Some(n) = look_note(page, name)
+    {
+        out.push(Row::note(page, "", n));
+    }
+    if page == Page::Shortcuts {
+        out.extend(binding_rows(store));
+    }
+    for section in sections(page) {
+        for s in catalog::of_page(page).filter(|s| s.section == section) {
+            out.push(setting_row(store, s));
+            if s.id == "lock_command" {
+                out.extend(session_rows(store, section));
+            }
+        }
+    }
+    for (part, label, help) in elsewhere(page) {
+        out.push(Row::open(page, part, label, help));
+    }
+    out
+}
+
+/// One row by its id, wherever it is.
+pub fn row(store: &Store, id: &str, ctx: &Context) -> Option<Row> {
+    if let Some(s) = catalog::setting(id) {
+        return Some(setting_row(store, s));
+    }
+    Page::ALL
+        .into_iter()
+        .flat_map(|p| rows(store, p, ctx))
+        .find(|r| r.id == id)
+}
+
+/// Every row of every page whose value can change, by id (what a change
+/// notification compares).
+pub fn values(store: &Store, ctx: &Context) -> Vec<(String, String)> {
+    Page::ALL
+        .into_iter()
+        .flat_map(|p| rows(store, p, ctx))
+        .filter(|r| !matches!(r.kind, "note" | "open"))
+        .map(|r| {
+            let v = r.value.as_ref().map_or_else(String::new, |v| v.to_string());
+            (r.id, format!("{v}\u{1f}{}\u{1f}{}", r.enabled, r.why))
+        })
+        .collect()
+}
+
+/// A value for a person.
+pub fn show(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Integer(i) => i.to_string(),
+        Value::Float(f) => {
+            let s = format!("{f:.2}");
+            s.trim_end_matches('0').trim_end_matches('.').to_owned()
+        }
+        Value::Boolean(b) => if *b { "on" } else { "off" }.into(),
+        Value::Array(a) => a.iter().map(show).collect::<Vec<_>>().join(", "),
+        other => other.to_string(),
+    }
+}
+
+fn file_of(kind: Kind) -> &'static str {
+    kind.file_name()
+}
+
+/// A plain setting's row.
+pub fn setting_row(store: &Store, s: &'static Setting) -> Row {
+    let doc = store.doc(s.kind);
+    let path = KeyPath::parse(s.key);
+    let v = doc.value_at(&path);
+    let mut r = Row::new(s.id, s.page, s.section, "text", s.label);
+    r.help = s.desc.to_owned();
+    r.file = file_of(s.kind);
+    r.key = s.key.to_owned();
+    r.words = s.words;
+    r.default = doc.default_at(&path);
+    match &s.ctl {
+        Ctl::Toggle => {
+            r.kind = "toggle";
+            let on = v.as_ref().and_then(Value::as_bool).unwrap_or(false);
+            r.shown = if on { "On" } else { "Off" }.into();
+        }
+        Ctl::Choice(opts) => {
+            r.kind = "choice";
+            r.choices = opts
+                .iter()
+                .map(|(v, l)| Choice {
+                    value: (*v).to_owned(),
+                    label: (*l).to_owned(),
+                })
+                .collect();
+            let cur = v.as_ref().and_then(Value::as_str).unwrap_or("");
+            r.shown = opts
+                .iter()
+                .find(|(k, _)| *k == cur)
+                .map_or(cur.to_owned(), |(_, l)| (*l).to_owned());
+        }
+        Ctl::Int {
+            min,
+            max,
+            step,
+            unit,
+            presets,
+            slider,
+        } => {
+            r.kind = if *slider { "slider" } else { "number" };
+            r.min = Some(*min as f64);
+            r.max = Some(*max as f64);
+            r.step = Some(*step as f64);
+            r.unit = unit;
+            r.choices = presets
+                .iter()
+                .map(|(v, l)| Choice {
+                    value: v.to_string(),
+                    label: (*l).to_owned(),
+                })
+                .collect();
+            let n = v.as_ref().and_then(Value::as_integer);
+            r.shown = match n {
+                None => "Not set".to_owned(),
+                Some(n) => presets
+                    .iter()
+                    .find(|(p, _)| *p == n)
+                    .map_or_else(|| format!("{n}{unit}"), |(_, l)| (*l).to_owned()),
+            };
+        }
+        Ctl::Float {
+            min,
+            max,
+            step,
+            decimals,
+            unit,
+            slider,
+        } => {
+            r.kind = if *slider { "slider" } else { "number" };
+            r.min = Some(*min);
+            r.max = Some(*max);
+            r.step = Some(*step);
+            r.unit = unit;
+            r.decimals = *decimals;
+            let f = v
+                .as_ref()
+                .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64)))
+                .unwrap_or(*min);
+            r.shown = format!("{f:.decimals$}{unit}", decimals = *decimals);
+        }
+        Ctl::Text { .. } => {
+            r.kind = "text";
+            r.shown = v.as_ref().and_then(Value::as_str).unwrap_or("").to_owned();
+        }
+        Ctl::Words { .. } => {
+            r.kind = "words";
+            let w: Vec<String> = v
+                .as_ref()
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect())
+                .unwrap_or_default();
+            r.shown = super::words::join_words(&w);
+        }
+        Ctl::Color => {
+            r.kind = "colour";
+            r.shown = v.as_ref().and_then(Value::as_str).unwrap_or("").to_owned();
+        }
+    }
+    r.modified = doc.sets(&path) && v != r.default;
+    r.value = v;
+    if let Some(e) = &doc.error {
+        r.enabled = false;
+        r.why = format!("{} has an error: {}", file_of(s.kind), e.message);
+    }
+    if let Some((_, why)) = UNREAD.iter().find(|(id, _)| *id == s.id) {
+        r.enabled = false;
+        r.why = (*why).to_owned();
+    }
+    // The wallpaper's rows that do not apply to its kind are off, as on the page.
+    if let Parsed::Shell(shell) = &store.doc(Kind::Shell).value {
+        let mode = shell.wallpaper.mode;
+        let picture = matches!(mode, crate::WallpaperMode::Default | crate::WallpaperMode::Picture);
+        let off = match s.id {
+            "wp_fit" | "wp_background" => !picture,
+            "wp_color" => mode != crate::WallpaperMode::Color,
+            _ => false,
+        };
+        if off && r.enabled {
+            r.enabled = false;
+            r.why = "Not for this kind of wallpaper".into();
+        }
+    }
+    r
+}
+
+/// The session menu's actions offered, each a switch (after its command).
+fn session_rows(store: &Store, section: &str) -> Vec<Row> {
+    let doc = store.doc(Kind::Shell);
+    let have = session_actions(doc);
+    SESSION_ACTIONS
+        .iter()
+        .enumerate()
+        .map(|(k, (name, label))| {
+            let on = have.iter().any(|h| h == name);
+            let mut r = Row::new(
+                format!("session_action:{name}"),
+                Page::Lock,
+                section,
+                "toggle",
+                format!("Offer “{label}”"),
+            );
+            r.value = Some(Value::Boolean(on));
+            r.default = Some(Value::Boolean(true));
+            r.shown = if on { "On" } else { "Off" }.into();
+            r.modified = !on;
+            r.file = file_of(Kind::Shell);
+            r.key = "session.actions".into();
+            if k == 0 {
+                r.help = "Those left out are dimmed in the menu".into();
+            }
+            if let Some(e) = &doc.error {
+                r.enabled = false;
+                r.why = format!("shell.toml has an error: {}", e.message);
+            }
+            r
+        })
+        .collect()
+}
+
+fn session_actions(doc: &Doc) -> Vec<String> {
+    doc.value_at(&KeyPath::parse("session.actions"))
+        .and_then(|v| v.as_array().cloned())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|v| v.as_str().map(str::to_owned))
+        .collect()
+}
+
+/// The session menu with `name` offered or not, in the menu's order.
+pub fn session_actions_op(doc: &Doc, name: &str, on: bool) -> Op {
+    let have = session_actions(doc);
+    let list: Vec<Value> = SESSION_ACTIONS
+        .iter()
+        .filter(|(n, _)| if *n == name { on } else { have.iter().any(|h| h == n) })
+        .map(|(n, _)| Value::String((*n).to_owned()))
+        .collect();
+    Op::Set(KeyPath::parse("session.actions"), Value::Array(list))
+}
+
+// ── shortcuts ───────────────────────────────────────────────────────────
+
+/// A list of the file's value, as TOML tables (bindings, rules…).
+pub fn list(doc: &Doc, key: &str) -> Vec<Value> {
+    doc.value_at(&KeyPath::parse(key))
+        .and_then(|v| v.as_array().cloned())
+        .unwrap_or_default()
+}
+
+/// The default list at `key`.
+pub fn default_list(kind: Kind, key: &str) -> Vec<Value> {
+    lookup(&defaults(kind).to_value(), &KeyPath::parse(key))
+        .and_then(|v| v.as_array().cloned())
+        .unwrap_or_default()
+}
+
+/// A binding's switches, which are not what it does.
+pub const SWITCH_KEYS: [&str; 3] = ["repeat", "allow_when_locked", "allow_inhibiting"];
+
+/// A binding without its chord and its switches: what it does.
+pub fn binding_what(b: &Value) -> Value {
+    let mut t = b.as_table().cloned().unwrap_or_default();
+    t.remove("chord");
+    for k in SWITCH_KEYS {
+        t.remove(k);
+    }
+    Value::Table(t)
+}
+
+/// The default bindings the effective list leaves out (indices into the
+/// defaults).
+pub fn unbound(doc: &Doc) -> Vec<usize> {
+    let have: Vec<Value> = list(doc, "bindings").iter().map(binding_what).collect();
+    default_list(Kind::Metator, "bindings")
+        .iter()
+        .enumerate()
+        .filter(|(_, d)| !have.contains(&binding_what(d)))
+        .map(|(i, _)| i)
+        .collect()
+}
+
+/// A table's keys in the order a binding is written.
+pub fn ordered(t: &Value) -> Vec<(String, Value)> {
+    const FIRST: [&str; 5] = ["chord", "action", "command", "workspace", "layout"];
+    let mut out = Vec::new();
+    let Some(t) = t.as_table() else { return out };
+    for k in FIRST {
+        if let Some(v) = t.get(k) {
+            out.push((k.to_owned(), v.clone()));
+        }
+    }
+    for (k, v) in t {
+        if !FIRST.contains(&k.as_str()) {
+            out.push((k.clone(), v.clone()));
+        }
+    }
+    out
+}
+
+/// `op` on the `key` list (`bindings`, `pointer_bindings`), after writing
+/// the default list into the file when the file has none: a list there
+/// replaces all the defaults, so a change of one entry writes them all.
+pub fn with_list(doc: &Doc, key: &str, op: Op) -> Op {
+    // A file that does not exist yet is made from the commented default,
+    // which lists them all already.
+    if doc.text.is_none() || doc.sets(&KeyPath::parse(key)) {
+        return op;
+    }
+    let mut ops = Vec::new();
+    for (n, d) in default_list(Kind::Metator, key).iter().enumerate() {
+        let comment = (n == 0).then(|| {
+            format!("Written by Settings: a [[{key}]] list replaces every default, so the whole list is here.")
+        });
+        ops.push(Op::Push(KeyPath::parse(key), ordered(d), comment));
+    }
+    ops.push(op);
+    Op::Many(ops)
+}
+
+/// The names of the keyboard layouts, as the shortcuts that switch them
+/// say them (the codes, when nothing better is known here).
+fn layout_codes(store: &Store) -> Vec<String> {
+    match &store.doc(Kind::Limen).value {
+        Parsed::Limen(l) => l
+            .input
+            .keyboard
+            .layout
+            .split(',')
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty())
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The shortcuts: one row each, by group, then the defaults the list leaves
+/// out ("Not set").
+fn binding_rows(store: &Store) -> Vec<Row> {
+    let doc = store.doc(Kind::Metator);
+    let bindings = list(doc, "bindings");
+    let defaults = default_list(Kind::Metator, "bindings");
+    let layouts = layout_codes(store);
+    let unbound = unbound(doc);
+    let mut out = Vec::new();
+    for group in super::actions::GROUPS {
+        for (i, b) in bindings.iter().enumerate() {
+            if super::actions::group_of(b) != *group {
+                continue;
+            }
+            let chord = b.get("chord").and_then(Value::as_str).unwrap_or("");
+            let mut r = Row::new(
+                format!("bind:{i}"),
+                Page::Shortcuts,
+                group,
+                "binding",
+                super::actions::label_in(b, &layouts),
+            );
+            r.value = Some(Value::String(chord.to_owned()));
+            r.shown = keycaps(chord);
+            r.file = file_of(Kind::Metator);
+            r.key = format!("bindings[{i}].chord");
+            let default = defaults.iter().find(|d| binding_what(d) == binding_what(b));
+            r.default = default.and_then(|d| d.get("chord").cloned());
+            r.modified = default.is_some_and(|d| {
+                d.get("chord") != b.get("chord") || SWITCH_KEYS.iter().any(|k| b.get(*k) != d.get(*k))
+            });
+            out.push(r);
+        }
+        for k in &unbound {
+            let d = &defaults[*k];
+            if super::actions::group_of(d) != *group {
+                continue;
+            }
+            let chord = d.get("chord").and_then(Value::as_str).unwrap_or("");
+            let mut r = Row::new(
+                format!("unbound:{k}"),
+                Page::Shortcuts,
+                group,
+                "binding",
+                super::actions::label_in(d, &layouts),
+            );
+            r.shown = "Not set".into();
+            r.help = format!("Default {}", keycaps(chord));
+            r.default = d.get("chord").cloned();
+            r.modified = true;
+            r.file = file_of(Kind::Metator);
+            r.key = "bindings".into();
+            out.push(r);
+        }
+    }
+    if let Some(e) = &doc.error {
+        for r in &mut out {
+            r.enabled = false;
+            r.why = format!("metator.toml has an error: {}", e.message);
+        }
+    }
+    out
+}
+
+/// Which binding of the effective list has `chord`, but `not` (the one
+/// being changed).
+pub fn chord_taken(doc: &Doc, chord: &str, not: Option<usize>) -> Option<usize> {
+    list(doc, "bindings")
+        .iter()
+        .enumerate()
+        .find(|(i, b)| Some(*i) != not && b.get("chord").and_then(Value::as_str) == Some(chord))
+        .map(|(i, _)| i)
+}
+
+// ── changing a value ────────────────────────────────────────────────────
+
+/// What `text` means for a plain setting: the value to write, or `None` for
+/// "take the default" (an empty optional text, an empty command). The same
+/// reading as the window's field; no range is checked here.
+pub fn parse(s: &Setting, text: &str, optional: bool) -> Result<Option<Value>, String> {
+    let t = text.trim();
+    Ok(match &s.ctl {
+        Ctl::Text { .. } if t.is_empty() && optional => None,
+        Ctl::Text { .. } => Some(Value::String(text.to_owned())),
+        Ctl::Words { .. } => {
+            let w = super::words::words(text);
+            if w.is_empty() {
+                None
+            } else {
+                Some(Value::Array(w.into_iter().map(Value::String).collect()))
+            }
+        }
+        Ctl::Int { .. } if t.is_empty() => None,
+        Ctl::Int { .. } => match t
+            .trim_end_matches(|c: char| c.is_alphabetic() || c == ' ' || c == '/')
+            .parse::<i64>()
+        {
+            Ok(n) => Some(Value::Integer(n)),
+            Err(_) => return Err(format!("“{t}” is not a whole number")),
+        },
+        Ctl::Float { .. } if t.is_empty() => None,
+        Ctl::Float { .. } => match t
+            .replace(',', ".")
+            .trim_end_matches(|c: char| c.is_alphabetic() || c == ' ' || c == '×')
+            .parse::<f64>()
+        {
+            Ok(f) => Some(Value::Float(f)),
+            Err(_) => return Err(format!("“{t}” is not a number")),
+        },
+        Ctl::Toggle => Some(Value::Boolean(match t.to_ascii_lowercase().as_str() {
+            "on" | "true" | "yes" | "1" => true,
+            "off" | "false" | "no" | "0" => false,
+            _ => return Err(format!("“{t}” is not on or off")),
+        })),
+        Ctl::Choice(opts) => {
+            let low = t.to_lowercase();
+            match opts
+                .iter()
+                .find(|(v, l)| *v == t || v.to_lowercase() == low || l.to_lowercase() == low)
+            {
+                Some((v, _)) => Some(Value::String((*v).to_owned())),
+                None => {
+                    return Err(format!(
+                        "“{t}” is not one of {}",
+                        opts.iter().map(|(v, _)| *v).collect::<Vec<_>>().join(", ")
+                    ));
+                }
+            }
+        }
+        Ctl::Color => {
+            let hex = t.trim_start_matches('#').to_lowercase();
+            if !(hex.len() == 6 || hex.len() == 8) || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+                return Err(format!("“{t}” is not a colour #rrggbb"));
+            }
+            Some(Value::String(format!("#{hex}")))
+        }
+    })
+}
+
+/// `v` rounded to `step` and kept to `decimals`.
+pub fn round_to(v: f64, step: f64, decimals: usize) -> f64 {
+    let r = (v / step).round() * step;
+    let k = 10f64.powi(decimals as i32 + 1);
+    (r * k).round() / k
+}
+
+/// The value held to the setting's range and step, or why not: a number
+/// outside the range is refused, one between two steps is put on the
+/// nearer (as the window's slider does).
+pub fn in_range(s: &Setting, v: Value) -> Result<Value, String> {
+    match (&s.ctl, v) {
+        (
+            Ctl::Int {
+                min, max, step, unit, ..
+            },
+            Value::Integer(n),
+        ) => {
+            if n < *min || n > *max {
+                return Err(format!("{} must be from {min}{unit} to {max}{unit}", s.label));
+            }
+            let n = ((n - min) as f64 / *step as f64).round() as i64 * step + min;
+            Ok(Value::Integer(n.clamp(*min, *max)))
+        }
+        (
+            Ctl::Float {
+                min,
+                max,
+                step,
+                decimals,
+                unit,
+                ..
+            },
+            Value::Float(f),
+        ) => {
+            if !f.is_finite() || f < *min - 1e-9 || f > *max + 1e-9 {
+                return Err(format!("{} must be from {min}{unit} to {max}{unit}", s.label));
+            }
+            Ok(Value::Float(round_to(f, *step, *decimals).clamp(*min, *max)))
+        }
+        (_, v) => Ok(v),
+    }
+}
+
+/// What `metator.toml` itself says at `key` (not what victi-config makes
+/// of it), as a string.
+fn literal(doc: &Doc, key: &str) -> Option<String> {
+    let table: toml::Table = doc.text.as_deref()?.parse().ok()?;
+    lookup(&Value::Table(table), &KeyPath::parse(key)).and_then(|v| v.as_str().map(str::to_owned))
+}
+
+/// The arrangement: `mode` written, and with it `[layout] default` where the
+/// file would otherwise be read another way: one that says `"columns"` (an
+/// older file's; the tiling layout victi-config reads it as is written
+/// instead), and for tiling mode one that says none (`mode = "tiling"`
+/// without a tiling layout is an older file's scrolling). So the file says
+/// what was chosen, and `[layout] default` is always a tiling layout.
+pub fn mode_op(doc: &Doc, mode: &str) -> Op {
+    let s = |x: &str| Value::String(x.to_owned());
+    let mut ops = vec![Op::Set(KeyPath::parse("mode"), s(mode))];
+    let written = literal(doc, "layout.default");
+    if (written.as_deref() == Some("columns") || (mode == "tiling" && written.is_none()))
+        && let Parsed::Metator(m) = &doc.value
+    {
+        ops.push(Op::Set(KeyPath::parse("layout.default"), s(m.layout.default.name())));
+    }
+    Op::Many(ops)
+}
+
+/// The name of a mode, as the window says it.
+pub fn mode_name(mode: &str) -> &str {
+    MODES.iter().find(|(v, _, _)| *v == mode).map_or(mode, |(_, n, _)| n)
+}
+
+/// The tiling layout of new workspaces, with `mode` written as it is read
+/// now where the file says it otherwise (or not at all): a tiling layout
+/// written into an older file would otherwise make its scrolling tiling.
+pub fn tiling_default_op(doc: &Doc, layout: &str) -> Op {
+    let s = |x: &str| Value::String(x.to_owned());
+    let mut ops = vec![Op::Set(KeyPath::parse("layout.default"), s(layout))];
+    if let Parsed::Metator(m) = &doc.value
+        && literal(doc, "mode").as_deref() != Some(m.mode.name())
+    {
+        ops.push(Op::Set(KeyPath::parse("mode"), s(m.mode.name())));
+    }
+    Op::Many(ops)
+}
+
+/// The operation that sets a plain setting to `v`, as the window writes it.
+pub fn set_op(store: &Store, s: &Setting, v: Value) -> Result<Op, String> {
+    let doc = store.doc(s.kind);
+    match (s.id, v.as_str()) {
+        ("wm_mode", Some(mode)) => return Ok(mode_op(doc, mode)),
+        ("layout_default", Some(layout)) => return Ok(tiling_default_op(doc, layout)),
+        ("wp_mode", Some("picture")) => {
+            if let Parsed::Shell(sh) = &store.doc(Kind::Shell).value
+                && sh.wallpaper.path.trim().is_empty()
+            {
+                return Err("choose the picture first (Wallpaper: Picture file)".into());
+            }
+        }
+        _ => {}
+    }
+    Ok(Op::Set(KeyPath::parse(s.key), v))
+}
+
+fn refused(kind: Kind, r: Refused) -> String {
+    match r {
+        Refused::Changed => format!("{} changed on disk meanwhile; read again, try again", kind.file_name()),
+        Refused::Broken(e) => format!("{} has an error: {}", kind.file_name(), e.message),
+        other => other.message(),
+    }
+}
+
+/// What a change is called, for undo and the log (`Style: light`).
+pub fn what(s: &Setting, v: &Value) -> String {
+    match (s.id, v.as_str()) {
+        ("wm_mode", Some(m)) => format!("Window arrangement: {}", mode_name(m)),
+        _ => format!("{}: {}", s.label, show(v)),
+    }
+}
+
+/// Sets the row `id` from `text`, as VictiDE's Settings would: read, held
+/// to its range or choices, validated, written. Answers the row as it now is.
+pub fn set(store: &mut Store, id: &str, text: &str, ctx: &Context) -> Result<Row, String> {
+    if let Some(rest) = id.strip_prefix("session_action:") {
+        let Some((name, _)) = SESSION_ACTIONS.iter().find(|(n, _)| *n == rest) else {
+            return Err(format!("no session action {rest}"));
+        };
+        let on = match text.trim().to_ascii_lowercase().as_str() {
+            "on" | "true" | "yes" | "1" => true,
+            "off" | "false" | "no" | "0" => false,
+            t => return Err(format!("“{t}” is not on or off")),
+        };
+        store.doc_mut(Kind::Shell).reload();
+        let op = session_actions_op(store.doc(Kind::Shell), name, on);
+        store
+            .apply(Kind::Shell, &op, &format!("Session menu: {name}"))
+            .map_err(|r| refused(Kind::Shell, r))?;
+        return row(store, id, ctx).ok_or_else(|| format!("no row {id}"));
+    }
+    if id.starts_with("bind:") || id.starts_with("unbound:") {
+        return set_binding(store, id, text, false, ctx);
+    }
+    let s = catalog::setting(id).ok_or_else(|| format!("no setting {id}"))?;
+    if let Some((_, why)) = UNREAD.iter().find(|(u, _)| *u == s.id) {
+        return Err(format!("{}: {why}", s.label));
+    }
+    store.doc_mut(s.kind).reload();
+    let path = KeyPath::parse(s.key);
+    let optional = store.doc(s.kind).default_at(&path).is_none();
+    let op = match parse(s, text, optional)? {
+        Some(v) => {
+            let v = in_range(s, v)?;
+            let w = what(s, &v);
+            (set_op(store, s, v)?, w)
+        }
+        None => (Op::Remove(path), format!("{}: default", s.label)),
+    };
+    store.apply(s.kind, &op.0, &op.1).map_err(|r| refused(s.kind, r))?;
+    Ok(setting_row(store, s))
+}
+
+/// Puts the row `id` back to its default (the key leaves the file).
+pub fn reset(store: &mut Store, id: &str, ctx: &Context) -> Result<Row, String> {
+    if let Some(name) = id.strip_prefix("session_action:") {
+        return set(store, id, "on", ctx).map_err(|e| e.replace("session action", name));
+    }
+    if id.starts_with("bind:") || id.starts_with("unbound:") {
+        let r = row(store, id, ctx).ok_or_else(|| format!("no row {id}"))?;
+        let Some(Value::String(d)) = r.default else {
+            return Err(format!("{}: no default keys", r.label));
+        };
+        return set_binding(store, id, &d, true, ctx);
+    }
+    let s = catalog::setting(id).ok_or_else(|| format!("no setting {id}"))?;
+    store.doc_mut(s.kind).reload();
+    let path = KeyPath::parse(s.key);
+    if store.doc(s.kind).sets(&path) {
+        store
+            .apply(s.kind, &Op::Remove(path), &format!("{}: default", s.label))
+            .map_err(|r| refused(s.kind, r))?;
+    }
+    Ok(setting_row(store, s))
+}
+
+/// A shortcut given new keys (`bind:N`), or a default the list leaves out
+/// bound again (`unbound:K`). Keys another shortcut has are refused, saying
+/// which, unless `take`: then that one loses them, as in the window.
+/// Empty keys take the shortcut out of the list.
+pub fn set_binding(store: &mut Store, id: &str, text: &str, take: bool, ctx: &Context) -> Result<Row, String> {
+    store.doc_mut(Kind::Metator).reload();
+    let doc = store.doc(Kind::Metator);
+    let p = KeyPath::parse;
+    let bindings = list(doc, "bindings");
+    let t = text.trim();
+    let (mine, label) = if let Some(n) = id.strip_prefix("bind:") {
+        let i: usize = n.parse().map_err(|_| format!("no row {id}"))?;
+        let b = bindings.get(i).ok_or_else(|| format!("no row {id}"))?;
+        (Some(i), super::actions::label_in(b, &layout_codes(store)))
+    } else {
+        let k: usize = id
+            .strip_prefix("unbound:")
+            .and_then(|n| n.parse().ok())
+            .ok_or_else(|| format!("no row {id}"))?;
+        let d = default_list(Kind::Metator, "bindings");
+        let b = d.get(k).ok_or_else(|| format!("no row {id}"))?;
+        (None, super::actions::label_in(b, &layout_codes(store)))
+    };
+    if t.is_empty() {
+        let Some(i) = mine else {
+            return Err(format!("{label} is not set already"));
+        };
+        let op = with_list(doc, "bindings", Op::RemoveEntry(p("bindings"), i));
+        store
+            .apply(Kind::Metator, &op, &format!("{label}: removed"))
+            .map_err(|r| refused(Kind::Metator, r))?;
+        return Ok(Row::note(Page::Shortcuts, "", format!("{label} removed")));
+    }
+    let chord: crate::Chord = t.parse().map_err(|e| format!("“{t}” is not a shortcut: {e}"))?;
+    let chord = chord.to_string();
+    let mut ops = Vec::new();
+    if let Some(other) = chord_taken(doc, &chord, mine) {
+        if !take {
+            let who = super::actions::label_in(&bindings[other], &layout_codes(store));
+            return Err(format!("conflict: {} is already “{who}”", keycaps(&chord)));
+        }
+        ops.push(Op::RemoveEntry(p("bindings"), other));
+    }
+    let ch = Value::String(chord.clone());
+    match (mine, id.strip_prefix("unbound:").and_then(|k| k.parse::<usize>().ok())) {
+        (Some(i), _) => ops.insert(0, Op::Set(p("bindings").index(i).join("chord"), ch)),
+        (None, Some(k)) => {
+            let d = default_list(Kind::Metator, "bindings")[k].clone();
+            let mut entry = ordered(&d);
+            entry[0].1 = ch;
+            ops.insert(0, Op::Push(p("bindings"), entry, None));
+        }
+        _ => return Err(format!("no row {id}")),
+    }
+    let op = with_list(doc, "bindings", Op::Many(ops));
+    store
+        .apply(Kind::Metator, &op, &format!("{label}: {}", keycaps(&chord)))
+        .map_err(|r| refused(Kind::Metator, r))?;
+    // Its place in the list may have moved (an entry before it removed, or
+    // a default bound again at the end): found again by its keys.
+    let doc = store.doc(Kind::Metator);
+    let at = chord_taken(doc, &chord, None).ok_or("the shortcut was not written")?;
+    row(store, &format!("bind:{at}"), ctx).ok_or_else(|| "the shortcut was not written".into())
+}
+
+/// Every id the interface gives a row for, page by page, but notes and
+/// `open` rows.
+pub fn ids(store: &Store, ctx: &Context) -> Vec<String> {
+    Page::ALL
+        .into_iter()
+        .flat_map(|p| rows(store, p, ctx))
+        .filter(|r| !matches!(r.kind, "note" | "open"))
+        .map(|r| r.id)
+        .collect()
+}
+
+/// Every plain setting of the catalogue.
+pub fn settings() -> &'static [Setting] {
+    SETTINGS
+}
+
+/// A chord as keycaps for a person: `Super + Shift + Q`.
+pub fn keycaps(chord: &str) -> String {
+    chord
+        .split('+')
+        .map(|k| match k {
+            "Return" => "Enter",
+            "Page_Up" => "Page Up",
+            "Page_Down" => "Page Down",
+            "BackSpace" => "Backspace",
+            "bracketleft" => "[",
+            "bracketright" => "]",
+            "comma" => ",",
+            "period" => ".",
+            "minus" => "−",
+            "equal" => "=",
+            "plus" => "+",
+            "slash" => "/",
+            "backslash" => "\\",
+            "semicolon" => ";",
+            "apostrophe" => "'",
+            "grave" => "`",
+            "Left" => "←",
+            "Right" => "→",
+            "Up" => "↑",
+            "Down" => "↓",
+            "MouseLeft" => "Left button",
+            "MouseRight" => "Right button",
+            "MouseMiddle" => "Middle button",
+            "MouseBack" => "Back button",
+            "MouseForward" => "Forward button",
+            "XF86AudioRaiseVolume" => "Volume Up",
+            "XF86AudioLowerVolume" => "Volume Down",
+            "XF86AudioMute" => "Mute",
+            "XF86AudioPlay" => "Play",
+            "XF86AudioNext" => "Next",
+            "XF86AudioPrev" => "Previous",
+            "XF86AudioPause" => "Pause",
+            "XF86AudioMicMute" => "Microphone Mute",
+            "XF86MonBrightnessUp" => "Brightness Up",
+            "XF86MonBrightnessDown" => "Brightness Down",
+            other => other,
+        })
+        .collect::<Vec<_>>()
+        .join(" + ")
+}
