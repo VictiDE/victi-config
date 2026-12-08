@@ -155,7 +155,23 @@ impl Page {
                         "media",
                     ]
                     .contains(&s.as_str()),
-                    Page::Lock => ["power", "lock-power", "session"].contains(&s.as_str()),
+                    // The names of a look's own pages that VictiDE's take
+                    // the place of (Vitreus: Hyprland, Niri, Keybinds, Idle,
+                    // Lock Screen, Night Mode), so that a page remembered or
+                    // asked for by one of them opens VictiDE's.
+                    Page::Windows => ["hyprland", "niri", "compositor", "window-manager"].contains(&s.as_str()),
+                    Page::Shortcuts => ["keybinds", "keybindings", "keys", "bindings", "hotkeys"].contains(&s.as_str()),
+                    Page::Displays => ["nightmode", "night-mode", "night-light", "monitors"].contains(&s.as_str()),
+                    Page::Lock => [
+                        "power",
+                        "lock-power",
+                        "session",
+                        "idle",
+                        "lockscreen",
+                        "lock-screen",
+                        "greeter",
+                    ]
+                    .contains(&s.as_str()),
                     Page::Capture => ["screenshot", "clipboard", "capture"].contains(&s.as_str()),
                     Page::Widgets => ["desktop", "desktop-widgets", "widget", "weather"].contains(&s.as_str()),
                     Page::Privacy => ["sharing", "screencast", "screen-sharing"].contains(&s.as_str()),
