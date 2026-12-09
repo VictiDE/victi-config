@@ -2328,6 +2328,8 @@ pub static STRUCTURED: &[(Kind, &str, Page)] = &[
     // their own manifests' schemas).
     (Kind::Victi, "plugins.enabled", Page::Plugins),
     (Kind::Victi, "plugins.options", Page::Plugins),
+    // Plugins' shortcuts: rows of Keyboard shortcuts, Plugins (pkey:ID:ACTION).
+    (Kind::Victi, "plugins.keys", Page::Shortcuts),
 ];
 
 /// Settings a page shows that no part of the desktop reads (yet), by id,
