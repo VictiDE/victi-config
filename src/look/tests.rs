@@ -570,3 +570,47 @@ fn a_look_s_changes_each_have_one_verb() {
         );
     }
 }
+
+#[test]
+fn a_look_s_options_are_switches_with_names_scenes_can_hold() {
+    let m = Manifest::parse(&parts_manifest(
+        "[options.task_titles]\nlabel = \"Titles on task buttons\"\ndefault = true\n[options.glass]\nlabel = \"See-through\"\n",
+    ))
+    .unwrap();
+    assert_eq!(m.options.len(), 2);
+    assert!(m.options["task_titles"].default);
+    assert!(!m.options["glass"].default);
+    for (extra, why) in [
+        ("[options.Glass]\nlabel = \"x\"\n", "use lower-case"),
+        ("[options.2x]\nlabel = \"x\"\n", "use lower-case"),
+        ("[options.glass]\nlabel = \"\"\n", "label must be"),
+        ("[options.glass]\nlabel = \"x\"\nkind = \"slider\"\n", "unknown field"),
+        ("[options.glass]\nlabel = \"x\"\ndefault = \"yes\"\n", "invalid type"),
+    ] {
+        let e = Manifest::parse(&parts_manifest(extra)).unwrap_err();
+        assert!(e.contains(why), "{extra}: {e}");
+    }
+    let many: String = (0..=super::manifest::MAX_OPTIONS)
+        .map(|i| format!("[options.o{i}]\nlabel = \"x\"\n"))
+        .collect();
+    assert!(Manifest::parse(&parts_manifest(&many)).unwrap_err().contains("at most"));
+    let style = format!("{STYLE}\n[options.glass]\nlabel = \"x\"\n");
+    assert!(
+        Manifest::parse(&style)
+            .unwrap_err()
+            .contains("style look has no [options]")
+    );
+}
+
+#[test]
+fn victi_toml_keeps_each_look_s_options() {
+    let c = crate::load_str::<crate::SharedConfig>(
+        Path::new("victi.toml"),
+        "[look]\nid = \"victi-planum\"\n[look.options.victi-planum]\ntask_titles = false\n",
+    )
+    .unwrap();
+    assert!(!c.look.option("victi-planum", "task_titles", true));
+    assert!(c.look.option("victi-planum", "pager", true));
+    assert!(!c.look.option("other", "task_titles", false));
+    assert!(crate::load_str::<crate::SharedConfig>(Path::new("victi.toml"), "[look.options.a]\nx = 3\n").is_err());
+}
