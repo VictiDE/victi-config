@@ -311,6 +311,25 @@ pub fn missing_programs(m: &Manifest, dir: Option<&Path>, compat_bin: Option<&Pa
     out
 }
 
+/// A hook of `[effects]` as the install dialog says it.
+fn effect_words(hook: &str) -> &str {
+    match hook {
+        "open" => "windows opening",
+        "close" => "windows closing",
+        "resize" => "windows changing size",
+        "minimize" => "windows minimising",
+        "restore" => "windows restored",
+        "to_workspace" => "windows sent to another workspace",
+        "focus" => "the window taking the keyboard",
+        "workspace" => "switching workspace",
+        "lock" => "the lock coming",
+        "unlock" => "the unlock",
+        "move" => "windows dragged",
+        "post" => "every window, always",
+        other => other,
+    }
+}
+
 /// What a look changes, each a clause with its verb ("changes the window
 /// frames' colours", "replaces the whole shell"), as `victi-look info` lists
 /// them and the install dialog says them ("It changes …; replaces …").
@@ -333,8 +352,14 @@ pub fn changes(m: &Manifest) -> Vec<String> {
     if !s.palette.is_empty() {
         out.push("changes the window frames' colours".into());
     }
-    if !s.motion.is_empty() {
+    if !s.motion.is_empty() || !m.effects.is_empty() {
         out.push("changes the window animations".into());
+    }
+    if !m.effects.is_empty() {
+        out.push(format!(
+            "draws {} with shaders of its own",
+            m.effects.keys().map(|h| effect_words(h)).collect::<Vec<_>>().join(", ")
+        ));
     }
     if s.fonts.icons.is_some() {
         out.push("changes the icon font".into());

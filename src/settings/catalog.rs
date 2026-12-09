@@ -533,10 +533,136 @@ pub static SETTINGS: &[Setting] = &[
         "motion.workspace",
         "Switching workspace",
         "How one workspace's windows give way to the next one's; at once with reduced motion",
-        Ctl::Choice(&[("slide", "Slide"), ("fade", "Fade"), ("none", "At once")]),
+        Ctl::Choice(&[
+            ("slide", "Slide"),
+            ("fade", "Fade"),
+            ("none", "At once"),
+            ("look", "The look's effect")
+        ]),
         Appearance,
         "Motion",
-        "workspace animation slide fade transition"
+        "workspace animation slide fade transition effect"
+    ),
+    s!(
+        "fx_open",
+        Limen,
+        "motion.effects.open",
+        "Opening",
+        "How a window is drawn as it opens: the look's effect, if it has one, or VictiDE's own",
+        Ctl::Choice(&[("look", "The look's"), ("builtin", "VictiDE's own")]),
+        Appearance,
+        "Look effects",
+        "effect animation shader open"
+    ),
+    s!(
+        "fx_close",
+        Limen,
+        "motion.effects.close",
+        "Closing",
+        "How a window is drawn as it closes: the look's effect, if it has one, or VictiDE's own",
+        Ctl::Choice(&[("look", "The look's"), ("builtin", "VictiDE's own")]),
+        Appearance,
+        "Look effects",
+        "effect animation shader close"
+    ),
+    s!(
+        "fx_resize",
+        Limen,
+        "motion.effects.resize",
+        "Resizing",
+        "How a window is drawn as it changes size: the look's effect, if it has one, or VictiDE's own",
+        Ctl::Choice(&[("look", "The look's"), ("builtin", "VictiDE's own")]),
+        Appearance,
+        "Look effects",
+        "effect animation shader resize"
+    ),
+    s!(
+        "fx_minimize",
+        Limen,
+        "motion.effects.minimize",
+        "Minimising",
+        "How a window is drawn as it goes to the taskbar: the look's effect, if it has one, or VictiDE's own",
+        Ctl::Choice(&[("look", "The look's"), ("builtin", "VictiDE's own")]),
+        Appearance,
+        "Look effects",
+        "effect animation shader minimize"
+    ),
+    s!(
+        "fx_restore",
+        Limen,
+        "motion.effects.restore",
+        "Restoring",
+        "How a window is drawn as it comes back from the taskbar: the look's effect, if it has one, or VictiDE's own",
+        Ctl::Choice(&[("look", "The look's"), ("builtin", "VictiDE's own")]),
+        Appearance,
+        "Look effects",
+        "effect animation shader restore"
+    ),
+    s!(
+        "fx_to_workspace",
+        Limen,
+        "motion.effects.to_workspace",
+        "Moving to a workspace",
+        "How a window is drawn as it goes to another workspace: the look's effect, if it has one, or VictiDE's own",
+        Ctl::Choice(&[("look", "The look's"), ("builtin", "VictiDE's own")]),
+        Appearance,
+        "Look effects",
+        "effect animation shader to workspace"
+    ),
+    s!(
+        "fx_focus",
+        Limen,
+        "motion.effects.focus",
+        "Focus",
+        "How a window is drawn as it takes the keyboard: the look's effect, if it has one, or VictiDE's own",
+        Ctl::Choice(&[("look", "The look's"), ("builtin", "VictiDE's own")]),
+        Appearance,
+        "Look effects",
+        "effect animation shader focus"
+    ),
+    s!(
+        "fx_lock",
+        Limen,
+        "motion.effects.lock",
+        "Locking",
+        "How the screen is drawn as it locks: the look's effect, if it has one, or VictiDE's own",
+        Ctl::Choice(&[("look", "The look's"), ("builtin", "VictiDE's own")]),
+        Appearance,
+        "Look effects",
+        "effect animation shader lock"
+    ),
+    s!(
+        "fx_unlock",
+        Limen,
+        "motion.effects.unlock",
+        "Unlocking",
+        "How the desktop is drawn as it comes back from the lock: the look's effect, if it has one, or VictiDE's own",
+        Ctl::Choice(&[("look", "The look's"), ("builtin", "VictiDE's own")]),
+        Appearance,
+        "Look effects",
+        "effect animation shader unlock"
+    ),
+    s!(
+        "fx_move",
+        Limen,
+        "motion.effects.move",
+        "Dragging",
+        "How a window is drawn as it is dragged: the look's effect, if it has one, or VictiDE's own",
+        Ctl::Choice(&[("look", "The look's"), ("builtin", "VictiDE's own")]),
+        Appearance,
+        "Look effects",
+        "effect animation shader move"
+    ),
+    s!(
+        "fx_post",
+        Limen,
+        "motion.effects.post",
+        "Whole screen",
+        "How every window is drawn, all the time: the look's effect, if it has one, or VictiDE's own",
+        Ctl::Choice(&[("look", "The look's"), ("builtin", "VictiDE's own")]),
+        Appearance,
+        "Look effects",
+        "effect animation shader post"
     ),
     s!(
         "shader_open",

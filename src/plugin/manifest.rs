@@ -189,13 +189,16 @@ pub struct Permissions {
     pub notify: bool,
     #[serde(default)]
     pub wm: Vec<String>,
+    /// Gives the compositor effect shaders (`[effects]`, `crate::fx`).
+    #[serde(default)]
+    pub window_effects: bool,
     /// One line for each permission, by its name (`network`, `run`, `read`…).
     #[serde(default)]
     pub why: BTreeMap<String, String>,
 }
 
 /// The names `[permissions.why]` may have.
-pub const WHY_KEYS: [&str; 8] = [
+pub const WHY_KEYS: [&str; 9] = [
     "network",
     "run",
     "read",
@@ -204,6 +207,7 @@ pub const WHY_KEYS: [&str; 8] = [
     "clipboard_write",
     "notify",
     "wm",
+    "window_effects",
 ];
 
 impl Permissions {
@@ -223,6 +227,9 @@ impl Permissions {
         }
         if self.notify {
             out.insert("notify".into());
+        }
+        if self.window_effects {
+            out.insert("window-effects".into());
         }
         out
     }
@@ -261,6 +268,12 @@ impl Permissions {
         if self.notify {
             out.push(("shows notifications".to_owned(), why("notify")));
         }
+        if self.window_effects {
+            out.push((
+                "changes how windows open, close and move (shaders the compositor draws them with)".to_owned(),
+                why("window_effects"),
+            ));
+        }
         out
     }
 
@@ -285,6 +298,9 @@ pub struct Manifest {
     pub permissions: Permissions,
     #[serde(default)]
     pub options: Schema,
+    /// `[effects.HOOK]`, with the `window_effects` permission (`crate::fx`).
+    #[serde(default)]
+    pub effects: BTreeMap<String, crate::fx::Declared>,
 }
 
 /// Whether `host` may be listed under `network`: a host name of lower-case
@@ -501,6 +517,22 @@ impl Manifest {
         }
         self.validate_permissions()?;
         options::validate(&self.options)?;
+        if !self.effects.is_empty() && !self.permissions.window_effects {
+            return Err("[effects] needs the permission window_effects = true".into());
+        }
+        crate::fx::check_all(
+            &self.effects,
+            &|p| {
+                if crate::look::manifest::valid_inner_path(p) {
+                    Ok(())
+                } else {
+                    Err(format!(
+                        "the shader: \"{p}\" must be a path inside the plugin (relative, no '..')"
+                    ))
+                }
+            },
+            &|key| self.options.get(key).map(|o| crate::fx::numeric(o.kind)),
+        )?;
         Ok(())
     }
 

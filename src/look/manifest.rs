@@ -443,6 +443,9 @@ pub struct Manifest {
     /// applied (rows `look:ID:KEY` of Appearance), kept in victi.toml
     /// (`[look.options.ID]`), told to the look's scenes as `opt.KEY`.
     pub options: crate::options::Schema,
+    /// `[effects.HOOK]`: shaders for the compositor's hooks (`crate::fx`).
+    #[serde(default)]
+    pub effects: BTreeMap<String, crate::fx::Declared>,
 }
 
 /// Whether `id` is a look id: dot-separated labels of `a-z0-9-`, each
@@ -603,6 +606,10 @@ impl Manifest {
                 ));
             }
         }
+        crate::options::validate(&self.options)?;
+        crate::fx::check_all(&self.effects, &|p| self.inner(p, "the shader"), &|key| {
+            self.options.get(key).map(|o| crate::fx::numeric(o.kind))
+        })?;
         if self.face.is_some() {
             return Err(
                 "[face] is written [lock] face = \"face/lock.scn\" and [greeter] face = \"face/greeter.scn\" now, with the zone's anchor and the motion beside it"
