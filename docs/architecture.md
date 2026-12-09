@@ -402,6 +402,7 @@ The compositor. Starts with `version = 1`; every key is optional; unknown keys a
 | `[motion]` `enabled` | bool | true |
 | `spring_stiffness` | 10 to 10000 | 800 (the compositor's own value) |
 | `damping_ratio` | 0.1 to 5; 1 is critical | 1.0 |
+| `workspace` | `"slide"` (the outgoing workspace's windows move out and the incoming one's in, vertically, in the direction of the switch, with the spring above), `"fade"` (one fades out while the other fades in), `"none"`; drawn by the window manager (metator), `none` whenever `enabled = false` or `reduced_motion` (`WorkspaceMotion::resolve`) | `"slide"` |
 | `[motion.shaders]` `open`, `close`, `resize` | a WGSL file (relative to the settings folder, `~/...` or absolute) or WGSL inline (a value with a newline or `{`), at most 64 KiB; `ShadersConfig::source` tells which | unset: the compositor's own animation |
 | `open_duration`, `close_duration` | milliseconds, 50 to 5000 | 250, 200 |
 | `open_curve`, `close_curve` | `"linear"`, `"ease"`, `"ease-in"`, `"ease-out"`, `"ease-in-out"`, `[x1, y1, x2, y2]` (x within 0 to 1, y within -2 to 3), or `"spring"` (`[motion]`'s spring; the duration is then the spring's) | `"ease-out"` |

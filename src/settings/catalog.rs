@@ -528,6 +528,17 @@ pub static SETTINGS: &[Setting] = &[
         "spring damping overshoot"
     ),
     s!(
+        "motion_workspace",
+        Limen,
+        "motion.workspace",
+        "Switching workspace",
+        "How one workspace's windows give way to the next one's; at once with reduced motion",
+        Ctl::Choice(&[("slide", "Slide"), ("fade", "Fade"), ("none", "At once")]),
+        Appearance,
+        "Motion",
+        "workspace animation slide fade transition"
+    ),
+    s!(
         "shader_open",
         Limen,
         "motion.shaders.open",

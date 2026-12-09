@@ -143,6 +143,30 @@ fn manifests_are_refused_for_what_they_get_wrong() {
 }
 
 #[test]
+fn a_style_may_choose_the_workspace_transition() {
+    let with = |kind: &str| {
+        Manifest::parse(&STYLE.replace(
+            "spring_stiffness = 900.0",
+            &format!("spring_stiffness = 900.0\nworkspace = \"{kind}\""),
+        ))
+    };
+    assert_eq!(
+        with("fade").unwrap().style.motion.workspace,
+        Some(crate::WorkspaceMotion::Fade)
+    );
+    assert_eq!(
+        with("none").unwrap().style.motion.workspace,
+        Some(crate::WorkspaceMotion::None)
+    );
+    assert!(with("zoom").unwrap_err().contains("look.toml"));
+    assert_eq!(
+        Manifest::parse(STYLE).unwrap().style.motion.workspace,
+        None,
+        "unset: the person's"
+    );
+}
+
+#[test]
 fn the_lock_and_the_dialogs_are_never_replaced() {
     for name in ["lock", "greeter", "polkit", "netagent", "portal"] {
         let text = parts_manifest("").replace("[parts.bar]", &format!("[parts.{name}]"));

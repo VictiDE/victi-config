@@ -509,6 +509,10 @@ pub struct MotionConfig {
     /// 1.0 settles without overshoot; below that it bounces. 0.1 to 5.
     #[serde(deserialize_with = "damping")]
     pub damping_ratio: f64,
+    /// How the windows of one workspace give way to another's when the
+    /// shown workspace of an output changes (the window manager draws it,
+    /// with the spring above).
+    pub workspace: WorkspaceMotion,
     /// `[motion.shaders]`: windows opening, closing and resizing drawn
     /// through shaders the user writes.
     pub shaders: ShadersConfig,
@@ -520,7 +524,46 @@ impl Default for MotionConfig {
             enabled: true,
             spring_stiffness: 800.0,
             damping_ratio: 1.0,
+            workspace: WorkspaceMotion::default(),
             shaders: ShadersConfig::default(),
+        }
+    }
+}
+
+/// `[motion] workspace`: the transition between two workspaces of one
+/// output.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WorkspaceMotion {
+    /// The outgoing workspace's windows move out and the incoming one's in,
+    /// vertically, in the direction of the switch (the list of workspaces
+    /// runs from top to bottom).
+    #[default]
+    Slide,
+    /// The outgoing windows fade out while the incoming ones fade in.
+    Fade,
+    /// At once.
+    None,
+}
+
+impl WorkspaceMotion {
+    /// As written in the file.
+    pub fn name(self) -> &'static str {
+        match self {
+            WorkspaceMotion::Slide => "slide",
+            WorkspaceMotion::Fade => "fade",
+            WorkspaceMotion::None => "none",
+        }
+    }
+
+    /// The transition to draw given the switches that turn motion off:
+    /// `[motion] enabled = false` or `reduced_motion` in `victi.toml`
+    /// make it `None`.
+    pub fn resolve(self, motion: &MotionConfig, appearance: &Appearance) -> WorkspaceMotion {
+        if motion.enabled && !appearance.reduced_motion {
+            self
+        } else {
+            WorkspaceMotion::None
         }
     }
 }
