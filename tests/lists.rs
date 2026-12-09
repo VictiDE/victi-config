@@ -442,4 +442,13 @@ fn a_list_with_the_person_s_comments_stays() {
     let now = fs::read_to_string(&path).unwrap();
     assert_eq!(now.matches("\n[[bindings]]\n").count(), n - 1, "{now}");
     assert!(now.contains("# my own note"));
+
+    // A list of values with a note on its line.
+    let shell = dir.path().join("shell.toml");
+    let empty = "version = 2\n[dock]\npinned = [] # none yet\n";
+    fs::write(&shell, empty).unwrap();
+    store.reload();
+    lists::add(&mut store, "dock_pinned", "foot").unwrap();
+    lists::remove(&mut store, "dock_pinned", 0).unwrap();
+    assert_eq!(fs::read_to_string(&shell).unwrap(), empty);
 }

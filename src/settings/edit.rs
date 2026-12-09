@@ -730,8 +730,9 @@ pub fn has(doc: &DocumentMut, path: &KeyPath) -> bool {
 
 /// Whether the list at `path` (an array of tables, or an array of values)
 /// carries a comment among or inside its entries, other than a line that
-/// starts with `ours`. A comment above an array's own key is not in it:
-/// removing the key leaves that one in the file.
+/// starts with `ours`. A comment after an array on its key's line is one
+/// of them; one above the key is not: removing the key leaves it in the
+/// file.
 pub fn has_comments(doc: &DocumentMut, path: &KeyPath, ours: &str) -> bool {
     fn raw(out: &mut String, s: Option<&toml_edit::RawString>) {
         if let Some(s) = s.and_then(|s| s.as_str()) {
@@ -770,11 +771,8 @@ pub fn has_comments(doc: &DocumentMut, path: &KeyPath, ours: &str) -> bool {
     let mut decor = String::new();
     match get(doc, path) {
         Some(Item::ArrayOfTables(a)) => a.iter().for_each(|t| table(&mut decor, t)),
-        // The value's own prefix and suffix sit on the key's line.
-        Some(Item::Value(Value::Array(a))) => {
-            raw(&mut decor, Some(a.trailing()));
-            a.iter().for_each(|v| value(&mut decor, v));
-        }
+        // A comment after the value, on the key's line, goes with the key.
+        Some(Item::Value(v)) => value(&mut decor, v),
         _ => {}
     }
     decor
