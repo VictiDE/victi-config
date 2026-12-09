@@ -153,6 +153,8 @@ fn the_shell_defaults_show_the_lock() {
         "pam_service = \"victi-lock\"",
         "lock_before_sleep = true",
         "keep_warm = 60",
+        "follow_look = true",
+        "media_title = false",
     ] {
         assert!(text.contains(part), "{part}");
     }

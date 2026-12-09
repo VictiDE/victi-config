@@ -603,6 +603,13 @@ pub struct LockConfig {
     /// once (the memory and threads the driver holds, until the next lock).
     #[serde(deserialize_with = "keep_warm")]
     pub keep_warm: u32,
+    /// The lock screen wears the face of the look in use, if it has one
+    /// (everything around the password field; the field, the password and
+    /// the keyboard stay the lock's own). Off: the lock's own face always.
+    pub follow_look: bool,
+    /// A look's face on the lock screen may show the title of what plays.
+    /// Off, it is told only whether something plays.
+    pub media_title: bool,
 }
 
 impl LockConfig {
@@ -630,6 +637,8 @@ impl Default for LockConfig {
             pam_service: "victi-lock".to_owned(),
             lock_before_sleep: true,
             keep_warm: 60,
+            follow_look: true,
+            media_title: false,
         }
     }
 }

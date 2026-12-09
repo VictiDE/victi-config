@@ -356,6 +356,54 @@ fn faces_are_layout_and_style_only() {
 }
 
 #[test]
+fn a_face_is_declared_with_its_anchor_size_and_motion() {
+    let base = "[look]\nid = \"night\"\nname = \"Night\"\nversion = \"1.0.0\"\nkind = \"style\"\n";
+    let m = Manifest::parse(&format!(
+        "{base}[lock]\nface = \"face/lock.scn\"\nanchor = \"bottom-left\"\nsize = \"large\"\nmotion = \"continuous\"\n[greeter]\nface = \"face/greeter.scn\"\nanchor = \"right-third\"\n"
+    ))
+    .unwrap();
+    let (scene, how) = m.face_of(manifest::FaceOf::Lock).unwrap();
+    assert_eq!(scene, "face/lock.scn");
+    assert_eq!(
+        (how.anchor, how.size, how.motion),
+        (
+            manifest::Anchor::BottomLeft,
+            manifest::ZoneSize::Large,
+            manifest::FaceMotion::Continuous
+        )
+    );
+    let (_, how) = m.face_of(manifest::FaceOf::Greeter).unwrap();
+    assert_eq!(
+        (how.anchor, how.motion),
+        (manifest::Anchor::RightThird, manifest::FaceMotion::Still)
+    );
+    // The defaults: the middle, medium, still.
+    let m = Manifest::parse(&format!("{base}[lock]\nface = \"face/lock.scn\"\n")).unwrap();
+    let (_, how) = m.face_of(manifest::FaceOf::Lock).unwrap();
+    assert_eq!(
+        (how.anchor, how.size),
+        (manifest::Anchor::Center, manifest::ZoneSize::Medium)
+    );
+    assert!(m.face_of(manifest::FaceOf::Greeter).is_none());
+    for (extra, part) in [
+        ("[face]\nlock = \"face/lock.scn\"\n", "[lock] face"),
+        ("[lock]\nanchor = \"left-third\"\n", "without a face"),
+        (
+            "[lock]\nface = \"face/lock.scn\"\nanchor = \"top-right\"\n",
+            "top-right",
+        ),
+        ("[lock]\nface = \"face/lock.scn\"\nsize = \"huge\"\n", "huge"),
+        ("[lock]\nface = \"../lock.scn\"\n", "inside the look"),
+        ("[lock]\nface = \"face/lock.png\"\n", "not a scene"),
+        ("[greeter]\nface = \"face/g.scn\"\nsize = \"small\"\n", "its own size"),
+        ("[lock]\nface = \"face/lock.scn\"\nwhere = 1\n", "where"),
+    ] {
+        let e = Manifest::parse(&format!("{base}{extra}")).unwrap_err();
+        assert!(e.contains(part), "{extra}: {e}");
+    }
+}
+
+#[test]
 fn looks_are_found_by_id_the_users_first_but_never_for_victis_own() {
     let root = tempfile::tempdir().unwrap();
     let user = root.path().join("data/victi/looks");
