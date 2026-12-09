@@ -596,6 +596,20 @@ fn a_look_s_changes_each_have_one_verb() {
 }
 
 #[test]
+fn a_look_says_which_animations_its_effects_draw() {
+    let m = Manifest::parse(
+        "[look]\nid = \"v\"\nname = \"V\"\nversion = \"1.0.0\"\nkind = \"style\"\n[effects.close]\nshader = \"builtin:dissolve-close\"\n[effects.workspace]\nshader = \"builtin:glide\"\n",
+    )
+    .unwrap();
+    let c = changes(&m);
+    assert!(c.contains(&"changes the window animations".to_owned()), "{c:?}");
+    assert!(
+        c.contains(&"draws windows closing, switching workspace with shaders of its own".to_owned()),
+        "{c:?}"
+    );
+}
+
+#[test]
 fn a_look_recommends_plugins_and_nothing_more() {
     let m = Manifest::parse(
         "[look]\nid = \"dusk\"\nname = \"Dusk\"\nversion = \"1.0.0\"\nkind = \"style\"\n[[recommend]]\nplugin = \"weather\"\nwhy = \"the panel has room for it\"\n",

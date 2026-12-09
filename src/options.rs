@@ -521,6 +521,28 @@ pub fn plugin_option(row_id: &str) -> Option<Result<(Owner, Schema, String), Str
     }))
 }
 
+/// `look:ID:KEY`: the installed look's owner, schema and key; `None` for a
+/// row id that is not a look's option.
+pub fn look_option(row_id: &str) -> Option<Result<(Owner, Schema, String), String>> {
+    let rest = row_id.strip_prefix("look:")?;
+    let (id, key) = rest.rsplit_once(':')?;
+    Some(crate::look::find(id).and_then(|l| {
+        if l.manifest.options.contains_key(key) {
+            Ok((Owner::Look(id.to_owned()), l.manifest.options, key.to_owned()))
+        } else {
+            Err(format!("{} has no option {key}", l.manifest.look.name))
+        }
+    }))
+}
+
+/// The rows of an installed look's options (on the Appearance page).
+pub fn look_rows(store: &Store, id: &str) -> Result<Vec<Row>, String> {
+    let l = crate::look::find(id)?;
+    let owner = Owner::Look(id.to_owned());
+    let g = given(store, &owner);
+    Ok(rows(&owner, &l.manifest.options, g.as_ref(), &l.manifest.look.name))
+}
+
 /// The rows of an installed plugin's options (`settings rows plugin:ID`).
 pub fn plugin_rows(store: &Store, id: &str) -> Result<Vec<Row>, String> {
     let p = crate::plugin::find(id)?;

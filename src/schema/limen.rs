@@ -516,6 +516,14 @@ pub struct MotionConfig {
     /// `[motion.shaders]`: windows opening, closing and resizing drawn
     /// through shaders the user writes.
     pub shaders: ShadersConfig,
+    /// `[motion.effects]`: per hook, the look's effect or limen's own
+    /// (`crate::fx::Choices`).
+    pub effects: crate::fx::Choices,
+    /// The effects of the look (and plugins) in use: the plan the shell
+    /// wrote (`crate::fx::Plan`), an absolute path. Written by the shell
+    /// when it applies a look.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub look_effects: Option<String>,
 }
 
 impl Default for MotionConfig {
@@ -526,6 +534,8 @@ impl Default for MotionConfig {
             damping_ratio: 1.0,
             workspace: WorkspaceMotion::default(),
             shaders: ShadersConfig::default(),
+            effects: Default::default(),
+            look_effects: None,
         }
     }
 }
@@ -544,6 +554,9 @@ pub enum WorkspaceMotion {
     Fade,
     /// At once.
     None,
+    /// The look's switch effect (limen draws it through the look's
+    /// shader, `[effects.workspace]`); the slide when it has none.
+    Look,
 }
 
 impl WorkspaceMotion {
@@ -553,6 +566,7 @@ impl WorkspaceMotion {
             WorkspaceMotion::Slide => "slide",
             WorkspaceMotion::Fade => "fade",
             WorkspaceMotion::None => "none",
+            WorkspaceMotion::Look => "look",
         }
     }
 

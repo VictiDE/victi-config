@@ -187,18 +187,24 @@ pub struct Theme {
 
 /// The `[look]` table: which look the desktop wears (victi-session's
 /// docs/looks.md). `victi`, the default, is VictiDE's own.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct LookConfig {
     /// A look's id: a slug or reverse-DNS (`victi-classic`, `org.example.aurora`).
     #[serde(deserialize_with = "look_id")]
     pub id: String,
+    /// Each look's options as the person set them (`[look.options.ID]`),
+    /// checked against the look's schema where it is read
+    /// (`crate::options`, `Owner::Look`).
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub options: std::collections::BTreeMap<String, toml::Table>,
 }
 
 impl Default for LookConfig {
     fn default() -> Self {
         LookConfig {
             id: crate::look::DEFAULT_ID.to_owned(),
+            options: Default::default(),
         }
     }
 }
