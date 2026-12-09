@@ -687,16 +687,46 @@ pub fn binding_what(b: &Value) -> Value {
     Value::Table(t)
 }
 
+/// Which default each binding of the list is (an index into the defaults),
+/// `None` for one the person added. Several defaults may do one thing
+/// (Print and Super+Shift+S take a screenshot of an area): a binding is the
+/// default that does the same with the same keys, else the first one doing
+/// the same that no other binding is; so one default never stands for two
+/// bindings, and a binding added beside the defaults is nobody's.
+pub fn defaults_of(bindings: &[Value], defaults: &[Value]) -> Vec<Option<usize>> {
+    let mut of = vec![None; bindings.len()];
+    let mut taken = vec![false; defaults.len()];
+    for (i, b) in bindings.iter().enumerate() {
+        let what = binding_what(b);
+        if let Some(k) = (0..defaults.len())
+            .find(|&k| !taken[k] && defaults[k].get("chord") == b.get("chord") && binding_what(&defaults[k]) == what)
+        {
+            taken[k] = true;
+            of[i] = Some(k);
+        }
+    }
+    for (i, b) in bindings.iter().enumerate() {
+        if of[i].is_some() {
+            continue;
+        }
+        let what = binding_what(b);
+        if let Some(k) = (0..defaults.len()).find(|&k| !taken[k] && binding_what(&defaults[k]) == what) {
+            taken[k] = true;
+            of[i] = Some(k);
+        }
+    }
+    of
+}
+
 /// The default bindings the effective list leaves out (indices into the
-/// defaults).
+/// defaults): those no binding of the list is ([`defaults_of`]).
 pub fn unbound(doc: &Doc) -> Vec<usize> {
-    let have: Vec<Value> = list(doc, "bindings").iter().map(binding_what).collect();
-    default_list(Kind::Metator, "bindings")
-        .iter()
-        .enumerate()
-        .filter(|(_, d)| !have.contains(&binding_what(d)))
-        .map(|(i, _)| i)
-        .collect()
+    let defaults = default_list(Kind::Metator, "bindings");
+    let mut kept = vec![false; defaults.len()];
+    for k in defaults_of(&list(doc, "bindings"), &defaults).into_iter().flatten() {
+        kept[k] = true;
+    }
+    (0..defaults.len()).filter(|&k| !kept[k]).collect()
 }
 
 /// A table's keys in the order a binding is written.
@@ -763,6 +793,7 @@ fn binding_rows(store: &Store) -> Vec<Row> {
     let defaults = default_list(Kind::Metator, "bindings");
     let layouts = layout_codes(store);
     let unbound = unbound(doc);
+    let of = defaults_of(&bindings, &defaults);
     let mut out = Vec::new();
     for group in super::actions::GROUPS {
         for (i, b) in bindings.iter().enumerate() {
@@ -782,11 +813,12 @@ fn binding_rows(store: &Store) -> Vec<Row> {
             r.file = file_of(Kind::Metator);
             r.key = format!("bindings[{i}].chord");
             r.record = format!("bindings:{i}");
-            let default = defaults.iter().find(|d| binding_what(d) == binding_what(b));
+            // Not the default: other keys or switches than its default's,
+            // or a shortcut the person added (no default at all).
+            let default = of[i].map(|k| &defaults[k]);
             r.default = default.and_then(|d| d.get("chord").cloned());
-            r.modified = default.is_some_and(|d| {
-                d.get("chord") != b.get("chord") || SWITCH_KEYS.iter().any(|k| b.get(*k) != d.get(*k))
-            });
+            r.modified = default
+                .is_none_or(|d| d.get("chord") != b.get("chord") || SWITCH_KEYS.iter().any(|k| b.get(*k) != d.get(*k)));
             out.push(r);
         }
         for k in &unbound {
@@ -1070,6 +1102,10 @@ pub fn reset(store: &mut Store, id: &str, ctx: &Context) -> Result<Row, String> 
     if id.starts_with("bind:") || id.starts_with("unbound:") {
         let r = row(store, id, ctx).ok_or_else(|| format!("no row {id}"))?;
         let Some(Value::String(d)) = r.default else {
+            // A shortcut the person added: the defaults are without it.
+            if id.starts_with("bind:") {
+                return set_binding(store, id, "", true, ctx);
+            }
             return Err(format!("{}: no default keys", r.label));
         };
         return set_binding(store, id, &d, true, ctx);

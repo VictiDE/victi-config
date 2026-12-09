@@ -200,3 +200,58 @@ fn a_shortcut_is_added_and_what_it_does_changed() {
     lists::remove(&mut store, "bindings", i).unwrap();
     assert_eq!(n(&store), before);
 }
+
+/// After a shortcut is added (the whole list written), only it carries the
+/// dot of a changed value: not a default that does what another default
+/// does with other keys (Print and Super+Shift+S both take a screenshot of
+/// an area). Taking out one of those two shows it as Not set; the dot of
+/// the added one puts the defaults back, which are without it.
+#[test]
+fn after_a_shortcut_is_added_only_it_is_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path());
+    let ctx = Context::default();
+    let changed = |store: &Store| -> Vec<String> {
+        iface::rows(store, Page::Shortcuts, &ctx)
+            .into_iter()
+            .filter(|r| r.kind == "binding" && r.modified)
+            .map(|r| format!("{} {}", r.label, r.shown))
+            .collect()
+    };
+    assert!(changed(&store).is_empty(), "{:?}", changed(&store));
+    lists::add(
+        &mut store,
+        "bindings",
+        r#"{ chord = "Ctrl+Alt+K", action = "spawn", command = "foot --title Notes" }"#,
+    )
+    .unwrap();
+    let now = changed(&store);
+    assert_eq!(now.len(), 1, "{now:?}");
+    assert!(now[0].contains("Ctrl + Alt + K"), "{now:?}");
+    // The second of the two screenshot defaults, taken out: Not set, with
+    // its own keys as its default; the first keeps its keys and no dot.
+    let rows = iface::rows(&store, Page::Shortcuts, &ctx);
+    let second = rows
+        .iter()
+        .find(|r| r.value == Some(Value::String("Super+Shift+S".into())))
+        .unwrap();
+    iface::set(&mut store, &second.id, "", &ctx).unwrap();
+    let rows = iface::rows(&store, Page::Shortcuts, &ctx);
+    let unset = rows.iter().find(|r| r.id.starts_with("unbound:")).unwrap();
+    assert_eq!(unset.default, Some(Value::String("Super+Shift+S".into())), "{unset:?}");
+    assert!(
+        rows.iter()
+            .any(|r| r.value == Some(Value::String("Print".into())) && !r.modified)
+    );
+    // The added one's dot: the defaults are without it.
+    let mine = rows
+        .iter()
+        .find(|r| r.value == Some(Value::String("Ctrl+Alt+K".into())))
+        .unwrap();
+    iface::reset(&mut store, &mine.id, &ctx).unwrap();
+    let rows = iface::rows(&store, Page::Shortcuts, &ctx);
+    assert!(!rows.iter().any(|r| r.value == Some(Value::String("Ctrl+Alt+K".into()))));
+}
+
+/// A new rule's typed fields give examples in their own units: pixels for a
+/// blur and a corner, a share for an opacity, none for a pattern.
