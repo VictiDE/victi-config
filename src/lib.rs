@@ -19,9 +19,12 @@
 //!   plugins share (folders, the content hash, the person's approvals).
 //! * [`options`]: the options a plugin (or a look) declares, as rows of
 //!   the settings interface.
+//! * [`fx`]: effect shaders a look or a plugin gives the compositor, and
+//!   the plan the shell resolves them into.
 
 pub mod approvals;
 pub mod error;
+pub mod fx;
 pub mod load;
 pub mod look;
 pub mod migrate;

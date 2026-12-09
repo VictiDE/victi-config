@@ -201,6 +201,9 @@ pub struct Permissions {
     /// A coarse grid of the screen's colours (`victi.screen.colours`).
     #[serde(default)]
     pub screen_colour: bool,
+    /// Gives the compositor effect shaders (`[effects]`, `crate::fx`).
+    #[serde(default)]
+    pub window_effects: bool,
     /// One line for each permission, by its name (`network`, `run`, `read`…).
     #[serde(default)]
     pub why: BTreeMap<String, String>,
@@ -211,7 +214,7 @@ pub struct Permissions {
 }
 
 /// The names `[permissions.why]` may have.
-pub const WHY_KEYS: [&str; 13] = [
+pub const WHY_KEYS: [&str; 14] = [
     "network",
     "run",
     "read",
@@ -225,6 +228,7 @@ pub const WHY_KEYS: [&str; 13] = [
     "remap_keys",
     "window_thumbnails",
     "screen_colour",
+    "window_effects",
 ];
 
 /// A window thumbnail's longest side, in pixels, and how many a second at
@@ -283,6 +287,9 @@ impl Permissions {
         for a in &self.keys.actions {
             out.insert(format!("key {} {}", a.name, a.chord.as_deref().unwrap_or("-")));
         }
+        if self.window_effects {
+            out.insert("window-effects".into());
+        }
         out
     }
 
@@ -335,6 +342,12 @@ impl Permissions {
         if self.screen_colour {
             out.push((COLOUR_WORDS.to_owned(), why("screen_colour")));
         }
+        if self.window_effects {
+            out.push((
+                "changes how windows open, close and move (shaders the compositor draws them with)".to_owned(),
+                why("window_effects"),
+            ));
+        }
         out
     }
 
@@ -361,6 +374,9 @@ pub struct Manifest {
     pub options: Schema,
     #[serde(default)]
     pub keys: super::keys::KeysPart,
+    /// `[effects.HOOK]`, with the `window_effects` permission (`crate::fx`).
+    #[serde(default)]
+    pub effects: BTreeMap<String, crate::fx::Declared>,
 }
 
 /// Whether `host` may be listed under `network`: a host name of lower-case
@@ -578,6 +594,22 @@ impl Manifest {
         }
         self.validate_permissions()?;
         options::validate(&self.options)?;
+        if !self.effects.is_empty() && !self.permissions.window_effects {
+            return Err("[effects] needs the permission window_effects = true".into());
+        }
+        crate::fx::check_all(
+            &self.effects,
+            &|p| {
+                if crate::look::manifest::valid_inner_path(p) {
+                    Ok(())
+                } else {
+                    Err(format!(
+                        "the shader: \"{p}\" must be a path inside the plugin (relative, no '..')"
+                    ))
+                }
+            },
+            &|key| self.options.get(key).map(|o| crate::fx::numeric(o.kind)),
+        )?;
         Ok(())
     }
 

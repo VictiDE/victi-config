@@ -437,6 +437,15 @@ pub struct Manifest {
     face: Option<toml::Value>,
     #[serde(default)]
     pub recommend: Vec<Recommend>,
+    #[serde(default)]
+    /// `[options.KEY]`: the look's own options, in the schema plugins use
+    /// (`crate::options`): shown with VictiDE's settings while the look is
+    /// applied (rows `look:ID:KEY` of Appearance), kept in victi.toml
+    /// (`[look.options.ID]`), told to the look's scenes as `opt.KEY`.
+    pub options: crate::options::Schema,
+    /// `[effects.HOOK]`: shaders for the compositor's hooks (`crate::fx`).
+    #[serde(default)]
+    pub effects: BTreeMap<String, crate::fx::Declared>,
 }
 
 /// Whether `id` is a look id: dot-separated labels of `a-z0-9-`, each
@@ -550,6 +559,7 @@ impl Manifest {
         }
         self.validate_style()?;
         self.validate_kind()?;
+        self.validate_options()?;
         if let Some(sh) = &self.shell {
             for (id, page) in &sh.owns {
                 let known = crate::settings::catalog::setting(id).is_some()
@@ -596,6 +606,10 @@ impl Manifest {
                 ));
             }
         }
+        crate::options::validate(&self.options)?;
+        crate::fx::check_all(&self.effects, &|p| self.inner(p, "the shader"), &|key| {
+            self.options.get(key).map(|o| crate::fx::numeric(o.kind))
+        })?;
         if self.face.is_some() {
             return Err(
                 "[face] is written [lock] face = \"face/lock.scn\" and [greeter] face = \"face/greeter.scn\" now, with the zone's anchor and the motion beside it"
@@ -734,6 +748,16 @@ impl Manifest {
             }
         }
         Ok(())
+    }
+
+    fn validate_options(&self) -> Result<(), String> {
+        if self.options.is_empty() {
+            return Ok(());
+        }
+        if self.look.kind == Kind::Style {
+            return Err("a style look has no [options]: nothing of its own would read them".into());
+        }
+        crate::options::validate(&self.options)
     }
 
     fn validate_kind(&self) -> Result<(), String> {

@@ -216,6 +216,55 @@ pub struct Context {
     /// What that look has a control of its own for: setting (or part) id,
     /// the look's page (`[shell.owns]`).
     pub owns: BTreeMap<String, String>,
+    /// The look applied, when it has options of its own: its id, its name
+    /// and its `[options]` (the schema plugins use, `crate::options`):
+    /// rows `look:ID:KEY` of Appearance, under the look's name.
+    pub look_options: Option<(String, String, crate::options::Schema)>,
+}
+
+impl Context {
+    /// The applied look's options, from its manifest.
+    pub fn with_look_options(mut self, id: &str, name: &str, options: &crate::options::Schema) -> Context {
+        self.look_options = (!options.is_empty()).then(|| (id.to_owned(), name.to_owned(), options.clone()));
+        self
+    }
+
+    /// The owner, schema and key of a look's option row (`look:ID:KEY`):
+    /// the applied look's from here, another's from its installed manifest.
+    fn look_option(
+        &self,
+        row_id: &str,
+    ) -> Option<Result<(crate::options::Owner, crate::options::Schema, String), String>> {
+        let rest = row_id.strip_prefix("look:")?;
+        let (id, key) = rest.rsplit_once(':')?;
+        match &self.look_options {
+            Some((look, name, schema)) if look == id => Some(if schema.contains_key(key) {
+                Ok((
+                    crate::options::Owner::Look(id.to_owned()),
+                    schema.clone(),
+                    key.to_owned(),
+                ))
+            } else {
+                Err(format!("{name} has no option {key}"))
+            }),
+            _ => crate::options::look_option(row_id),
+        }
+    }
+
+    /// A plugin's or a look's option.
+    fn option(&self, row_id: &str) -> Option<Result<(crate::options::Owner, crate::options::Schema, String), String>> {
+        crate::options::plugin_option(row_id).or_else(|| self.look_option(row_id))
+    }
+}
+
+/// The rows of the applied look's own options.
+fn look_option_rows(store: &Store, ctx: &Context) -> Vec<Row> {
+    let Some((id, name, schema)) = &ctx.look_options else {
+        return Vec::new();
+    };
+    let owner = crate::options::Owner::Look(id.clone());
+    let given = crate::options::given(store, &owner);
+    crate::options::rows(&owner, schema, given.as_ref(), name)
 }
 
 /// The glyph of a page.
@@ -418,6 +467,9 @@ pub fn rows(store: &Store, page: Page, ctx: &Context) -> Vec<Row> {
             .into_iter()
             .filter(|r| !sections(page).contains(&r.section.as_str())),
     );
+    if page == Page::Appearance {
+        out.extend(look_option_rows(store, ctx));
+    }
     out.into_iter().map(|r| owned(r, ctx)).collect()
 }
 
@@ -437,7 +489,7 @@ pub fn row(store: &Store, id: &str, ctx: &Context) -> Option<Row> {
             .find(|r| r.id == id)
             .map(|r| owned(r, ctx));
     }
-    if let Some(found) = crate::options::plugin_option(id) {
+    if let Some(found) = ctx.option(id) {
         let (owner, schema, key) = found.ok()?;
         return crate::options::row(store, &owner, &schema, &key).ok();
     }
@@ -1187,7 +1239,7 @@ pub fn what(s: &Setting, v: &Value) -> String {
 /// Sets the row `id` from `text`, as VictiDE's Settings would: read, held
 /// to its range or choices, validated, written. Answers the row as it now is.
 pub fn set(store: &mut Store, id: &str, text: &str, ctx: &Context) -> Result<Row, String> {
-    if let Some(found) = crate::options::plugin_option(id) {
+    if let Some(found) = ctx.option(id) {
         let (owner, schema, key) = found?;
         return crate::options::set(store, &owner, &schema, &key, text);
     }
@@ -1235,7 +1287,7 @@ pub fn set(store: &mut Store, id: &str, text: &str, ctx: &Context) -> Result<Row
 
 /// Puts the row `id` back to its default (the key leaves the file).
 pub fn reset(store: &mut Store, id: &str, ctx: &Context) -> Result<Row, String> {
-    if let Some(found) = crate::options::plugin_option(id) {
+    if let Some(found) = ctx.option(id) {
         let (owner, schema, key) = found?;
         return crate::options::reset(store, &owner, &schema, &key);
     }

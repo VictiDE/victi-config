@@ -529,6 +529,43 @@ pub fn plugin_rows(store: &Store, id: &str) -> Result<Vec<Row>, String> {
     Ok(rows(&owner, &p.manifest.options, g.as_ref(), &p.manifest.plugin.name))
 }
 
+/// `look:ID:KEY`: the installed look's owner, schema and key; `None` for a
+/// row id that is not a look's option.
+pub fn look_option(row_id: &str) -> Option<Result<(Owner, Schema, String), String>> {
+    let rest = row_id.strip_prefix("look:")?;
+    let (id, key) = rest.rsplit_once(':')?;
+    Some(crate::look::find(id).and_then(|l| {
+        if l.manifest.options.contains_key(key) {
+            Ok((Owner::Look(id.to_owned()), l.manifest.options, key.to_owned()))
+        } else {
+            Err(format!("{} has no option {key}", l.manifest.look.name))
+        }
+    }))
+}
+
+/// A plugin's or a look's option (`plugin:ID:KEY`, `look:ID:KEY`).
+pub fn any_option(row_id: &str) -> Option<Result<(Owner, Schema, String), String>> {
+    plugin_option(row_id).or_else(|| look_option(row_id))
+}
+
+/// The rows of an installed look's options, under its name.
+pub fn look_rows(store: &Store, id: &str) -> Result<Vec<Row>, String> {
+    let l = crate::look::find(id)?;
+    let owner = Owner::Look(id.to_owned());
+    let g = given(store, &owner);
+    Ok(rows(&owner, &l.manifest.options, g.as_ref(), &l.manifest.look.name))
+}
+
+/// The values in effect of an owner's options as they are in a parsed
+/// `victi.toml` (`shared`): what a program hands its scenes.
+pub fn values_in(shared: &crate::SharedConfig, owner: &Owner, schema: &Schema) -> BTreeMap<String, Value> {
+    let given = match owner {
+        Owner::Plugin(id) => shared.plugins.options.get(id),
+        Owner::Look(id) => shared.look.options.get(id),
+    };
+    values(schema, given).0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
