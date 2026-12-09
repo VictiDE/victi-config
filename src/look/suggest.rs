@@ -67,7 +67,7 @@ pub fn check(s: &Suggest) -> Result<(), String> {
     if let Some(chord) = binding_chord(s)? {
         // The window-management modes and layouts keep their keys: a look
         // that took Super+Space for its launcher left the person no way to
-        // switch modes (2026-12-07).
+        // switch modes (seen in use, 2026-12-07).
         let list = table.get("bindings").and_then(toml::Value::as_array);
         let taken = list.into_iter().flatten().find(|b| {
             b.get("chord").and_then(toml::Value::as_str) == Some(chord.as_str())
