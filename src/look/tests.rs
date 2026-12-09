@@ -570,3 +570,16 @@ fn a_look_s_changes_each_have_one_verb() {
         );
     }
 }
+
+#[test]
+fn a_look_recommends_plugins_and_nothing_more() {
+    let m = Manifest::parse(
+        "[look]\nid = \"dusk\"\nname = \"Dusk\"\nversion = \"1.0.0\"\nkind = \"style\"\n[[recommend]]\nplugin = \"weather\"\nwhy = \"the panel has room for it\"\n",
+    )
+    .unwrap();
+    assert_eq!(m.recommend[0].plugin, "weather");
+    let bad = Manifest::parse(
+        "[look]\nid = \"dusk\"\nname = \"Dusk\"\nversion = \"1.0.0\"\nkind = \"style\"\n[[recommend]]\nplugin = \"weather\"\nenable = true\n",
+    );
+    assert!(bad.is_err());
+}

@@ -214,6 +214,47 @@ fn look_id<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     }
 }
 
+/// The `[plugins]` table: which plugins are on, and their options
+/// (victi-session's docs/plugins.md, §2 and §8). Nothing enables a plugin
+/// but the person.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PluginsConfig {
+    /// The plugins enabled, by id, in the order they were enabled (search
+    /// providers answer in this order).
+    #[serde(deserialize_with = "plugin_ids", skip_serializing_if = "Vec::is_empty")]
+    pub enabled: Vec<String>,
+    /// Each plugin's options as the person set them (`[plugins.options.ID]`),
+    /// checked against the plugin's schema where it is read.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub options: std::collections::BTreeMap<String, toml::Table>,
+}
+
+impl PluginsConfig {
+    pub fn is_enabled(&self, id: &str) -> bool {
+        self.enabled.iter().any(|e| e == id)
+    }
+}
+
+fn plugin_ids<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    let v = Vec::<String>::deserialize(d)?;
+    if v.len() > 256 {
+        return Err(de::Error::custom("plugins.enabled: at most 256 plugins"));
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for id in &v {
+        if !crate::look::manifest::valid_id(id) {
+            return Err(de::Error::custom(format!(
+                "plugin id \"{id}\": lower-case letters, digits and '-' in dot-separated parts, at most 64 bytes"
+            )));
+        }
+        if !seen.insert(id) {
+            return Err(de::Error::custom(format!("plugins.enabled: \"{id}\" is listed twice")));
+        }
+    }
+    Ok(v)
+}
+
 /// The whole of `victi.toml`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -225,6 +266,8 @@ pub struct SharedConfig {
     pub theme: Theme,
     /// The look.
     pub look: LookConfig,
+    /// The plugins enabled and their options.
+    pub plugins: PluginsConfig,
 }
 
 impl Default for SharedConfig {
@@ -234,6 +277,7 @@ impl Default for SharedConfig {
             appearance: Appearance::default(),
             theme: Theme::default(),
             look: LookConfig::default(),
+            plugins: PluginsConfig::default(),
         }
     }
 }

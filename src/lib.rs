@@ -14,11 +14,20 @@
 //!   shows and changes them through.
 //! * [`look`] reads looks: their manifests, what they hold and ask for,
 //!   and a style's values written into the shell's scenes.
+//! * [`plugin`] reads plugins: their manifests, what they hold and ask for,
+//!   whether one may run; [`package`] and [`approvals`] are what looks and
+//!   plugins share (folders, the content hash, the person's approvals).
+//! * [`options`]: the options a plugin (or a look) declares, as rows of
+//!   the settings interface.
 
+pub mod approvals;
 pub mod error;
 pub mod load;
 pub mod look;
 pub mod migrate;
+pub mod options;
+pub mod package;
+pub mod plugin;
 pub mod schema;
 pub mod settings;
 pub mod watch;
@@ -47,7 +56,7 @@ pub use schema::metator::{
     PointerAction, PointerBinding, PointerButton, PointerChord, SizeChange,
 };
 pub use schema::rules::{Pattern, Rule, RulePosition, WindowSize};
-pub use schema::shared::{Appearance, Color, LookConfig, Palette, Scheme, SharedConfig, Theme};
+pub use schema::shared::{Appearance, Color, LookConfig, Palette, PluginsConfig, Scheme, SharedConfig, Theme};
 pub use schema::shell::{
     BAR_GAP, BUILTIN_COMPONENTS, BarConfig, BarModule, BarOutputs, BarPosition, ClockConfig, ComponentConfig,
     ComponentName, Corner, DockConfig, DockHide, FilesConfig, LauncherConfig, LockConfig, NotificationsConfig,

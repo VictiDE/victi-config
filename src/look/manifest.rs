@@ -290,6 +290,16 @@ pub struct Suggest {
     pub why: String,
 }
 
+/// `[[recommend]]`: a plugin the look recommends. Shown with the look; a
+/// look never installs, enables or approves a plugin (docs/plugins.md, §12).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Recommend {
+    pub plugin: String,
+    #[serde(default)]
+    pub why: String,
+}
+
 /// `[face]`.
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -314,6 +324,8 @@ pub struct Manifest {
     pub suggest: Vec<Suggest>,
     #[serde(default)]
     pub face: Face,
+    #[serde(default)]
+    pub recommend: Vec<Recommend>,
 }
 
 /// Whether `id` is a look id: dot-separated labels of `a-z0-9-`, each
@@ -458,6 +470,20 @@ impl Manifest {
                 return Err(format!("suggest: \"{}\" is not a key path like bar.position", s.key));
             }
             super::suggest::check(s)?;
+        }
+        if self.recommend.len() > 16 {
+            return Err("recommend: at most 16 plugins".into());
+        }
+        for r in &self.recommend {
+            if !valid_id(&r.plugin) {
+                return Err(format!("recommend: \"{}\" is not a plugin id", r.plugin));
+            }
+            if r.why.chars().count() > 200 || r.why.chars().any(char::is_control) {
+                return Err(format!(
+                    "recommend.{}: why is one line of at most 200 characters",
+                    r.plugin
+                ));
+            }
         }
         for (what, face) in [("face.lock", &self.face.lock), ("face.greeter", &self.face.greeter)] {
             if let Some(p) = face {
