@@ -200,6 +200,114 @@ pub struct Context {
     /// What that look has a control of its own for: setting (or part) id,
     /// the look's page (`[shell.owns]`).
     pub owns: BTreeMap<String, String>,
+    /// The id of the look applied and its own switches (its manifest's
+    /// `[options]`), in their order: rows `look_option:NAME` of Appearance.
+    pub look_options: Option<(String, Vec<LookOptionInfo>)>,
+}
+
+/// One switch of the applied look's `[options]`, as the caller read it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LookOptionInfo {
+    pub name: String,
+    pub label: String,
+    pub help: String,
+    pub default: bool,
+}
+
+impl Context {
+    /// The look's switches from its manifest.
+    pub fn with_look_options(
+        mut self,
+        id: &str,
+        options: &BTreeMap<String, crate::look::manifest::LookOption>,
+    ) -> Context {
+        self.look_options = (!options.is_empty()).then(|| {
+            (
+                id.to_owned(),
+                options
+                    .iter()
+                    .map(|(name, o)| LookOptionInfo {
+                        name: name.clone(),
+                        label: o.label.clone(),
+                        help: o.help.clone(),
+                        default: o.default,
+                    })
+                    .collect(),
+            )
+        });
+        self
+    }
+}
+
+/// The section of Appearance the applied look's own switches are in.
+pub const LOOK_OPTIONS_SECTION: &str = "Look options";
+
+/// Where look `id`'s option `name` is kept in `victi.toml`.
+fn look_option_path(id: &str, name: &str) -> KeyPath {
+    use super::edit::Seg;
+    KeyPath(vec![
+        Seg::Key("look".into()),
+        Seg::Key("options".into()),
+        Seg::Key(id.to_owned()),
+        Seg::Key(name.to_owned()),
+    ])
+}
+
+/// The rows of the applied look's own switches.
+fn look_option_rows(store: &Store, ctx: &Context) -> Vec<Row> {
+    let Some((id, options)) = &ctx.look_options else {
+        return Vec::new();
+    };
+    let kept = match &store.doc(Kind::Victi).value {
+        super::store::Parsed::Victi(c) => c.look.options.get(id).cloned().unwrap_or_default(),
+        _ => BTreeMap::new(),
+    };
+    options
+        .iter()
+        .map(|o| {
+            let set = kept.get(&o.name).copied();
+            let on = set.unwrap_or(o.default);
+            let mut r = Row::new(
+                format!("look_option:{}", o.name),
+                Page::Appearance,
+                LOOK_OPTIONS_SECTION,
+                "toggle",
+                o.label.clone(),
+            );
+            r.help = o.help.clone();
+            r.value = Some(Value::Boolean(on));
+            r.shown = if on { "On" } else { "Off" }.into();
+            r.default = Some(Value::Boolean(o.default));
+            r.modified = set.is_some_and(|v| v != o.default);
+            r.file = file_of(Kind::Victi);
+            r.key = format!("look.options.{id}.{}", o.name);
+            r
+        })
+        .collect()
+}
+
+/// Sets (`Some`) or resets (`None`) the applied look's switch `name`.
+fn set_look_option(store: &mut Store, name: &str, on: Option<bool>, ctx: &Context) -> Result<Row, String> {
+    let id = format!("look_option:{name}");
+    let Some((look, options)) = &ctx.look_options else {
+        return Err(format!("no row {id}: the look applied has no options"));
+    };
+    let Some(o) = options.iter().find(|o| o.name == name) else {
+        return Err(format!("no row {id}: the look applied has no option {name}"));
+    };
+    store.doc_mut(Kind::Victi).reload();
+    let path = look_option_path(look, name);
+    let (op, what) = match on {
+        Some(v) => (
+            Op::Set(path, Value::Boolean(v)),
+            format!("{}: {}", o.label, if v { "on" } else { "off" }),
+        ),
+        None => (Op::Remove(path), format!("{}: default", o.label)),
+    };
+    store
+        .apply(Kind::Victi, &op, &what)
+        .map_err(|r| refused(Kind::Victi, r))?;
+    row(store, &id, ctx).ok_or_else(|| format!("no row {id}"))
 }
 
 /// The glyph of a page.
@@ -401,6 +509,9 @@ pub fn rows(store: &Store, page: Page, ctx: &Context) -> Vec<Row> {
             .into_iter()
             .filter(|r| !sections(page).contains(&r.section.as_str())),
     );
+    if page == Page::Appearance {
+        out.extend(look_option_rows(store, ctx));
+    }
     out.into_iter().map(|r| owned(r, ctx)).collect()
 }
 
@@ -1073,6 +1184,14 @@ pub fn set(store: &mut Store, id: &str, text: &str, ctx: &Context) -> Result<Row
         let (owner, schema, key) = found?;
         return crate::options::set(store, &owner, &schema, &key, text);
     }
+    if let Some(name) = id.strip_prefix("look_option:") {
+        let on = match text.trim().to_ascii_lowercase().as_str() {
+            "on" | "true" | "yes" | "1" => true,
+            "off" | "false" | "no" | "0" => false,
+            t => return Err(format!("“{t}” is not on or off")),
+        };
+        return set_look_option(store, name, Some(on), ctx);
+    }
     if let Some(rest) = id.strip_prefix("session_action:") {
         let Some((name, _)) = SESSION_ACTIONS.iter().find(|(n, _)| *n == rest) else {
             return Err(format!("no session action {rest}"));
@@ -1120,6 +1239,9 @@ pub fn reset(store: &mut Store, id: &str, ctx: &Context) -> Result<Row, String> 
     if let Some(found) = crate::options::plugin_option(id) {
         let (owner, schema, key) = found?;
         return crate::options::reset(store, &owner, &schema, &key);
+    }
+    if let Some(name) = id.strip_prefix("look_option:") {
+        return set_look_option(store, name, None, ctx);
     }
     if let Some(name) = id.strip_prefix("session_action:") {
         return set(store, id, "on", ctx).map_err(|e| e.replace("session action", name));

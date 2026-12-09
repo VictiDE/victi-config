@@ -1,5 +1,6 @@
 //! `victi.toml`: appearance shared by every part of VictiDE.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::str::FromStr;
 
@@ -193,13 +194,30 @@ pub struct LookConfig {
     /// A look's id: a slug or reverse-DNS (`victi-classic`, `org.example.aurora`).
     #[serde(deserialize_with = "look_id")]
     pub id: String,
+    /// The looks' own switches (each look's `[options]`), by look id then
+    /// option name: `[look.options.victi-planum] task_titles = false`. A
+    /// switch left out has the look's default.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub options: BTreeMap<String, BTreeMap<String, bool>>,
 }
 
 impl Default for LookConfig {
     fn default() -> Self {
         LookConfig {
             id: crate::look::DEFAULT_ID.to_owned(),
+            options: BTreeMap::new(),
         }
+    }
+}
+
+impl LookConfig {
+    /// The value of look `look`'s option `name`, `default` when unset.
+    pub fn option(&self, look: &str, name: &str, default: bool) -> bool {
+        self.options
+            .get(look)
+            .and_then(|o| o.get(name))
+            .copied()
+            .unwrap_or(default)
     }
 }
 

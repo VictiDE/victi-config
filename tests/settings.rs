@@ -330,6 +330,7 @@ fn rows_a_look_has_a_control_for_name_its_page() {
             .into_iter()
             .map(|(a, b)| (a.to_owned(), b.to_owned()))
             .collect(),
+        ..Context::default()
     };
     let page = iface::rows(&store, Page::Appearance, &ctx);
     let owner = |id: &str| page.iter().find(|r| r.id == id).map(|r| r.owner.clone());
@@ -350,7 +351,7 @@ fn a_look_s_notes_speak_from_inside_it() {
     let store = Store::open(dir.path());
     let ctx = Context {
         shell_look: Some("Glassy".into()),
-        owns: Default::default(),
+        ..Context::default()
     };
     for page in Page::ALL {
         for r in iface::rows(&store, page, &ctx).iter().filter(|r| r.kind == "note") {
@@ -361,4 +362,64 @@ fn a_look_s_notes_speak_from_inside_it() {
     }
     let n = iface::rows(&store, Page::Windows, &ctx);
     assert_eq!(n[0].kind, "note");
+}
+
+/// The applied look's own switches (its `[options]`): rows of Appearance
+/// while it is applied, kept under `[look.options.ID]` in victi.toml, set
+/// and reset as other rows; none for a look without options.
+#[test]
+fn a_look_s_own_switches_are_rows_of_appearance() {
+    use victi_config::look::manifest::Manifest;
+    let m = Manifest::parse(
+        "[look]\nid = \"org.example.plain\"\nname = \"Plain\"\nversion = \"1.0.0\"\nkind = \"parts\"\n\
+         [parts.bar]\nscene = \"bar/bar.scn\"\n\
+         [options.titles]\nlabel = \"Titles on task buttons\"\ndefault = true\n\
+         [options.glass]\nlabel = \"See-through panel\"\nhelp = \"The wallpaper shows through\"\n",
+    )
+    .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("victi.toml"), "[look]\nid = \"org.example.plain\"\n").unwrap();
+    let mut store = Store::open(dir.path());
+    let none = Context::default();
+    assert!(
+        iface::rows(&store, Page::Appearance, &none)
+            .iter()
+            .all(|r| !r.id.starts_with("look_option:"))
+    );
+    let ctx = Context::default().with_look_options("org.example.plain", &m.options);
+    let mine: Vec<Row> = iface::rows(&store, Page::Appearance, &ctx)
+        .into_iter()
+        .filter(|r| r.id.starts_with("look_option:"))
+        .collect();
+    assert_eq!(
+        mine.iter()
+            .map(|r| (r.id.as_str(), r.kind, r.value.clone()))
+            .collect::<Vec<_>>(),
+        [
+            ("look_option:glass", "toggle", Some(Value::Boolean(false))),
+            ("look_option:titles", "toggle", Some(Value::Boolean(true))),
+        ]
+    );
+    assert_eq!(mine[0].help, "The wallpaper shows through");
+    assert_eq!(mine[0].section, iface::LOOK_OPTIONS_SECTION);
+    assert_eq!(mine[0].file, "victi.toml");
+
+    let r = iface::set(&mut store, "look_option:titles", "off", &ctx).unwrap();
+    assert_eq!(r.value, Some(Value::Boolean(false)));
+    assert!(r.modified);
+    let text = fs::read_to_string(dir.path().join("victi.toml")).unwrap();
+    let c: victi_config::SharedConfig = toml::from_str(&text).unwrap();
+    assert!(!c.look.option("org.example.plain", "titles", true));
+    assert!(
+        iface::values(&store, &ctx)
+            .iter()
+            .any(|(id, _)| id == "look_option:titles")
+    );
+
+    let r = iface::reset(&mut store, "look_option:titles", &ctx).unwrap();
+    assert_eq!(r.value, Some(Value::Boolean(true)));
+    assert!(!r.modified);
+    assert!(iface::set(&mut store, "look_option:nothing", "on", &ctx).is_err());
+    assert!(iface::set(&mut store, "look_option:titles", "maybe", &ctx).is_err());
+    assert!(iface::set(&mut store, "look_option:titles", "on", &none).is_err());
 }
