@@ -469,6 +469,8 @@ The shell. Same rules as above; `ShellConfig` holds `bar`, `notifications`, `lau
 | `pam_service` | the PAM service the lock screen checks the password with: a file name in `/etc/pam.d` (letters, digits, `-`, `_`, `.`, not starting with `.`, at most 255 bytes). victi-lock takes only `victi-lock`, `login`, `system-auth`, `system-local-login` and `common-auth` from here and ignores any other name (this file is the user's) | `"victi-lock"` |
 | `lock_before_sleep` | bool: lock before the system suspends or hibernates | true |
 | `keep_warm` | seconds the lock screen stays ready on the graphics card after an unlock (its device, pipelines, glyphs), 0 to 3600; 0 lets go of it at once. A lock within that time shows its picture sooner; meanwhile the lock daemon keeps what the driver holds (about 120 to 170 MB) | 60 |
+| `follow_look` | bool: the lock screen wears the face of the look in use, if it has one (everything around the password field; the field, the password and the keyboard stay the lock's). False: the lock's own face always | true |
+| `media_title` | bool: a look's face on the lock screen may show the title of what plays; false: it is told only whether something plays | false |
 | `[wallpaper]` `enabled` | bool | true |
 | `mode` | `"default"` (the picture VictiDE ships, Tide, which the shell finds in `PREFIX/share/victi/wallpapers/` or its checkout; no path in any file; the gradient where it is missing), `"generated"` (the shell's own gradient), `"picture"` (needs `path`) or `"color"`. A file without `mode` gets `"default"`; one that says `"generated"` keeps the gradient | `"default"` |
 | `path` | the picture, a file name (a leading `~` is the home directory); never checked here | `""` |
@@ -529,7 +531,7 @@ The features (`schema/features.rs`) have the shell's own values as defaults. Fil
 
 `[widgets]` is `WidgetsConfig { enabled, grid, weather, items }` (`schema/widgets.rs`). This crate only reads and checks the keys: victi-shell writes `[[widgets.item]]` itself from its edit mode (with `toml_edit`, the comments kept) and decides what each type shows, its sizes, its options' defaults and which output an item's `output` names (victi-shell `docs/architecture.md`, "The desktop widgets"). Unknown types and options are kept, so a file written by a later version loses nothing here.
 
-`[lock]` is `LockConfig { idle_after, monitors_off_after, pam_service, lock_before_sleep, keep_warm }`; `idle_timeout()` gives `idle_after` and `monitors_off_timeout()` gives `monitors_off_after` as an `Option<Duration>`, `None` for 0, and `keep_warm_for()` gives `keep_warm` as a `Duration`. This crate only defines the keys: the launcher (idle and sleep) and `victi-lock` (PAM, idle, the monitors' power) read them. Whether the PAM service file exists is not checked here, since the file is read on the machine that locks.
+`[lock]` is `LockConfig { idle_after, monitors_off_after, pam_service, lock_before_sleep, keep_warm, follow_look, media_title }`; `idle_timeout()` gives `idle_after` and `monitors_off_timeout()` gives `monitors_off_after` as an `Option<Duration>`, `None` for 0, and `keep_warm_for()` gives `keep_warm` as a `Duration`. This crate only defines the keys: the launcher (idle and sleep) and `victi-lock` (PAM, idle, the monitors' power) read them. Whether the PAM service file exists is not checked here, since the file is read on the machine that locks.
 
 ## The freedesktop files (`xdg`)
 

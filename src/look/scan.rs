@@ -449,11 +449,11 @@ pub fn check_dir(dir: &Path, m: &Manifest) -> Result<Findings, String> {
                 v.push(("shell.satellites".into(), p));
             }
         }
-        if let Some(p) = &m.face.lock {
-            v.push(("face.lock".into(), p));
+        if let Some(p) = &m.lock.face {
+            v.push(("lock.face".into(), p));
         }
-        if let Some(p) = &m.face.greeter {
-            v.push(("face.greeter".into(), p));
+        if let Some(p) = &m.greeter.face {
+            v.push(("greeter.face".into(), p));
         }
         v
     };
@@ -462,7 +462,7 @@ pub fn check_dir(dir: &Path, m: &Manifest) -> Result<Findings, String> {
             return Err(format!("{what}: \"{p}\" is not in the look"));
         }
     }
-    let faces: BTreeSet<&str> = [&m.face.lock, &m.face.greeter]
+    let faces: BTreeSet<&str> = [&m.lock.face, &m.greeter.face]
         .into_iter()
         .flatten()
         .map(String::as_str)
@@ -529,8 +529,10 @@ pub fn check_dir(dir: &Path, m: &Manifest) -> Result<Findings, String> {
     }
     // A face: its folder whole, as the lock and the login screen check it
     // again when they load it (look/face.rs).
-    for face in &faces {
-        super::face::check(dir, face)?;
+    for which in [super::manifest::FaceOf::Lock, super::manifest::FaceOf::Greeter] {
+        if let Some((face, how)) = m.face_of(which) {
+            super::face::check_declared(dir, face, how)?;
+        }
     }
     // What parts and shells ask.
     let mut declared_run: BTreeSet<String> = BTreeSet::new();

@@ -97,9 +97,7 @@ impl Look {
 
     /// Whether it is the default look with nothing to apply.
     pub fn is_plain(&self) -> bool {
-        self.manifest.look.kind == Kind::Style
-            && self.manifest.style.is_empty()
-            && self.manifest.face == Default::default()
+        self.manifest.look.kind == Kind::Style && self.manifest.style.is_empty() && !self.manifest.has_face()
     }
 }
 
@@ -353,8 +351,18 @@ pub fn changes(m: &Manifest) -> Vec<String> {
     if m.shell.as_ref().is_some_and(|s| s.settings) {
         out.push("shows VictiDE's settings in its own settings and can change every one of them".into());
     }
-    if m.face.lock.is_some() || m.face.greeter.is_some() {
-        out.push("changes the face of the lock and login screens".into());
+    // A face never sees what is typed: said so where it is said at all.
+    match (&m.lock.face, &m.greeter.face) {
+        (Some(_), Some(_)) => out.push(
+            "gives the lock screen and the login screen a face (what is around the password field; it never sees what you type)".into(),
+        ),
+        (Some(_), None) => out.push(
+            "gives the lock screen a face (what is around the password field; it never sees what you type)".into(),
+        ),
+        (None, Some(_)) => out.push(
+            "gives the login screen a face, if an administrator chooses it (what is around the login card)".into(),
+        ),
+        (None, None) => {}
     }
     out
 }
