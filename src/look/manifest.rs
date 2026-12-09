@@ -300,38 +300,6 @@ pub struct Recommend {
     pub why: String,
 }
 
-/// `[options.NAME]`: a switch of the look's own, shown with VictiDE's
-/// settings (Appearance, and `victi-shell msg settings`) while the look is
-/// applied, kept in `victi.toml` (`[look.options.ID]`), and told to the
-/// look's scenes that declare `fact opt.NAME`.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct LookOption {
-    /// What the switch is called.
-    pub label: String,
-    /// The line under it.
-    #[serde(default)]
-    pub help: String,
-    /// Its value until the person changes it.
-    #[serde(default)]
-    pub default: bool,
-}
-
-/// At most this many `[options]`.
-pub const MAX_OPTIONS: usize = 16;
-
-/// Whether `name` can name an option: what a scene's fact name can hold
-/// after `opt.` (lower-case letters, digits and `_`, a letter first), at
-/// most 32 bytes.
-pub fn valid_option_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 32
-        && name.as_bytes()[0].is_ascii_lowercase()
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
-}
-
 /// `[face]`.
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -359,7 +327,11 @@ pub struct Manifest {
     #[serde(default)]
     pub recommend: Vec<Recommend>,
     #[serde(default)]
-    pub options: BTreeMap<String, LookOption>,
+    /// `[options.KEY]`: the look's own options, in the schema plugins use
+    /// (`crate::options`): shown with VictiDE's settings while the look is
+    /// applied (rows `look:ID:KEY` of Appearance), kept in victi.toml
+    /// (`[look.options.ID]`), told to the look's scenes as `opt.KEY`.
+    pub options: crate::options::Schema,
 }
 
 /// Whether `id` is a look id: dot-separated labels of `a-z0-9-`, each
@@ -636,27 +608,7 @@ impl Manifest {
         if self.look.kind == Kind::Style {
             return Err("a style look has no [options]: nothing of its own would read them".into());
         }
-        if self.options.len() > MAX_OPTIONS {
-            return Err(format!("options: at most {MAX_OPTIONS}"));
-        }
-        for (name, o) in &self.options {
-            if !valid_option_name(name) {
-                return Err(format!(
-                    "options.{name}: use lower-case letters, digits and '_', a letter first, at most 32 bytes"
-                ));
-            }
-            if o.label.trim().is_empty() || o.label.chars().count() > 80 || o.label.chars().any(char::is_control) {
-                return Err(format!(
-                    "options.{name}.label must be 1 to 80 characters with no control characters"
-                ));
-            }
-            if o.help.chars().count() > 300 || o.help.chars().any(char::is_control) {
-                return Err(format!(
-                    "options.{name}.help: at most 300 characters, no control characters"
-                ));
-            }
-        }
-        Ok(())
+        crate::options::validate(&self.options)
     }
 
     fn validate_kind(&self) -> Result<(), String> {

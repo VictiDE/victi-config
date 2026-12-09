@@ -585,29 +585,50 @@ fn a_look_recommends_plugins_and_nothing_more() {
 }
 
 #[test]
-fn a_look_s_options_are_switches_with_names_scenes_can_hold() {
+fn a_look_s_options_are_the_schema_plugins_use() {
     let m = Manifest::parse(&parts_manifest(
-        "[options.task_titles]\nlabel = \"Titles on task buttons\"\ndefault = true\n[options.glass]\nlabel = \"See-through\"\n",
+        "[options.task_titles]\nkind = \"toggle\"\nlabel = \"Titles on task buttons\"\ndefault = true\n\
+         [options.position]\nkind = \"choice\"\nlabel = \"Position\"\ndefault = \"bottom\"\n\
+         choices = [{ value = \"bottom\", label = \"Bottom\" }, { value = \"top\", label = \"Top\" }]\n\
+         [options.height]\nkind = \"number\"\nlabel = \"Height\"\nmin = 28\nmax = 64\nunit = \"px\"\ndefault = 44\n",
     ))
     .unwrap();
-    assert_eq!(m.options.len(), 2);
-    assert!(m.options["task_titles"].default);
-    assert!(!m.options["glass"].default);
+    assert_eq!(m.options.len(), 3);
+    assert_eq!(m.options["task_titles"].default, toml::Value::Boolean(true));
+    assert_eq!(m.options["position"].kind, crate::options::OptionKind::Choice);
+    assert_eq!(m.options["height"].kind, crate::options::OptionKind::Number);
+    // The checks are options.rs's own, as for a plugin.
     for (extra, why) in [
-        ("[options.Glass]\nlabel = \"x\"\n", "use lower-case"),
-        ("[options.2x]\nlabel = \"x\"\n", "use lower-case"),
-        ("[options.glass]\nlabel = \"\"\n", "label must be"),
-        ("[options.glass]\nlabel = \"x\"\nkind = \"slider\"\n", "unknown field"),
-        ("[options.glass]\nlabel = \"x\"\ndefault = \"yes\"\n", "invalid type"),
+        (
+            "[options.Glass]\nkind = \"toggle\"\nlabel = \"x\"\ndefault = true\n",
+            "a name",
+        ),
+        (
+            "[options.glass]\nkind = \"toggle\"\nlabel = \"\"\ndefault = true\n",
+            "label",
+        ),
+        (
+            "[options.glass]\nkind = \"toggle\"\nlabel = \"x\"\ndefault = \"yes\"\n",
+            "default",
+        ),
+        (
+            "[options.glass]\nkind = \"wheel\"\nlabel = \"x\"\ndefault = true\n",
+            "unknown variant",
+        ),
+        ("[options.glass]\nlabel = \"x\"\ndefault = true\n", "kind"),
+        (
+            "[options.h]\nkind = \"number\"\nlabel = \"x\"\nmin = 0\nmax = 2\ndefault = 3\n",
+            "0 to 2",
+        ),
     ] {
         let e = Manifest::parse(&parts_manifest(extra)).unwrap_err();
         assert!(e.contains(why), "{extra}: {e}");
     }
-    let many: String = (0..=super::manifest::MAX_OPTIONS)
-        .map(|i| format!("[options.o{i}]\nlabel = \"x\"\n"))
+    let many: String = (0..=crate::options::MAX_OPTIONS)
+        .map(|i| format!("[options.o{i}]\nkind = \"toggle\"\nlabel = \"x\"\ndefault = false\n"))
         .collect();
     assert!(Manifest::parse(&parts_manifest(&many)).unwrap_err().contains("at most"));
-    let style = format!("{STYLE}\n[options.glass]\nlabel = \"x\"\n");
+    let style = format!("{STYLE}\n[options.glass]\nkind = \"toggle\"\nlabel = \"x\"\ndefault = false\n");
     assert!(
         Manifest::parse(&style)
             .unwrap_err()
@@ -617,13 +638,23 @@ fn a_look_s_options_are_switches_with_names_scenes_can_hold() {
 
 #[test]
 fn victi_toml_keeps_each_look_s_options() {
+    use crate::options::{Owner, values_in};
     let c = crate::load_str::<crate::SharedConfig>(
         Path::new("victi.toml"),
-        "[look]\nid = \"victi-planum\"\n[look.options.victi-planum]\ntask_titles = false\n",
+        "[look]\nid = \"victi-planum\"\n[look.options.victi-planum]\ntask_titles = false\nheight = 300\n",
     )
     .unwrap();
-    assert!(!c.look.option("victi-planum", "task_titles", true));
-    assert!(c.look.option("victi-planum", "pager", true));
-    assert!(!c.look.option("other", "task_titles", false));
-    assert!(crate::load_str::<crate::SharedConfig>(Path::new("victi.toml"), "[look.options.a]\nx = 3\n").is_err());
+    let m = Manifest::parse(&parts_manifest(
+        "[options.task_titles]\nkind = \"toggle\"\nlabel = \"x\"\ndefault = true\n\
+         [options.pager]\nkind = \"toggle\"\nlabel = \"x\"\ndefault = true\n\
+         [options.height]\nkind = \"number\"\nlabel = \"x\"\nmin = 28\nmax = 64\ndefault = 44\n",
+    ))
+    .unwrap();
+    let v = values_in(&c, &Owner::Look("victi-planum".into()), &m.options);
+    assert_eq!(v["task_titles"], toml::Value::Boolean(false));
+    assert_eq!(v["pager"], toml::Value::Boolean(true));
+    // A value that does not fit has the default.
+    assert_eq!(v["height"], toml::Value::Integer(44));
+    let other = values_in(&c, &Owner::Look("other".into()), &m.options);
+    assert_eq!(other["task_titles"], toml::Value::Boolean(true));
 }

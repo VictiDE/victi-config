@@ -2295,7 +2295,7 @@ pub static STRUCTURED: &[(Kind, &str, Page)] = &[
     // their own manifests' schemas).
     (Kind::Victi, "plugins.enabled", Page::Plugins),
     (Kind::Victi, "plugins.options", Page::Plugins),
-    // The applied look's own switches (its `[options]`): `look_option:NAME`.
+    // The applied look's own options (its `[options]`): rows `look:ID:KEY`.
     (Kind::Victi, "look.options", Page::Appearance),
 ];
 
