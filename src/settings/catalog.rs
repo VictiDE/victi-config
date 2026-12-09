@@ -29,6 +29,9 @@ pub enum Page {
     DefaultApps,
     Lock,
     Privacy,
+    /// Plugins: installed, turned on, approved, their options
+    /// (victi-session's docs/plugins.md).
+    Plugins,
     Advanced,
     About,
     /// Wi-Fi, wired, VPN, airplane mode (NetworkManager).
@@ -38,7 +41,7 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Page; 17] = [
+    pub const ALL: [Page; 18] = [
         Page::Appearance,
         Page::Displays,
         Page::Network,
@@ -54,6 +57,7 @@ impl Page {
         Page::DefaultApps,
         Page::Lock,
         Page::Privacy,
+        Page::Plugins,
         Page::Advanced,
         Page::About,
     ];
@@ -74,6 +78,7 @@ impl Page {
             Page::DefaultApps => "default-apps",
             Page::Lock => "lock",
             Page::Privacy => "privacy",
+            Page::Plugins => "plugins",
             Page::Advanced => "advanced",
             Page::About => "about",
             Page::Network => "network",
@@ -96,6 +101,7 @@ impl Page {
             Page::DefaultApps => "Default apps",
             Page::Lock => "Lock & power",
             Page::Privacy => "Privacy",
+            Page::Plugins => "Plugins",
             Page::Advanced => "Advanced",
             Page::About => "About",
             Page::Network => "Network",
@@ -119,6 +125,7 @@ impl Page {
             Page::DefaultApps => "The programs that open links, files and folders, for every program",
             Page::Lock => "The power mode, when the screen locks, and the session menu",
             Page::Privacy => "What programs share of the screen, and may share again",
+            Page::Plugins => "Additions to the shell, automations and window layouts, and what they may do",
             Page::Advanced => "Every key of every file, as TOML",
             Page::About => "Versions, graphics and the settings files",
             Page::Network => "Wi-Fi, wired connections, VPNs and airplane mode",
@@ -133,6 +140,7 @@ impl Page {
             Page::Displays | Page::Keyboard | Page::Pointer => Some(Kind::Limen),
             Page::Windows | Page::Shortcuts | Page::Rules => Some(Kind::Metator),
             Page::Bar | Page::Lock | Page::Capture | Page::Widgets => Some(Kind::Shell),
+            Page::Plugins => Some(Kind::Victi),
             Page::Advanced | Page::About | Page::Privacy | Page::DefaultApps | Page::Network | Page::Bluetooth => None,
         }
     }
@@ -178,6 +186,7 @@ impl Page {
                     Page::Rules => ["window-rules"].contains(&s.as_str()),
                     Page::Network => ["wifi", "wi-fi", "wireless", "wired", "vpn", "airplane"].contains(&s.as_str()),
                     Page::Bluetooth => ["bt"].contains(&s.as_str()),
+                    Page::Plugins => ["plugin", "extensions", "add-ons", "addons"].contains(&s.as_str()),
                     Page::DefaultApps => {
                         ["defaults", "default-applications", "applications", "apps", "mime"].contains(&s.as_str())
                     }
@@ -2282,6 +2291,10 @@ pub static STRUCTURED: &[(Kind, &str, Page)] = &[
     (Kind::Shell, "widgets.item[]", Page::Widgets),
     // Appearance → Look applies it through the shell (msg look apply).
     (Kind::Victi, "look.id", Page::Appearance),
+    // Plugins: turned on with their approval, and their options (rows of
+    // their own manifests' schemas).
+    (Kind::Victi, "plugins.enabled", Page::Plugins),
+    (Kind::Victi, "plugins.options", Page::Plugins),
 ];
 
 /// Settings a page shows that no part of the desktop reads (yet), by id,

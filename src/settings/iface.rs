@@ -67,7 +67,7 @@ pub struct Row {
     pub min: Option<f64>,
     pub max: Option<f64>,
     pub step: Option<f64>,
-    pub unit: &'static str,
+    pub unit: String,
     pub decimals: usize,
     pub choices: Vec<Choice>,
     /// The value in effect (the default when the file leaves it out; none
@@ -136,7 +136,7 @@ impl Row {
             min: None,
             max: None,
             step: None,
-            unit: "",
+            unit: String::new(),
             decimals: 0,
             choices: Vec::new(),
             value: None,
@@ -155,6 +155,13 @@ impl Row {
             add: Vec::new(),
             record: String::new(),
         }
+    }
+
+    /// A row on a page that is not one of [`Page`]'s (a plugin's options).
+    pub fn blank(id: impl Into<String>, page: &'static str, section: &str, kind: &'static str, label: &str) -> Row {
+        let mut r = Row::new(id, Page::Advanced, section, kind, label);
+        r.page = page;
+        r
     }
 
     pub(crate) fn note(page: Page, section: &str, text: impl Into<String>) -> Row {
@@ -211,6 +218,7 @@ pub fn icon(page: Page) -> &'static str {
         Page::DefaultApps => "apps",
         Page::Lock => "lock",
         Page::Privacy => "shield",
+        Page::Plugins => "plugin",
         Page::Advanced => "code",
         Page::About => "info",
         Page::Network => "wifi",
@@ -278,6 +286,11 @@ pub fn elsewhere(page: Page) -> &'static [(&'static str, &'static str, &'static 
             "Wi-Fi, wired connections, VPNs, airplane mode, a connection's details",
         )],
         Page::Bluetooth => &[("devices", "Devices", "Pairing, connecting and forgetting devices")],
+        Page::Plugins => &[(
+            "plugins",
+            "Plugins",
+            "Installing a plugin, turning one on (with what it asks), removing one",
+        )],
         Page::Advanced => &[(
             "toml",
             "Every key as TOML",
@@ -401,6 +414,10 @@ fn owned(mut r: Row, ctx: &Context) -> Row {
 
 /// One row by its id, wherever it is.
 pub fn row(store: &Store, id: &str, ctx: &Context) -> Option<Row> {
+    if let Some(found) = crate::options::plugin_option(id) {
+        let (owner, schema, key) = found.ok()?;
+        return crate::options::row(store, &owner, &schema, &key).ok();
+    }
     if let Some(s) = catalog::setting(id) {
         return Some(owned(setting_row(store, s), ctx));
     }
@@ -496,7 +513,7 @@ pub fn setting_row(store: &Store, s: &'static Setting) -> Row {
             r.min = Some(*min as f64);
             r.max = Some(*max as f64);
             r.step = Some(*step as f64);
-            r.unit = unit;
+            r.unit = (*unit).to_owned();
             r.choices = presets
                 .iter()
                 .map(|(v, l)| Choice {
@@ -525,7 +542,7 @@ pub fn setting_row(store: &Store, s: &'static Setting) -> Row {
             r.min = Some(*min);
             r.max = Some(*max);
             r.step = Some(*step);
-            r.unit = unit;
+            r.unit = (*unit).to_owned();
             r.decimals = *decimals;
             let f = v
                 .as_ref()
@@ -1052,6 +1069,10 @@ pub fn what(s: &Setting, v: &Value) -> String {
 /// Sets the row `id` from `text`, as VictiDE's Settings would: read, held
 /// to its range or choices, validated, written. Answers the row as it now is.
 pub fn set(store: &mut Store, id: &str, text: &str, ctx: &Context) -> Result<Row, String> {
+    if let Some(found) = crate::options::plugin_option(id) {
+        let (owner, schema, key) = found?;
+        return crate::options::set(store, &owner, &schema, &key, text);
+    }
     if let Some(rest) = id.strip_prefix("session_action:") {
         let Some((name, _)) = SESSION_ACTIONS.iter().find(|(n, _)| *n == rest) else {
             return Err(format!("no session action {rest}"));
@@ -1096,6 +1117,10 @@ pub fn set(store: &mut Store, id: &str, text: &str, ctx: &Context) -> Result<Row
 
 /// Puts the row `id` back to its default (the key leaves the file).
 pub fn reset(store: &mut Store, id: &str, ctx: &Context) -> Result<Row, String> {
+    if let Some(found) = crate::options::plugin_option(id) {
+        let (owner, schema, key) = found?;
+        return crate::options::reset(store, &owner, &schema, &key);
+    }
     if let Some(name) = id.strip_prefix("session_action:") {
         return set(store, id, "on", ctx).map_err(|e| e.replace("session action", name));
     }
