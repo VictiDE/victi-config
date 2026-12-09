@@ -1,5 +1,5 @@
-//! Approvals of looks that run logic: per id, version and content hash,
-//! with what was approved (`$XDG_STATE_HOME/victi/look-approvals.toml`).
+//! Approvals of looks that run logic: per id, version and content hash
+//! (of the look's files: see [`Approvals::standing`]), with what was approved (`$XDG_STATE_HOME/victi/look-approvals.toml`).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -51,7 +51,7 @@ pub fn default_path() -> Option<PathBuf> {
 /// What a look's approval is against an earlier one of the same look.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Standing {
-    /// Approved for exactly this id, version and hash.
+    /// Approved for this id and content hash: these very files.
     Approved,
     /// An approval of another version or hash of the same look asked for
     /// at least as much: carried over without a question.
@@ -94,12 +94,18 @@ impl Approvals {
         std::fs::rename(&tmp, path).map_err(|e| e.to_string())
     }
 
-    pub fn standing(&self, id: &str, version: &str, hash: &str, asks: &BTreeSet<String>) -> Standing {
-        if self
-            .approval
-            .iter()
-            .any(|a| a.id == id && a.version == version && a.hash == hash && a.asks == *asks)
-        {
+    /// What an approval of `id` is worth for the look as it is now.
+    ///
+    /// An approval is of the look's files: the same id and content hash
+    /// (which covers every file, the manifest and its version included)
+    /// stay approved whatever `asks` says. `asks` is VictiDE's reading of
+    /// those files, and a newer VictiDE may read the same files into other
+    /// lines (it did: 0.3.0-rc.4 read a Luau command line as a shell
+    /// does): an update of VictiDE must not take back an approval of a look
+    /// whose files did not change. Only a change of the files does.
+    /// (`_version` is the manifest's, which the hash covers already.)
+    pub fn standing(&self, id: &str, _version: &str, hash: &str, asks: &BTreeSet<String>) -> Standing {
+        if self.approval.iter().any(|a| a.id == id && a.hash == hash) {
             return Standing::Approved;
         }
         let mut covered: BTreeSet<String> = BTreeSet::new();
@@ -160,6 +166,41 @@ mod tests {
         assert!(a.is_approved("aurora", "1.0.0", "h1", &set(&["service bar clock"])));
         assert!(!a.is_approved("aurora", "1.0.0", "h2", &set(&["service bar clock"])));
         assert!(!a.is_approved("other", "1.0.0", "h1", &set(&["service bar clock"])));
+    }
+
+    #[test]
+    fn the_same_files_stay_approved_when_victide_reads_them_otherwise() {
+        // As 0.3.0-rc.3 recorded it: its reading of a Luau command line.
+        let rc3 = r#"
+[[approval]]
+id = "vitreus"
+version = "2026.12.5"
+hash = "h1"
+asks = ["bin bin/iris", "network", "run bin:$PATH\"", "run t=$(command", "service shell clock"]
+at = 1765000000
+"#;
+        let a: Approvals = toml::from_str(rc3).unwrap();
+        // A newer VictiDE reads the same files (same hash) into other lines.
+        let now = set(&["bin bin/iris", "network", "run sh", "run foot", "service shell clock"]);
+        assert_eq!(a.standing("vitreus", "2026.12.5", "h1", &now), Standing::Approved);
+        // A change of the files is asked again (here: no more than before,
+        // so carried over without a question, and recorded anew).
+        let less = set(&["bin bin/iris", "network", "service shell clock"]);
+        assert_eq!(
+            a.standing("vitreus", "2026.12.5", "h2", &less),
+            Standing::CarriedOver {
+                from: "2026.12.5".into()
+            }
+        );
+        assert!(matches!(
+            a.standing("vitreus", "2026.12.5", "h2", &now),
+            Standing::Ask { .. }
+        ));
+        // Another look's approval is not this one's.
+        assert!(matches!(
+            a.standing("other", "2026.12.5", "h1", &now),
+            Standing::Ask { .. }
+        ));
     }
 
     #[test]
