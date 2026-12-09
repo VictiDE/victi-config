@@ -587,14 +587,7 @@ fn field_row(base: &str, page: Page, key: &str, label: &str, f: F, help: &str, t
     } else {
         text.to_owned()
     };
-    r.placeholder = match f {
-        F::Size => "800x600",
-        F::Position => "centre",
-        F::Int | F::Workspace => "2",
-        F::Float => "0.5",
-        _ => "",
-    }
-    .into();
+    r.placeholder = super::records::example(key, f).into();
     r.choices = list;
     r
 }

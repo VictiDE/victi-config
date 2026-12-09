@@ -173,6 +173,26 @@ pub fn arg_fields(action: &str) -> &'static [(&'static str, &'static str, F, &'s
     }
 }
 
+/// What a field's empty entry shows as an example ("Such as …"), in the
+/// field's own unit and range: a share for an opacity, pixels for a blur
+/// or a corner, a number from 1 for a place. Empty: no example.
+pub fn example(key: &str, f: F) -> &'static str {
+    match (key, f) {
+        ("opacity", _) => "0.9",
+        ("inactive_opacity", _) => "0.8",
+        ("dim", _) => "0.3",
+        ("column_width", _) => "0.5",
+        ("blur", _) => "16",
+        ("corner", _) => "12",
+        ("output", _) => "DP-1",
+        ("width", _) | ("height", _) => "50%",
+        (_, F::Size) => "800x600",
+        (_, F::Position) => "centre",
+        (_, F::Int | F::Workspace) => "2",
+        _ => "",
+    }
+}
+
 /// A field's text from an entry's value.
 pub fn text_of(f: F, v: &toml::Value) -> String {
     match (f, v) {

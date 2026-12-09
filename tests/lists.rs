@@ -255,3 +255,40 @@ fn after_a_shortcut_is_added_only_it_is_changed() {
 
 /// A new rule's typed fields give examples in their own units: pixels for a
 /// blur and a corner, a share for an opacity, none for a pattern.
+#[test]
+fn a_rules_fields_give_examples_in_their_units() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path());
+    let ctx = Context::default();
+    let fields = lists::record_rows(&store, "rules:new", &BTreeMap::new(), &ctx).unwrap();
+    let ex = |k: &str| {
+        fields
+            .iter()
+            .find(|f| f.id == format!("rules:new:{k}"))
+            .unwrap_or_else(|| panic!("no field {k}"))
+            .placeholder
+            .clone()
+    };
+    for (k, want) in [
+        ("blur", "16"),
+        ("corner", "12"),
+        ("opacity", "0.9"),
+        ("inactive_opacity", "0.8"),
+        ("dim", "0.3"),
+        ("column_width", "0.5"),
+        ("workspace", "2"),
+        ("size", "800x600"),
+        ("output", "DP-1"),
+        ("app_id", ""),
+    ] {
+        assert_eq!(ex(k), want, "{k}");
+    }
+    // Each example is a value the field takes.
+    let mut store = store;
+    lists::add(
+        &mut store,
+        "rules",
+        r#"{ app_id = "foot", blur = "16", corner = "12", opacity = "0.9", inactive_opacity = "0.8", dim = "0.3", column_width = "0.5" }"#,
+    )
+    .unwrap();
+}
