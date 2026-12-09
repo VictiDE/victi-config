@@ -2398,6 +2398,28 @@ pub static SETTINGS: &[Setting] = &[
         "Lock",
         "memory graphics fast warm"
     ),
+    s!(
+        "lock_follow_look",
+        Shell,
+        "lock.follow_look",
+        "Lock screen follows the look",
+        "A look may give the lock screen a face: the clock, the picture, the layout around the password field. The field, the password and the keyboard stay the lock's own; a face never sees what you type, reaches no network and runs no program",
+        Ctl::Toggle,
+        Lock,
+        "Lock",
+        "look face theme lock screen appearance"
+    ),
+    s!(
+        "lock_media_title",
+        Shell,
+        "lock.media_title",
+        "Show what plays on the lock screen",
+        "A look's face may show the title of the music or video playing; off, it only knows whether something plays",
+        Ctl::Toggle,
+        Lock,
+        "Lock",
+        "media music title player privacy"
+    ),
 ];
 
 /// Keys the pages handle with controls of their own (not plain settings).

@@ -302,12 +302,116 @@ pub struct Recommend {
     pub why: String,
 }
 
-/// `[face]`.
+/// Where the lock's own zone (the password field, its messages) or the
+/// login screen's own card goes when a face is shown: one of a fixed set
+/// of places (victi-session's docs/looks.md, "Faces"). A face chooses one;
+/// it never draws there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Anchor {
+    /// Centred across, a little below the middle (the lock's own place).
+    #[default]
+    Center,
+    /// In the middle of the left third.
+    LeftThird,
+    /// In the middle of the right third.
+    RightThird,
+    /// Low in the bottom left corner.
+    BottomLeft,
+}
+
+impl Anchor {
+    pub const ALL: [Anchor; 4] = [
+        Anchor::Center,
+        Anchor::LeftThird,
+        Anchor::RightThird,
+        Anchor::BottomLeft,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Anchor::Center => "center",
+            Anchor::LeftThird => "left-third",
+            Anchor::RightThird => "right-third",
+            Anchor::BottomLeft => "bottom-left",
+        }
+    }
+
+    /// In words, for `victi-look info` and Settings.
+    pub fn said(self) -> &'static str {
+        match self {
+            Anchor::Center => "in the middle",
+            Anchor::LeftThird => "on the left",
+            Anchor::RightThird => "on the right",
+            Anchor::BottomLeft => "at the bottom left",
+        }
+    }
+}
+
+/// How wide the lock's zone is: one of three widths (the height is the
+/// lock's own), scaled with the person's font size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ZoneSize {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
+impl ZoneSize {
+    pub fn name(self) -> &'static str {
+        match self {
+            ZoneSize::Small => "small",
+            ZoneSize::Medium => "medium",
+            ZoneSize::Large => "large",
+        }
+    }
+}
+
+/// Whether a face moves by itself (`time`, particles, an animated picture,
+/// a shader reading the time): `still` faces are drawn when what they are
+/// told changes (the minute, the battery) and are held still otherwise;
+/// `continuous` ones are drawn up to the lock's frame cap, paused on
+/// battery, while the monitors are off and with reduced motion.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum FaceMotion {
+    #[default]
+    Still,
+    Continuous,
+}
+
+impl FaceMotion {
+    pub fn name(self) -> &'static str {
+        match self {
+            FaceMotion::Still => "still",
+            FaceMotion::Continuous => "continuous",
+        }
+    }
+}
+
+/// `[lock]` and `[greeter]`: the face a look gives the lock screen or the
+/// login screen (a scene for everything around the password field), where
+/// the program's own zone goes, and whether the face moves by itself.
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Face {
-    pub lock: Option<String>,
-    pub greeter: Option<String>,
+pub struct ScreenFace {
+    pub face: Option<String>,
+    #[serde(default)]
+    pub anchor: Anchor,
+    /// The lock's zone only; the login screen's card has its own size.
+    #[serde(default)]
+    pub size: ZoneSize,
+    #[serde(default)]
+    pub motion: FaceMotion,
+}
+
+/// Which of a look's two faces.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FaceOf {
+    Lock,
+    Greeter,
 }
 
 /// The whole of `look.toml`.
@@ -325,7 +429,12 @@ pub struct Manifest {
     #[serde(default)]
     pub suggest: Vec<Suggest>,
     #[serde(default)]
-    pub face: Face,
+    pub lock: ScreenFace,
+    #[serde(default)]
+    pub greeter: ScreenFace,
+    /// The earlier spelling (`[face] lock = …`), refused with the new one.
+    #[serde(default)]
+    face: Option<toml::Value>,
     #[serde(default)]
     pub recommend: Vec<Recommend>,
     /// `[options.KEY]`: the look's own options (`crate::options`), on the
@@ -500,15 +609,46 @@ impl Manifest {
             &|p| self.inner(p, "the shader"),
             &|key| self.options.get(key).map(|o| crate::fx::numeric(o.kind)),
         )?;
-        for (what, face) in [("face.lock", &self.face.lock), ("face.greeter", &self.face.greeter)] {
-            if let Some(p) = face {
-                self.inner(p, what)?;
-                if !p.ends_with(".scn") && !p.ends_with(".plm") {
-                    return Err(format!("{what}: \"{p}\" is not a scene (.scn)"));
+        if self.face.is_some() {
+            return Err(
+                "[face] is written [lock] face = \"face/lock.scn\" and [greeter] face = \"face/greeter.scn\" now, with the zone's anchor and the motion beside it"
+                    .into(),
+            );
+        }
+        for (what, s) in [("lock", &self.lock), ("greeter", &self.greeter)] {
+            match &s.face {
+                Some(p) => {
+                    self.inner(p, &format!("{what}.face"))?;
+                    if !p.ends_with(".scn") && !p.ends_with(".plm") {
+                        return Err(format!("{what}.face: \"{p}\" is not a scene (.scn)"));
+                    }
                 }
+                None if *s != ScreenFace::default() => {
+                    return Err(format!(
+                        "[{what}]: an anchor, a size or a motion without a face (face = \"face/{what}.scn\")"
+                    ));
+                }
+                None => {}
             }
         }
+        if self.greeter.size != ZoneSize::default() {
+            return Err("greeter.size: the login screen's card has its own size".into());
+        }
         Ok(())
+    }
+
+    /// A face of this look: its scene, its anchor, its size and its motion.
+    pub fn face_of(&self, which: FaceOf) -> Option<(&str, &ScreenFace)> {
+        let s = match which {
+            FaceOf::Lock => &self.lock,
+            FaceOf::Greeter => &self.greeter,
+        };
+        s.face.as_deref().map(|f| (f, s))
+    }
+
+    /// Whether it has a face for the lock or the login screen.
+    pub fn has_face(&self) -> bool {
+        self.lock.face.is_some() || self.greeter.face.is_some()
     }
 
     fn inner(&self, p: &str, what: &str) -> Result<(), String> {

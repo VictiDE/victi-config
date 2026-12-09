@@ -338,3 +338,26 @@ fn the_permissions_are_said_in_words_and_the_clipboard_loudly() {
     assert!(words.iter().any(|w| w.contains("battery")));
     assert!(words.iter().any(|w| w.contains("api.open-meteo.com")));
 }
+
+/// What a consent shows is what is read: a name, an author, a description
+/// or a reason that turns text round or hides characters in it is refused.
+#[test]
+fn a_consent_s_words_cannot_turn_round_or_hide() {
+    for (from, to) in [
+        ("name = \"Weather\"", "name = \"Weather \u{202E}gnippots\""),
+        ("name = \"Weather\"", "name = \"We\u{200B}ather\""),
+        ("name = \"Weather\"", "name = \"Weather\u{2067}\""),
+        ("name = \"Weather\"", "name = \"Weather\"\nauthor = \"A\u{061C}B\""),
+        ("network = \"the forecast\"", "network = \"the forecast \u{202D}only\""),
+        (
+            "name = \"Weather\"",
+            "name = \"Weather\"\ndescription = \"soft\u{00AD}hyphen\"",
+        ),
+    ] {
+        let e = parse_err(&with(WEATHER, from, to));
+        assert!(e.contains("turns text round or hides"), "{to}: {e}");
+    }
+    // Right-to-left words themselves are words: kept.
+    assert!(Manifest::parse(&with(WEATHER, "name = \"Weather\"", "name = \"מזג אוויר\"")).is_ok());
+    assert!(Manifest::parse(&with(WEATHER, "name = \"Weather\"", "name = \"الطقس\"")).is_ok());
+}

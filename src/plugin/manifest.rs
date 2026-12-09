@@ -331,6 +331,17 @@ pub fn host_allowed(list: &[String], host: &str) -> bool {
     })
 }
 
+/// A character that changes the order text is shown in, or shows nothing:
+/// the bidirectional embeddings, overrides and isolates, the marks, the
+/// zero-width ones, the soft hyphen, the word joiner and its kind, the
+/// byte-order mark. In a name a person reads before they consent, it would
+/// make the text say something other than what it is.
+pub fn hidden_char(c: char) -> bool {
+    matches!(c,
+        '\u{00AD}' | '\u{061C}' | '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}'
+        | '\u{2060}'..='\u{2069}' | '\u{FEFF}' | '\u{FFF9}'..='\u{FFFB}')
+}
+
 /// Whether `prog` may be listed under `run`: a program's name, not a path
 /// and not an interpreter.
 pub fn valid_program(prog: &str) -> Result<(), String> {
@@ -419,6 +430,21 @@ impl Manifest {
         }
         if m.name.trim().is_empty() || m.name.chars().count() > 80 || m.name.chars().any(char::is_control) {
             return Err("plugin.name must be 1 to 80 characters with no control characters".into());
+        }
+        // What the consent shows is what is read: no character that turns
+        // the text round or hides in it.
+        for (what, text) in [
+            ("plugin.name", &m.name),
+            ("plugin.author", &m.author),
+            ("plugin.description", &m.description),
+            ("plugin.licence", &m.licence),
+        ] {
+            if let Some(c) = text.chars().find(|c| hidden_char(*c)) {
+                return Err(format!(
+                    "{what}: the character U+{:04X} turns text round or hides in it; it is not shown in a consent",
+                    c as u32
+                ));
+            }
         }
         Version::parse(&m.version, false).map_err(|e| format!("plugin.version: {e}"))?;
         if m.description.len() > 4096 || m.author.len() > 200 || m.licence.len() > 200 {
@@ -568,8 +594,10 @@ impl Manifest {
                     WHY_KEYS.join(", ")
                 ));
             }
-            if w.chars().count() > 200 || w.chars().any(char::is_control) {
-                return Err(format!("permissions.why.{k}: one line of at most 200 characters"));
+            if w.chars().count() > 200 || w.chars().any(|c| c.is_control() || hidden_char(c)) {
+                return Err(format!(
+                    "permissions.why.{k}: one line of at most 200 characters, none that turns text round or hides in it"
+                ));
             }
         }
         Ok(())

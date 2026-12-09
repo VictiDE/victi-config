@@ -127,6 +127,15 @@ lock_before_sleep = true
 # After an unlock, keep the lock screen ready on the graphics card this many
 # seconds (0 to 3600), so a lock soon after shows sooner; 0 lets go at once.
 keep_warm = 60
+# The lock screen wears the face of the look in use, if it has one: what is
+# around the password field (the clock, the picture, the layout). The field,
+# the password and the keyboard stay the lock's own; a face never sees what
+# is typed, reaches no network and runs no program. false: the lock's own
+# face always.
+follow_look = true
+# A look's face may show the title of what plays; false: only whether
+# something plays.
+media_title = false
 
 [wallpaper]
 enabled = true
