@@ -455,7 +455,7 @@ pub fn rows(owner: &Owner, schema: &Schema, given: Option<&toml::Table>, section
             r.placeholder = spec.placeholder.clone();
             r.file = FileKind::Victi.file_name();
             r.key = format!("{}.{key}", owner.key_text());
-            r
+            r.settled()
         })
         .collect()
 }
@@ -568,6 +568,25 @@ kind = "list"
 label = "More places"
 default = []
 "#;
+
+    /// A choice of more than four is a drop-down row, in every program
+    /// that draws the settings interface's rows; four or fewer stay a row
+    /// of segments.
+    #[test]
+    fn a_choice_of_more_than_four_drops_down() {
+        let five = schema(
+            "[options.c]\nkind = \"choice\"\nlabel = \"C\"\ndefault = \"a\"\n\
+             choices = [{ value = \"a\", label = \"A\" }, { value = \"b\", label = \"B\" }, { value = \"c\", label = \"C\" }, \
+             { value = \"d\", label = \"D\" }, { value = \"e\", label = \"E\" }]",
+        );
+        let owner = Owner::Plugin("p".into());
+        let r = &rows(&owner, &five, None, "")[0];
+        assert!(r.menu && r.kind == "choice", "{r:?}");
+        let two = schema(WEATHER);
+        for r in rows(&owner, &two, None, "") {
+            assert!(!r.menu, "{r:?}");
+        }
+    }
 
     #[test]
     fn a_schema_is_checked() {
