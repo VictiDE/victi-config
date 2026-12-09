@@ -102,6 +102,13 @@ fn a_style_manifest_reads() {
         m.unmet(Version(0, 2, 4), None).as_deref(),
         Some("needs VictiDE 0.3.0 or newer")
     );
+    // A look made for an older VictiDE says what helps: its newer package.
+    let mut old = m.clone();
+    old.requires.victide = Some(">=0.2, <0.3".into());
+    assert_eq!(
+        old.unmet(Version(0, 3, 0), None).as_deref(),
+        Some("was made for VictiDE >=0.2, <0.3 and needs a newer package of it to run with VictiDE 0.3.0")
+    );
     assert!(
         m.unmet(Version(0, 3, 0), Some(Level(0, 8)))
             .unwrap()

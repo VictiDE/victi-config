@@ -378,7 +378,12 @@ impl Manifest {
         {
             return Some(match r.lowest() {
                 Some(v) if v > victide => format!("needs VictiDE {v} or newer"),
-                _ => format!("needs VictiDE {}", self.requires.victide.as_deref().unwrap_or("")),
+                // This VictiDE is past what the look was made for: a newer
+                // package of the look is what helps, not an older VictiDE.
+                _ => format!(
+                    "was made for VictiDE {} and needs a newer package of it to run with VictiDE {victide}",
+                    self.requires.victide.as_deref().unwrap_or("")
+                ),
             });
         }
         if let (Some(need), Some(have)) = (self.language(), language)
