@@ -106,7 +106,15 @@ pub struct Row {
     /// a `records` row's entries have (`rules`): `rows` of it lists its
     /// fields.
     pub record: String,
+    /// A `choice` of more than [`MENU_AFTER`] choices: drawn as one row
+    /// that drops its choices down (a menu), not as a row of segments.
+    /// VictiDE's Settings and every look that shows VictiDE's settings read
+    /// it, so the same row is drawn the same way everywhere.
+    pub menu: bool,
 }
+
+/// A choice of more choices than this is a drop-down row ([`Row::menu`]).
+pub const MENU_AFTER: usize = 4;
 
 /// One value of a `list` row, or one entry of a `records` row.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -154,7 +162,15 @@ impl Row {
             ordered: false,
             add: Vec::new(),
             record: String::new(),
+            menu: false,
         }
+    }
+
+    /// Says whether it is drawn as a drop-down ([`Row::menu`]), from its
+    /// kind and its choices as they are now.
+    pub fn settled(mut self) -> Row {
+        self.menu = self.kind == "choice" && self.choices.len() > MENU_AFTER;
+        self
     }
 
     /// A row on a page that is not one of [`Page`]'s (a plugin's options).
@@ -461,7 +477,7 @@ fn owned(mut r: Row, ctx: &Context) -> Row {
     if let Some(page) = ctx.owns.get(&r.id) {
         r.owner = page.clone();
     }
-    r
+    r.settled()
 }
 
 /// One row by its id, wherever it is.
@@ -652,7 +668,7 @@ pub fn setting_row(store: &Store, s: &'static Setting) -> Row {
             r.why = "Not for this kind of wallpaper".into();
         }
     }
-    r
+    r.settled()
 }
 
 /// The session menu's actions offered, each a switch (after its command).

@@ -53,7 +53,9 @@ fn defaults() {
             monitors_off_after: 600,
             pam_service: "victi-lock".into(),
             lock_before_sleep: true,
-            keep_warm: 60
+            keep_warm: 60,
+            follow_look: true,
+            media_title: false
         }
     );
     assert_eq!(c.lock.idle_timeout(), Some(std::time::Duration::from_secs(300)));
@@ -506,6 +508,10 @@ fn lock_rules() {
         "keep_warm must be between 0 and 3600, found 3601",
     );
     bad("[lock]\nkeep_warm = true", 2, "invalid type");
+
+    let c = good("[lock]\nfollow_look = false\nmedia_title = true");
+    assert!(!c.lock.follow_look && c.lock.media_title);
+    bad("[lock]\nfollow_look = \"yes\"", 2, "invalid type");
 }
 
 #[test]

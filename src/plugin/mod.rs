@@ -260,7 +260,11 @@ pub fn readiness(p: &Plugin, approvals: &Approvals) -> Readiness {
             new: BTreeSet::new(),
             hash: f.hash,
         },
-        Standing::Ask { new } => Readiness::NeedsApproval { new, hash: f.hash },
+        Standing::Ask { new } | Standing::More { added: new, .. } => Readiness::NeedsApproval { new, hash: f.hash },
+        Standing::Unknown { .. } => Readiness::NeedsApproval {
+            new: f.asks.clone(),
+            hash: f.hash,
+        },
     }
 }
 
@@ -269,11 +273,12 @@ pub fn approve(p: &Plugin) -> Result<(), String> {
     let path = approvals_path().ok_or("no state folder ($XDG_STATE_HOME or $HOME)")?;
     let f = p.check()?;
     let mut a = Approvals::load(&path);
-    let carried = match a.standing(p.id(), &p.manifest.plugin.version, &f.hash, &f.asks) {
-        Standing::CarriedOver { from } => Some(from),
-        _ => None,
-    };
-    a.record(p.id(), &p.manifest.plugin.version, &f.hash, f.asks, carried);
+    match a.standing(p.id(), &p.manifest.plugin.version, &f.hash, &f.asks) {
+        Standing::CarriedOver { from, from_hash } => {
+            a.carry(p.id(), &p.manifest.plugin.version, &f.hash, f.asks, &from, &from_hash)
+        }
+        _ => a.record(p.id(), &p.manifest.plugin.version, &f.hash, f.asks, None),
+    }
     a.save(&path)
 }
 

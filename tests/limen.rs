@@ -449,6 +449,38 @@ fn motion_rules_and_reduced_motion_override() {
 }
 
 #[test]
+fn the_workspace_transition_is_a_kind_turned_off_with_motion() {
+    use victi_config::WorkspaceMotion;
+    assert_eq!(good("").motion.workspace, WorkspaceMotion::Slide, "slide by default");
+    for (text, kind) in [
+        ("slide", WorkspaceMotion::Slide),
+        ("fade", WorkspaceMotion::Fade),
+        ("none", WorkspaceMotion::None),
+    ] {
+        let m = good(&format!("[motion]\nworkspace = \"{text}\"")).motion;
+        assert_eq!(m.workspace, kind);
+        assert_eq!(kind.name(), text);
+    }
+    bad("[motion]\nworkspace = \"zoom\"", 2, "unknown variant `zoom`");
+    let mut shared = Appearance::default();
+    let m = good("[motion]\nworkspace = \"fade\"").motion;
+    assert_eq!(m.workspace.resolve(&m, &shared), WorkspaceMotion::Fade);
+    shared.reduced_motion = true;
+    assert_eq!(
+        m.workspace.resolve(&m, &shared),
+        WorkspaceMotion::None,
+        "reduced motion: at once"
+    );
+    shared.reduced_motion = false;
+    let off = good("[motion]\nenabled = false\nworkspace = \"slide\"").motion;
+    assert_eq!(
+        off.workspace.resolve(&off, &shared),
+        WorkspaceMotion::None,
+        "motion off: at once"
+    );
+}
+
+#[test]
 fn render_and_xwayland_rules() {
     assert_eq!(good("[render]\ngpu = \"nvidia\"").render.gpu.as_deref(), Some("nvidia"));
     assert!(!good("[render]\ngpu = \"nvidia\"").render.software());
