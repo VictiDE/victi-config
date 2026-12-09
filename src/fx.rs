@@ -156,10 +156,15 @@ impl Declared {
         if let Some(d) = self.duration
             && !(50..=MAX_DURATION).contains(&d)
         {
-            return Err(format!("{at}.duration must be between 50 and {MAX_DURATION} ms, found {d}"));
+            return Err(format!(
+                "{at}.duration must be between 50 and {MAX_DURATION} ms, found {d}"
+            ));
         }
         if self.params.len() > MAX_PARAMS {
-            return Err(format!("{at}.params: at most {MAX_PARAMS} numbers, found {}", self.params.len()));
+            return Err(format!(
+                "{at}.params: at most {MAX_PARAMS} numbers, found {}",
+                self.params.len()
+            ));
         }
         for p in &self.params {
             match p {
@@ -257,7 +262,11 @@ pub fn look_plan(m: &crate::look::manifest::Manifest, dir: &Path, given: Option<
     }
     let (values, _) = crate::options::values(&m.options, given);
     let option = |key: &str| values.get(key).and_then(number);
-    let hooks = m.effects.iter().map(|(hook, d)| (hook.clone(), d.plan(dir, &option))).collect();
+    let hooks = m
+        .effects
+        .iter()
+        .map(|(hook, d)| (hook.clone(), d.plan(dir, &option)))
+        .collect();
     let mut dark = BTreeMap::new();
     let mut light = BTreeMap::new();
     for role in PALETTE_ROLES {
@@ -285,16 +294,18 @@ pub fn look_plan(m: &crate::look::manifest::Manifest, dir: &Path, given: Option<
 
 /// A plugin's effects for [`with_plugins`]: its id, its `[effects]`, its
 /// folder, its options' values.
-pub type PluginEffects<'a> = (String, &'a BTreeMap<String, Declared>, &'a Path, BTreeMap<String, toml::Value>);
+pub type PluginEffects<'a> = (
+    String,
+    &'a BTreeMap<String, Declared>,
+    &'a Path,
+    BTreeMap<String, toml::Value>,
+);
 
 /// `plan` (a look's, or none) with the effects of plugins granted
 /// `window_effects` (each: its id, its `[effects]`, its folder, its options'
 /// values): a hook the look has no effect for takes the first plugin's that
 /// has one. `None` when nobody gives any.
-pub fn with_plugins(
-    plan: Option<Plan>,
-    plugins: &[PluginEffects<'_>],
-) -> Option<Plan> {
+pub fn with_plugins(plan: Option<Plan>, plugins: &[PluginEffects<'_>]) -> Option<Plan> {
     let mut out = plan.unwrap_or_default();
     for (id, effects, dir, values) in plugins {
         let option = |key: &str| values.get(key).and_then(number);
@@ -446,7 +457,11 @@ impl Plan {
         };
         let lin = |c: u8| {
             let c = f32::from(c) / 255.0;
-            if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
         };
         let a = f32::from(a) / 255.0;
         Some([lin(r) * a, lin(g) * a, lin(b) * a, a])
@@ -520,7 +535,11 @@ mod tests {
     use super::*;
 
     fn inside(p: &str) -> Result<(), String> {
-        if p.contains("..") { Err("outside the look".into()) } else { Ok(()) }
+        if p.contains("..") {
+            Err("outside the look".into())
+        } else {
+            Ok(())
+        }
     }
 
     fn options(k: &str) -> Option<bool> {
@@ -563,9 +582,15 @@ mod tests {
             ("[open]\nshader = \"builtin:glide\"", "for workspace"),
             ("[open]\nshader = \"a.wgsl\"\nduration = 5000", "between 50 and 1500"),
             ("[open]\nshader = \"a.wgsl\"\nparams = [\"option:nope\"]", "no option"),
-            ("[open]\nshader = \"a.wgsl\"\nparams = [\"option:label\"]", "not a number"),
+            (
+                "[open]\nshader = \"a.wgsl\"\nparams = [\"option:label\"]",
+                "not a number",
+            ),
             ("[open]\nshader = \"a.wgsl\"\nparams = [\"x\"]", "neither"),
-            ("[workspace]\nshader = \"a.wgsl\"\nwindows = [{ app_id = \"x\" }]", "whole desktop"),
+            (
+                "[workspace]\nshader = \"a.wgsl\"\nwindows = [{ app_id = \"x\" }]",
+                "whole desktop",
+            ),
             ("[open]\nshader = \"a.wgsl\"\nwindows = [{}]", "app_id or a title"),
             ("[focus]\nshader = \"a.wgsl\"\ngrid = 8", "does not deform"),
             ("[move]\nshader = \"a.wgsl\"\ngrid = 64", "between 2 and 32"),
@@ -576,7 +601,11 @@ mod tests {
             assert!(e.contains(why), "{text}: {e}");
         }
         let many = format!("[open]\nshader = \"a.wgsl\"\nparams = [{}]", vec!["1.0"; 17].join(", "));
-        assert!(check_all(&declared(&many), &inside, &options).unwrap_err().contains("at most 16"));
+        assert!(
+            check_all(&declared(&many), &inside, &options)
+                .unwrap_err()
+                .contains("at most 16")
+        );
     }
 
     #[test]
@@ -614,7 +643,10 @@ mod tests {
         let other = look_plan(&m, Path::new("/looks/x"), Some(&given)).unwrap();
         assert_eq!(other.hooks["open"].params[0], 3.0);
         assert_ne!(plan.file_name(), other.file_name(), "a changed plan is another file");
-        assert_eq!(plan.file_name(), look_plan(&m, Path::new("/looks/x"), None).unwrap().file_name());
+        assert_eq!(
+            plan.file_name(),
+            look_plan(&m, Path::new("/looks/x"), None).unwrap().file_name()
+        );
         let mut plain = m.clone();
         plain.effects.clear();
         assert!(look_plan(&plain, Path::new("/looks/x"), None).is_none());
@@ -624,13 +656,20 @@ mod tests {
     fn plugins_fill_the_hooks_a_look_leaves() {
         let look = Plan {
             source: "look:x".into(),
-            hooks: BTreeMap::from([("close".to_owned(), declared("[c]\nshader = \"builtin:dissolve-close\"\n")["c"].plan(Path::new("/l"), &|_| None))]),
+            hooks: BTreeMap::from([(
+                "close".to_owned(),
+                declared("[c]\nshader = \"builtin:dissolve-close\"\n")["c"].plan(Path::new("/l"), &|_| None),
+            )]),
             ..Default::default()
         };
         let fx = declared("[close]\nshader = \"a.wgsl\"\n[open]\nshader = \"o.wgsl\"\nparams = [\"option:speed\"]\n");
         let values = BTreeMap::from([("speed".to_owned(), toml::Value::Integer(3))]);
         let plan = with_plugins(Some(look), &[("p".into(), &fx, Path::new("/plugins/p"), values)]).unwrap();
-        assert_eq!(plan.hooks["close"].builtin(), Some("dissolve-close"), "the look's stays");
+        assert_eq!(
+            plan.hooks["close"].builtin(),
+            Some("dissolve-close"),
+            "the look's stays"
+        );
         assert_eq!(plan.hooks["open"].shader, PathBuf::from("/plugins/p/o.wgsl"));
         assert_eq!(plan.hooks["open"].params, vec![3.0]);
         assert_eq!(plan.source, "look:x, plugin:p");

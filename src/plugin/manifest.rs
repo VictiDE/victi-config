@@ -526,7 +526,9 @@ impl Manifest {
                 if crate::look::manifest::valid_inner_path(p) {
                     Ok(())
                 } else {
-                    Err(format!("the shader: \"{p}\" must be a path inside the plugin (relative, no '..')"))
+                    Err(format!(
+                        "the shader: \"{p}\" must be a path inside the plugin (relative, no '..')"
+                    ))
                 }
             },
             &|key| self.options.get(key).map(|o| crate::fx::numeric(o.kind)),

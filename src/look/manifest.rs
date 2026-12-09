@@ -604,11 +604,9 @@ impl Manifest {
             }
         }
         crate::options::validate(&self.options)?;
-        crate::fx::check_all(
-            &self.effects,
-            &|p| self.inner(p, "the shader"),
-            &|key| self.options.get(key).map(|o| crate::fx::numeric(o.kind)),
-        )?;
+        crate::fx::check_all(&self.effects, &|p| self.inner(p, "the shader"), &|key| {
+            self.options.get(key).map(|o| crate::fx::numeric(o.kind))
+        })?;
         if self.face.is_some() {
             return Err(
                 "[face] is written [lock] face = \"face/lock.scn\" and [greeter] face = \"face/greeter.scn\" now, with the zone's anchor and the motion beside it"
