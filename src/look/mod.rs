@@ -163,6 +163,22 @@ pub fn find(id: &str) -> Result<Look, String> {
     Err(format!("no look \"{id}\" is installed"))
 }
 
+/// The system's copy of a look the person also has in their own folder,
+/// when its version is another: its version and folder. The person's copy
+/// is the one used (docs/looks.md, §2), so an update that came with a
+/// package stays unseen until they remove theirs: `victi-look list` and
+/// Settings' look card say so.
+pub fn system_copy(l: &Look) -> Option<(String, PathBuf)> {
+    if l.origin != Origin::User {
+        return None;
+    }
+    system_dirs().into_iter().find_map(|d| {
+        let dir = d.join(l.id());
+        let s = Look::load(&dir, Origin::System).ok()?;
+        (s.manifest.look.version != l.manifest.look.version).then(|| (s.manifest.look.version.clone(), dir))
+    })
+}
+
 /// Every installed look (the user's shadowing the system's of the same id),
 /// and those that could not be read, with why. The default is always listed.
 pub fn list() -> (Vec<Look>, Vec<(PathBuf, String)>) {

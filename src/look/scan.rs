@@ -126,6 +126,12 @@ pub struct Asks {
     pub bin: BTreeSet<String>,
     /// The manifest says it uses the network (or a part does).
     pub network_declared: bool,
+    /// A shell that changes VictiDE's settings (`[shell] settings = true`).
+    pub settings: bool,
+    /// A shell's optional programs (`[shell.optional]`): run where installed.
+    pub optional: BTreeSet<String>,
+    /// Its logic runs a program whose name is worked out as it runs.
+    pub unknown_run: bool,
 }
 
 impl Asks {
@@ -157,6 +163,16 @@ impl Asks {
         }
         if self.network() {
             out.insert("network".to_owned());
+        }
+        // (Approvals' form 2: crate::approvals::FORM.)
+        if self.settings {
+            out.insert("settings".to_owned());
+        }
+        for p in &self.optional {
+            out.insert(format!("optional {p}"));
+        }
+        if self.unknown_run {
+            out.insert("run ?".to_owned());
         }
         out
     }
@@ -191,7 +207,35 @@ impl Asks {
         if self.network() {
             out.push("uses the network".to_owned());
         }
+        if self.unknown_run {
+            out.push(describe_line("run ?"));
+        }
+        if self.settings {
+            out.push(describe_line("settings"));
+        }
+        for p in &self.optional {
+            out.push(describe_line(&format!("optional {p}")));
+        }
         out
+    }
+}
+
+/// One of [`Asks::lines`], said for a person (what an update added, in
+/// Settings and `victi-look`).
+pub fn describe_line(line: &str) -> String {
+    let (kind, rest) = line.split_once(' ').unwrap_or((line, ""));
+    match (kind, rest) {
+        ("service", r) => match r.split_once(' ') {
+            Some((part, x)) => format!("{part}: uses {x}"),
+            None => format!("uses {r}"),
+        },
+        ("run", "?") => "runs programs whose names are worked out as it runs".to_owned(),
+        ("run", p) => format!("runs {p}"),
+        ("bin", b) => format!("runs its own program {b} with your rights"),
+        ("network", _) => "uses the network".to_owned(),
+        ("settings", _) => "changes VictiDE's settings".to_owned(),
+        ("optional", p) => format!("runs {p} where it is installed"),
+        _ => line.to_owned(),
     }
 }
 
@@ -566,6 +610,7 @@ pub fn check_dir(dir: &Path, m: &Manifest) -> Result<Findings, String> {
                     let text = fs::read_to_string(dir.join(&e.path)).map_err(|err| err.to_string())?;
                     for t in luau_targets(&text) {
                         if t == "?" {
+                            asks.unknown_run = true;
                             notes.push(format!(
                                 "{}: runs a program whose name is worked out as it runs",
                                 e.path
@@ -582,6 +627,10 @@ pub fn check_dir(dir: &Path, m: &Manifest) -> Result<Findings, String> {
         let _ = found;
     }
     asks.programs.extend(declared_run);
+    if let Some(sh) = &m.shell {
+        asks.settings = sh.settings;
+        asks.optional = sh.optional.keys().cloned().collect();
+    }
     if m.look.kind == Kind::Shell {
         for e in entries.iter().filter(|e| e.path.starts_with("bin/")) {
             asks.bin.insert(e.path.clone());
