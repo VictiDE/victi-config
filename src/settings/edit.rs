@@ -727,3 +727,58 @@ pub fn get<'a>(doc: &'a DocumentMut, path: &KeyPath) -> Option<&'a Item> {
 pub fn has(doc: &DocumentMut, path: &KeyPath) -> bool {
     get(doc, path).is_some_and(|i| !i.is_none())
 }
+
+/// Whether the list at `path` (an array of tables, or an array of values)
+/// carries a comment among or inside its entries, other than a line that
+/// starts with `ours`. A comment above an array's own key is not in it:
+/// removing the key leaves that one in the file.
+pub fn has_comments(doc: &DocumentMut, path: &KeyPath, ours: &str) -> bool {
+    fn raw(out: &mut String, s: Option<&toml_edit::RawString>) {
+        if let Some(s) = s.and_then(|s| s.as_str()) {
+            out.push_str(s);
+            out.push('\n');
+        }
+    }
+    fn value(out: &mut String, v: &Value) {
+        raw(out, v.decor().prefix());
+        raw(out, v.decor().suffix());
+        match v {
+            Value::Array(a) => {
+                raw(out, Some(a.trailing()));
+                a.iter().for_each(|v| value(out, v));
+            }
+            Value::InlineTable(t) => t.iter().for_each(|(_, v)| value(out, v)),
+            _ => {}
+        }
+    }
+    fn table(out: &mut String, t: &Table) {
+        raw(out, t.decor().prefix());
+        raw(out, t.decor().suffix());
+        for (k, item) in t.iter() {
+            if let Some(key) = t.key(k) {
+                raw(out, key.leaf_decor().prefix());
+                raw(out, key.leaf_decor().suffix());
+            }
+            match item {
+                Item::Value(v) => value(out, v),
+                Item::Table(t) => table(out, t),
+                Item::ArrayOfTables(a) => a.iter().for_each(|t| table(out, t)),
+                Item::None => {}
+            }
+        }
+    }
+    let mut decor = String::new();
+    match get(doc, path) {
+        Some(Item::ArrayOfTables(a)) => a.iter().for_each(|t| table(&mut decor, t)),
+        // The value's own prefix and suffix sit on the key's line.
+        Some(Item::Value(Value::Array(a))) => {
+            raw(&mut decor, Some(a.trailing()));
+            a.iter().for_each(|v| value(&mut decor, v));
+        }
+        _ => {}
+    }
+    decor
+        .lines()
+        .map(str::trim_start)
+        .any(|l| l.starts_with('#') && !l.starts_with(ours))
+}

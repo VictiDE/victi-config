@@ -317,6 +317,7 @@ impl Doc {
             upgrade_shell_version_1(&mut doc, base);
         }
         self.apply_seeded(&mut doc, op).map_err(|e| Refused::Edit(e.0))?;
+        self.drop_default_lists(&mut doc, op);
         let text = doc.to_string();
         let parsed = check(self.kind, &self.path, &text).map_err(Refused::Invalid)?;
         Ok((text, parsed))
@@ -339,6 +340,37 @@ impl Doc {
                 edit::apply(doc, op)
             }
             _ => edit::apply(doc, op),
+        }
+    }
+
+    /// Takes out of `doc` every list `op` changed that is the default list
+    /// again (a shortcut added and removed, a default bound again, a dock
+    /// entry taken out and put back): a list in the file replaces every
+    /// default, so one that says the same as the defaults says nothing, and
+    /// without it the defaults of a later version apply. A list the
+    /// operation did not touch stays as the person wrote it, and so does one
+    /// with comments of the person's among its entries.
+    fn drop_default_lists(&self, doc: &mut DocumentMut, op: &Op) {
+        let mut lists = Vec::new();
+        lists_changed(op, &mut lists);
+        lists.retain(|p| edit::has(doc, p));
+        if lists.is_empty() {
+            return;
+        }
+        // What the file says now, as victi-config reads it; a file it
+        // refuses is left for the caller's check to report.
+        let Ok(now) = check(self.kind, &self.path, &doc.to_string()) else {
+            return;
+        };
+        let now = now.to_value();
+        for path in lists {
+            let (Some(have), Some(default)) = (lookup(&now, &path), self.default_at(&path)) else {
+                continue;
+            };
+            let unordered = UNORDERED.contains(&(self.kind, path.to_string().as_str()));
+            if same_list(have, &default, unordered) && !edit::has_comments(doc, &path, WRITTEN_BY) {
+                let _ = edit::apply(doc, &Op::Remove(path));
+            }
         }
     }
 
@@ -404,6 +436,56 @@ impl Doc {
         }
         Ok(())
     }
+}
+
+/// How the comment starts that the interface writes above a list it had to
+/// write whole (`iface::with_list`): it goes with the list.
+pub const WRITTEN_BY: &str = "# Written by Settings:";
+
+/// The lists whose order says nothing (each shortcut has its own keys, and
+/// a default bound again is written at the end): the same entries in
+/// another order are the same list.
+const UNORDERED: [(Kind, &str); 2] = [(Kind::Metator, "bindings"), (Kind::Metator, "pointer_bindings")];
+
+/// The lists `op` changes: the one an entry or an item is added to, taken
+/// from or moved in, and the one a field of an entry belongs to.
+fn lists_changed(op: &Op, out: &mut Vec<KeyPath>) {
+    let list = match op {
+        Op::Many(ops) => {
+            ops.iter().for_each(|o| lists_changed(o, out));
+            return;
+        }
+        Op::Push(p, _, _)
+        | Op::RemoveEntry(p, _)
+        | Op::MoveEntry(p, _, _)
+        | Op::Append(p, _)
+        | Op::RemoveItem(p, _)
+        | Op::MoveItem(p, _, _) => p.clone(),
+        Op::Set(p, _) | Op::Remove(p) => match p.0.iter().position(|s| matches!(s, edit::Seg::Index(_))) {
+            Some(i) => KeyPath(p.0[..i].to_vec()),
+            None => return,
+        },
+    };
+    if !out.contains(&list) {
+        out.push(list);
+    }
+}
+
+/// Whether two lists say the same: the same values in the same order, or
+/// in any order when `unordered`.
+fn same_list(a: &toml::Value, b: &toml::Value, unordered: bool) -> bool {
+    let (Some(a), Some(b)) = (a.as_array(), b.as_array()) else {
+        return false;
+    };
+    if !unordered {
+        return a == b;
+    }
+    let sorted = |l: &[toml::Value]| {
+        let mut v: Vec<String> = l.iter().map(|e| e.to_string()).collect();
+        v.sort();
+        v
+    };
+    a.len() == b.len() && sorted(a) == sorted(b)
 }
 
 fn io_error(path: &Path, e: &io::Error) -> ConfigError {

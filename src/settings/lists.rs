@@ -768,10 +768,20 @@ fn set_field(store: &mut Store, def: &Record, i: usize, key: &str, text: &str) -
         .map_err(|r| refused(def.2, r))
 }
 
-/// The keyboard layouts as written: `layout` and `variant` together.
+/// The keyboard layouts as written: `layout` and `variant` together. The
+/// default layout alone is not written: its key leaves the file, as a
+/// list that is the default one again does.
 pub fn layouts_op(pairs: &[(String, String)]) -> Op {
     let (layout, variant) = xkb::unpair(pairs);
-    let mut ops = vec![Op::Set(KeyPath::parse("input.keyboard.layout"), Value::String(layout))];
+    let key = KeyPath::parse("input.keyboard.layout");
+    let default = super::store::lookup(&super::store::defaults(Kind::Limen).to_value(), &key).cloned();
+    let mut ops = vec![
+        if variant.is_empty() && default == Some(Value::String(layout.clone())) {
+            Op::Remove(key)
+        } else {
+            Op::Set(key, Value::String(layout))
+        },
+    ];
     ops.push(if variant.is_empty() {
         Op::Remove(KeyPath::parse("input.keyboard.variant"))
     } else {

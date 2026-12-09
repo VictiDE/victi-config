@@ -50,6 +50,10 @@ fn the_keyboard_layouts_are_a_list() {
         lists::remove(&mut store, "kb_layouts", 0).is_err(),
         "the last one stays"
     );
+    // The default layout alone again: not written.
+    let text = fs::read_to_string(dir.path().join("limen.toml")).unwrap();
+    assert!(!text.contains("layout"), "{text}");
+    assert_eq!(values(&row(&store, "kb_layouts")), ["us"]);
     // The switch key: one of xkb's grp options, or none.
     let ctx = Context::default();
     iface::set(&mut store, "kb_switch", "grp:alt_shift_toggle", &ctx).unwrap();
@@ -291,4 +295,151 @@ fn a_rules_fields_give_examples_in_their_units() {
         r#"{ app_id = "foot", blur = "16", corner = "12", opacity = "0.9", inactive_opacity = "0.8", dim = "0.3", column_width = "0.5" }"#,
     )
     .unwrap();
+}
+
+/// A list in the file replaces every default, so the first change of a
+/// shortcut writes the whole default list. Once the list says what the
+/// defaults say again (the added one removed, a changed one reset, a
+/// removed default bound again at the end), it leaves the file: the file is
+/// what it was, and the defaults apply.
+#[test]
+fn a_list_that_is_the_defaults_again_leaves_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("metator.toml");
+    let before = "# mine\nmode = \"stacking\"\n";
+    fs::write(&path, before).unwrap();
+    let mut store = Store::open(dir.path());
+    let ctx = Context::default();
+    let read = || fs::read_to_string(&path).unwrap();
+    let find = |store: &Store, chord: &str| -> Row {
+        iface::rows(store, Page::Shortcuts, &ctx)
+            .into_iter()
+            .find(|r| r.value == Some(Value::String(chord.into())))
+            .unwrap_or_else(|| panic!("no shortcut {chord}"))
+    };
+
+    // Added and removed.
+    lists::add(
+        &mut store,
+        "bindings",
+        r#"{ chord = "Ctrl+Alt+K", action = "spawn", command = "foot" }"#,
+    )
+    .unwrap();
+    let written = read();
+    assert!(
+        written.matches("[[bindings]]").count() > 20,
+        "the whole list is written"
+    );
+    let rec = find(&store, "Ctrl+Alt+K").record;
+    let i: usize = rec.trim_start_matches("bindings:").parse().unwrap();
+    lists::remove(&mut store, "bindings", i).unwrap();
+    assert_eq!(read(), before, "the list is the defaults again: not in the file");
+
+    // A default's keys changed and reset.
+    let first = iface::rows(&store, Page::Shortcuts, &ctx)
+        .into_iter()
+        .find(|r| r.id.starts_with("bind:"))
+        .unwrap();
+    let r = iface::set(&mut store, &first.id, "Super+Ctrl+Alt+F9", &ctx).unwrap();
+    assert!(read().contains("[[bindings]]"));
+    iface::reset(&mut store, &r.id, &ctx).unwrap();
+    assert_eq!(read(), before);
+
+    // A default taken out and bound again: written at the end of the list,
+    // which is the same list.
+    let first = iface::rows(&store, Page::Shortcuts, &ctx)
+        .into_iter()
+        .find(|r| r.id.starts_with("bind:"))
+        .unwrap();
+    iface::set(&mut store, &first.id, "", &ctx).unwrap();
+    assert!(read().contains("[[bindings]]"));
+    let unset = iface::rows(&store, Page::Shortcuts, &ctx)
+        .into_iter()
+        .find(|r| r.id.starts_with("unbound:"))
+        .unwrap();
+    iface::reset(&mut store, &unset.id, &ctx).unwrap();
+    assert_eq!(read(), before);
+    let now = iface::rows(&store, Page::Shortcuts, &ctx);
+    assert!(!now.iter().any(|r| r.modified || r.id.starts_with("unbound:")));
+
+    // A list that differs stays whole.
+    iface::set(&mut store, &first.id, "", &ctx).unwrap();
+    lists::add(
+        &mut store,
+        "bindings",
+        r#"{ chord = "Ctrl+Alt+K", action = "spawn", command = "foot" }"#,
+    )
+    .unwrap();
+    let rec = find(&store, "Ctrl+Alt+K").record;
+    let i: usize = rec.trim_start_matches("bindings:").parse().unwrap();
+    lists::remove(&mut store, "bindings", i).unwrap();
+    assert!(read().contains("[[bindings]]"), "one default is still left out");
+}
+
+/// The same for a list of values: the column widths with one added and
+/// taken out again are the default ones, and the key leaves the file. In
+/// another order a list is another list, and stays.
+#[test]
+fn a_list_of_values_that_is_the_default_again_leaves_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path());
+    let presets = values(&row(&store, "column_presets"));
+    assert!(presets.len() > 1, "{presets:?}");
+    lists::add(&mut store, "column_presets", "75%").unwrap();
+    let metator = dir.path().join("metator.toml");
+    let text = fs::read_to_string(&metator).unwrap();
+    assert!(text.contains("presets"), "{text}");
+    let at = row(&store, "column_presets")
+        .items
+        .iter()
+        .position(|i| i.value.as_float() == Some(0.75))
+        .unwrap();
+    lists::remove(&mut store, "column_presets", at).unwrap();
+    let text = fs::read_to_string(&metator).unwrap();
+    assert!(!text.contains("presets"), "{text}");
+    assert_eq!(values(&row(&store, "column_presets")), presets);
+
+    // A list that is empty by default.
+    let shell = dir.path().join("shell.toml");
+    let pinned = values(&row(&store, "dock_pinned"));
+    lists::add(&mut store, "dock_pinned", "foot").unwrap();
+    assert!(fs::read_to_string(&shell).unwrap().contains("pinned"));
+    lists::remove(&mut store, "dock_pinned", pinned.len()).unwrap();
+    let text = fs::read_to_string(&shell).unwrap();
+    assert!(!text.contains("pinned"), "{text}");
+
+    // Moved: the order is the person's.
+    let left = values(&row(&store, "bar_left"));
+    assert!(left.len() > 1, "{left:?}");
+    lists::move_to(&mut store, "bar_left", 0, 1).unwrap();
+    assert!(fs::read_to_string(&shell).unwrap().contains("modules_left"));
+    lists::move_to(&mut store, "bar_left", 1, 0).unwrap();
+    let text = fs::read_to_string(&shell).unwrap();
+    assert!(!text.contains("modules_left"), "{text}");
+    assert_eq!(values(&row(&store, "bar_left")), left);
+}
+
+/// A list the person wrote notes in is theirs: it stays in the file even
+/// when it says what the defaults say.
+#[test]
+fn a_list_with_the_person_s_comments_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("metator.toml");
+    let mut store = Store::open(dir.path());
+    lists::add(
+        &mut store,
+        "bindings",
+        r#"{ chord = "Ctrl+Alt+K", action = "spawn", command = "foot" }"#,
+    )
+    .unwrap();
+    let text = fs::read_to_string(&path).unwrap();
+    let at = text.match_indices("\n[[bindings]]\n").nth(1).unwrap().0 + 1;
+    let noted = format!("{}# my own note\n{}", &text[..at], &text[at..]);
+    fs::write(&path, noted).unwrap();
+    store.reload();
+    let n = text.matches("\n[[bindings]]\n").count();
+    lists::remove(&mut store, "bindings", n - 1).unwrap();
+    let now = fs::read_to_string(&path).unwrap();
+    assert_eq!(now.matches("\n[[bindings]]\n").count(), n - 1, "{now}");
+    assert!(now.contains("# my own note"));
 }
