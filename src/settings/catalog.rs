@@ -2282,6 +2282,8 @@ pub static STRUCTURED: &[(Kind, &str, Page)] = &[
     (Kind::Shell, "widgets.item[]", Page::Widgets),
     // Appearance → Look applies it through the shell (msg look apply).
     (Kind::Victi, "look.id", Page::Appearance),
+    // The applied look's own switches (its `[options]`): `look_option:NAME`.
+    (Kind::Victi, "look.options", Page::Appearance),
 ];
 
 /// Settings a page shows that no part of the desktop reads (yet), by id,
