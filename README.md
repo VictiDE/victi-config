@@ -1,34 +1,128 @@
-# victi-config
+<p align="center">
+  <img src="docs/pictures/victide-logo.svg" alt="VictiDE logo" height="112">
+</p>
 
-The shared settings schema of VictiDE: the Rust types, the default files, the loader that watches `~/.config/victi/`, and the migrations between schema versions. `limen`, `metator`, `victi-shell` and `victi-portal` all read settings through this crate.
+<h1 align="center">victi-config</h1>
 
-- License: GPL-3.0-only (as every Cargo.toml says)
-- Design: [docs/architecture.md](docs/architecture.md)
+<p align="center">The VictiDE settings: schema, defaults, loader and checker shared by every part.</p>
+
+victi-config is the settings of VictiDE, a Wayland desktop environment written in Rust: the Rust types of the four settings files, their defaults, the loader that validates and watches them, and a small command-line checker. Every other part reads `~/.config/victi/` through this crate, so a key means the same thing everywhere and a mistake is reported the same way.
+
+```
+                      victi-session   launcher: starts the parts, keeps them running
+                            |
+                            v
+ applications --Wayland--> +------------------------+     limen-protocols
+ (X11 programs through     | limen    compositor    | <-- the limen_* protocol XML that
+  xwayland-satellite)      +------------------------+     limen and its clients share
+                             ^           ^         ^
+          window management  |  layer    |  screen |
+          (one client only)  |  shell,   | capture |
+                             |  glass    |         |
+                       +---------+ +-------------+ +--------------+
+                       | metator | | victi-shell | | victi-portal | <--D-Bus--> xdg-desktop-portal
+                       | window  | | bar, dock,  | | screenshots, |
+                       | manager | | lock, ...   | | screen casts |
+                       +---------+ +-------------+ +--------------+
+                             \           |           /
+                        +----------------------------------+
+                        | scaena   scene runtime: draws    |
+                        | their frames, panels and dialogs |
+                        +----------------------------------+
+
+ victi-config    settings schema and defaults: every part reads ~/.config/victi/*.toml through it
+ victi-settings  the Settings window: writes those files (drawn with scaena)
+
+ >>> you are here: victi-config <<<
+```
 
 ## Status
 
-Milestone 1 is in place, `limen.toml` and `shell.toml` are defined, and `metator.toml` holds window rules, pointer bindings, focus options and window frames:
+Version 0.3.0 (all nine VictiDE repositories carry the same version and are released together). Linux on Wayland, x86_64. Tested by the project's own suites on software Vulkan (lavapipe) and on one desktop computer: an NVIDIA GeForce RTX 4060 with NVIDIA's proprietary driver, one monitor, an Arch-based system. **Not tested:** AMD and Intel graphics (Mesa's drivers), laptops, more than one real monitor, sleep and resume, and a real screen reader.
 
-- `victi.toml` (shared appearance) and `metator.toml` (mode, columns layout, key bindings), every key with a default in code. Binding actions cover focus, columns (move, consume, expel, grow, shrink), workspaces and outputs, maximize and fullscreen, the window switcher and the overview, spawn; the full list is in `docs/architecture.md`.
-- `[layout]` (default, cycle, master-stack and spiral parameters), `[columns]` `centre` and `presets`, `[stacking]` (snapping, magnetic edges, remembered places), `[[workspaces]]` (named workspaces), four more keys on `[[rules]]` (`layout`, `always_on_top`, `all_workspaces`, `snap`) and metator's own actions with their chords (layouts, swapping, masters, column widths, tabs, snapping, always on top, workspaces to outputs, the scratchpad; `set-layout` takes `layout = "..."`, `focus-workspace` a number or a name): reference in [docs/architecture.md](docs/architecture.md#layouts-stacking-and-named-workspaces-in-metatortoml); example in `tests/files/good-metator-layout.toml`.
-- `[frames]` and `[[frames.rules]]` of `metator.toml` (`FramesConfig` with the typed `FrameButtons` and `TiledFrame`, `FrameRule`): reference in [docs/architecture.md](docs/architecture.md#frames-in-metatortoml); example in `tests/files/good-metator-frames.toml`.
-- `[focus]`, `[[pointer_bindings]]` and `[[rules]]` of `metator.toml` (`FocusConfig`, `PointerBinding` with the typed `PointerChord`, `Rule` with `Pattern`): reference in [docs/architecture.md](docs/architecture.md#window-rules-pointer-bindings-and-focus-in-metatortoml); example in `tests/files/good-metator-rules.toml`.
-- `limen.toml` (`LimenConfig`: keyboard, pointer and touchpad, outputs, cursor, motion, render, Xwayland) and `shell.toml` (`ShellConfig`: bar, notifications, launcher, lock, wallpaper, on-screen display, session menu, screenshots, clipboard history, player, night light, desktop widgets, `[shell] host`, `[polkit] agent`, `[network] agent`, `[bluetooth] agent`, `[updates]`, extra components). Reference: [docs/architecture.md](docs/architecture.md#limentoml); defaults in `defaults/`, examples in `tests/files/good-limen.toml`, `good-shell.toml` and `good-shell-features.toml`.
-- The defaults make a usable session without any overlay: the whole bar (`workspaces`, `title`, `clock` with the date, `tray`, `network`, `volume`, `battery`), `Super+D` / `Super+L` / `Super+N` / `Super+B` for the launcher, the lock, the notification centre and the bar from the keyboard, and `[notifications] do_not_disturb = false`.
-- `Chord::keysym()`, `Chord::key_names()` and `Modifiers::has_*`: the xkb keysym of a chord's key as a plain number, and the list of accepted key names (letters, digits, F1 to F24 and a table that includes `Print` and the `XF86Audio*` and `XF86MonBrightness*` keys), from the same table the parser validates against, so consumers keep no key tables of their own.
-- `switch-layout` (`keyboard_layout = "next"` or a layout's number) is a binding action with no default chord; `[[output]]` of `limen.toml` has `primary` (at most one entry), and `[wallpaper]` of `shell.toml` the shell's wallpaper, by default (`mode = "default"`) the picture VictiDE ships, which victi-shell finds where it is installed (docs/architecture.md).
-- The defaults bind the volume, microphone and backlight keys, `Print`, `Super+Shift+S`, `Super+Shift+W`, `Super+Escape`, `Super+V`, `Super+Alt+M` and `XF86AudioMedia` to `victi-shell msg ...`.
-- `[look] id` of `victi.toml` (`LookConfig`, default `victi`) and the `look` module: `look.toml` manifests and their kinds (style, parts, shell), what no look may replace, a style's values written into the shell's `lib/` scenes (only `let`s whose value there is one literal), what a look's folder holds and asks for (`look::scan`: no logic in a style, programs and network use found in parts and shells, the content hash), the person's approvals, and suggested settings checked against their file. victi-session's `docs/looks.md` has the format.
-- `load_dir` / `load_file` / `load_str`: validate and layer over defaults; a missing file means defaults; unknown keys are errors with file, line and column.
-- `watch` / `watch_channel`: a whole new validated value on every change, or the error with the last good value kept; editor save patterns are debounced.
-- `migrate`: the mechanism (a chain of steps keyed by version), with no steps yet. Files newer than the supported version are a clear error.
-- `victi-config check [FILE...]` and `victi-config defaults <victi|metator|limen|shell>`.
+## What it does
 
-Regular expressions in rules are not compiled here (no `regex` dependency): see the architecture document.
+- Four files, each optional, every key with a default in code: `victi.toml` (appearance and the look), `metator.toml` (windows, layouts, key bindings, rules), `limen.toml` (keyboard, pointer, outputs, rendering) and `shell.toml` (bar, dock, launcher, notifications, lock and the rest).
+- The defaults alone make a usable session: no file is needed.
+- Loading validates: an unknown key or a wrong value is an error with file, line and column.
+- Watching gives a whole new validated value on every change; after a mistake the last good value stays in force.
+- Edits that keep your comments and order, which the Settings window uses.
+- The format of looks (`look.toml`) and the checks made before one is applied.
+- The freedesktop.org default applications (`mimeapps.list`, `xdg-terminals.list`), read for the shell and the window manager.
 
-Not yet defined: `victi-config migrate` and `schema` (JSON Schema export).
+## Install
+
+victi-config is installed as one of VictiDE's packages, together with the others and at the same version. On Arch Linux, from the AUR:
+
+```
+yay -S victi          # the meta package: builds and installs every part
+```
+
+This repository becomes the package `victi-config`: the checker and the default files in `/usr/share/victi/defaults/`. Without an AUR helper, building from source and the build dependencies: [victi-session, "Install"](https://github.com/VictiDE/victi-session#install).
+
+From source, the repositories build against each other by relative path, so they sit side by side:
+
+```
+git clone https://github.com/VictiDE/victi-session.git
+sh victi-session/dev/setup.sh       # clones the other eight repositories next to it
+cd victi-config && cargo build --release
+```
+
+This crate depends on no other VictiDE repository and also builds on its own.
+
+## Use
+
+```
+victi-config check                  # validate the files in ~/.config/victi
+victi-config check FILE...          # or the files named
+victi-config defaults metator       # print a default file: victi, metator, limen or shell
+```
+
+To change something by hand, copy a default file and edit it (or use the Settings window, which does the same for you):
+
+```
+mkdir -p ~/.config/victi
+victi-config defaults victi > ~/.config/victi/victi.toml
+```
+
+```toml
+[appearance]
+scheme = "light"
+accent = "#5b8def"
+```
+
+## Documentation
+
+| | |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | the design and the reference of every table and key of the four files |
+| [docs/reference.md](docs/reference.md) | details kept out of this page: what the crate offers, part by part |
+| [defaults/](defaults/) | the default files, with every key commented |
+
+The files are explained for users in victi-session's manual, chapter 6.
+
+## Tests
 
 ```
 cargo test
 cargo clippy --all-targets -- -D warnings
+cargo fmt --check
 ```
+
+## Known limits
+
+- There is no `victi-config migrate` and no export of the schema (JSON Schema).
+- Regular expressions in window rules are not compiled here; the window manager does that.
+- A list in a file (`[[bindings]]`, for example) replaces the whole default list; it is not merged with it.
+
+## Contributing and security
+
+Report a problem in the issue tracker of the repository it belongs to; when it is not clear which part is at fault, use [victi-session's](https://github.com/VictiDE/victi-session/issues) and attach the output of `victi-session --version --all`. Changes come as pull requests against `main`. `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` should pass.
+
+Do not open a public issue for a vulnerability. Use GitHub's private vulnerability reporting on this repository: the Security tab, "Report a vulnerability".
+
+## Licence
+
+GPL-3.0-only: [LICENSE](LICENSE) is the text of the GNU General Public License, version 3.
+
+Logo: the VictiDE logo (`docs/pictures/victide-logo.svg`) is VictiDE's own artwork, Copyright (C) 2026 The VictiDE authors, under the GNU General Public License, version 3, as victi-settings (where it ships) records it.
