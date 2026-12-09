@@ -534,6 +534,30 @@ pub fn check_dir(dir: &Path, m: &Manifest) -> Result<Findings, String> {
             super::face::check_declared(dir, face, how)?;
         }
     }
+    // Its places and items (crate::arrange): a parts look's, for the parts
+    // it replaces. A shell look in compatibility mode arranges its own
+    // shell; a style look keeps VictiDE's places.
+    if has(crate::arrange::FILE) {
+        if m.look.kind != Kind::Parts {
+            return Err(format!(
+                "{}: only a parts look declares places (a style look keeps VictiDE's; a shell look's own shell is not arranged by VictiDE)",
+                crate::arrange::FILE
+            ));
+        }
+        let parts: Vec<String> = m.parts.keys().cloned().collect();
+        let text = fs::read_to_string(dir.join(crate::arrange::FILE)).map_err(|e| e.to_string())?;
+        let t = crate::arrange::Table::parse(&text, &crate::arrange::Owner::Look { parts: &parts })?;
+        for x in &t.extensions {
+            if !has(&x.file) {
+                return Err(format!(
+                    "{}: extension \"{}\": \"{}\" is not in the look",
+                    crate::arrange::FILE,
+                    x.id,
+                    x.file
+                ));
+            }
+        }
+    }
     // What parts and shells ask.
     let mut declared_run: BTreeSet<String> = BTreeSet::new();
     let mut scopes: Vec<(String, String, BTreeSet<String>, bool)> = Vec::new();

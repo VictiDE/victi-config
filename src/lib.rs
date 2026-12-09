@@ -23,6 +23,7 @@
 //!   the plan the shell resolves them into.
 
 pub mod approvals;
+pub mod arrange;
 pub mod error;
 pub mod fx;
 pub mod load;

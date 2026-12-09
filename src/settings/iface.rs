@@ -220,6 +220,9 @@ pub struct Context {
     /// and its `[options]` (the schema plugins use, `crate::options`):
     /// rows `look:ID:KEY` of Appearance, under the look's name.
     pub look_options: Option<(String, String, crate::options::Schema)>,
+    /// The applied look's places and items, when it has them (not a shell
+    /// look): rows `arrange:PLACE` of Appearance (`super::arrangement`).
+    pub arrange: Option<super::arrangement::ArrangeContext>,
 }
 
 impl Context {
@@ -444,7 +447,16 @@ pub fn rows(store: &Store, page: Page, ctx: &Context) -> Vec<Row> {
     for (part, label, help) in elsewhere(page) {
         out.push(Row::open(page, part, label, help));
     }
-    let lists = super::lists::rows(store, page);
+    let mut lists = super::lists::rows(store, page);
+    if ctx.arrange.is_some() && page == Page::Bar {
+        // The bar's modules are places now: arranged with the others.
+        lists.retain(|r| !matches!(r.id.as_str(), "bar_left" | "bar_center" | "bar_right"));
+        out.push(Row::note(
+            page,
+            "Bar modules",
+            "What the bar shows, and where, is arranged in Appearance, Arrange",
+        ));
+    }
     let (first, later): (Vec<Row>, Vec<Row>) = lists
         .into_iter()
         .partition(|r| matches!(page, Page::Keyboard | Page::Shortcuts | Page::Rules) || r.section.is_empty());
@@ -468,6 +480,7 @@ pub fn rows(store: &Store, page: Page, ctx: &Context) -> Vec<Row> {
     );
     if page == Page::Appearance {
         out.extend(look_option_rows(store, ctx));
+        out.extend(super::arrangement::rows(store, ctx));
     }
     out.into_iter().map(|r| owned(r, ctx)).collect()
 }
@@ -1185,6 +1198,11 @@ pub fn set(store: &mut Store, id: &str, text: &str, ctx: &Context) -> Result<Row
 
 /// Puts the row `id` back to its default (the key leaves the file).
 pub fn reset(store: &mut Store, id: &str, ctx: &Context) -> Result<Row, String> {
+    if super::arrangement::is_arrange(id) {
+        super::arrangement::reset(store, ctx, id)?;
+        let first = if id == "arrange" { "arrange:hidden" } else { id };
+        return row(store, first, ctx).ok_or_else(|| format!("no row {first}"));
+    }
     if let Some(found) = ctx.option(id) {
         let (owner, schema, key) = found?;
         return crate::options::reset(store, &owner, &schema, &key);

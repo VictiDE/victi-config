@@ -339,6 +339,33 @@ fn the_permissions_are_said_in_words_and_the_clipboard_loudly() {
     assert!(words.iter().any(|w| w.contains("api.open-meteo.com")));
 }
 
+#[test]
+fn arranging_the_shell_is_asked_for_loudly_and_approved_as_a_line() {
+    let text = with(WEATHER, "[permissions]\n", "[permissions]\narrange = true\n");
+    let m = Manifest::parse(&with(
+        &text,
+        "[permissions.why]\n",
+        "[permissions.why]\narrange = \"keeps the panel tidy\"\n",
+    ))
+    .unwrap();
+    assert!(m.permissions.lines().contains("arrange"));
+    let said = m.permissions.describe();
+    let (words, why) = said
+        .iter()
+        .find(|(w, _)| w.starts_with("CAN HIDE, MOVE AND ADD"))
+        .expect("said");
+    assert!(words.contains("PANEL AND MENUS"), "{words}");
+    assert!(words.contains("never the recording"), "{words}");
+    assert_eq!(why, "keeps the panel tidy");
+    assert!(
+        !Manifest::parse(WEATHER)
+            .unwrap()
+            .permissions
+            .lines()
+            .contains("arrange")
+    );
+}
+
 /// What a consent shows is what is read: a name, an author, a description
 /// or a reason that turns text round or hides characters in it is refused.
 #[test]
