@@ -40,7 +40,7 @@ pub use schema::layout::{
 pub use schema::limen::{
     AccelProfile, ClickMethod, CursorConfig, Curve, InputConfig, KeyboardConfig, LimenConfig, MotionConfig,
     OutputConfig, OutputMode, PointerConfig, Position, RenderConfig, ScrollMethod, ShaderSource, ShadersConfig,
-    TouchpadConfig, Transform, Vrr, XwaylandConfig,
+    TouchpadConfig, Transform, Vrr, WorkspaceMotion, XwaylandConfig,
 };
 pub use schema::metator::{
     Action, Activation, Binding, Chord, ColumnsConfig, FocusConfig, KeyboardLayout, MetatorConfig, Mode, Modifiers,

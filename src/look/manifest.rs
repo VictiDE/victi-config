@@ -115,6 +115,8 @@ impl Schemed {
 pub struct Motion {
     pub spring_stiffness: Option<f64>,
     pub damping_ratio: Option<f64>,
+    /// `[motion] workspace`: how a switch of workspace is drawn.
+    pub workspace: Option<crate::WorkspaceMotion>,
     pub open: Option<String>,
     pub close: Option<String>,
     pub resize: Option<String>,

@@ -77,6 +77,10 @@ enabled = true
 spring_stiffness = 800.0
 # 1.0 settles without overshoot, less bounces (0.1 to 5).
 damping_ratio = 1.0
+# Switching workspace: "slide" (the windows move out and in, vertically, in
+# the direction of the switch, with the spring above), "fade" or "none".
+# None with reduced motion or enabled = false.
+workspace = "slide"
 
 # Windows opening, closing and resizing drawn through a shader of your own
 # (WGSL; the interface is in limen's docs/animation-shaders.md). Each is
