@@ -121,7 +121,10 @@ const LISTS: &[ListDef] = &[
 ];
 
 /// The lists of tables: the record page's id, its page, its file and key.
-const RECORDS: &[(&str, Page, Kind, &str)] = &[
+/// A list of records: its id, its page, the file and the key of the list.
+type Record = (&'static str, Page, Kind, &'static str);
+
+const RECORDS: &[Record] = &[
     ("rules", Page::Rules, Kind::Metator, "rules"),
     ("bindings", Page::Shortcuts, Kind::Metator, "bindings"),
 ];
@@ -374,7 +377,7 @@ fn new_shortcut_row() -> Row {
 // ── an entry's page ─────────────────────────────────────────────────────
 
 /// Which record page `id` names: (list, entry or none for a new one).
-fn record_of(id: &str) -> Option<(&'static (&'static str, Page, Kind, &'static str), Option<usize>)> {
+fn record_of(id: &str) -> Option<(&'static Record, Option<usize>)> {
     let (name, n) = id.split_once(':')?;
     let def = RECORDS.iter().find(|r| r.0 == name)?;
     match n {
@@ -502,7 +505,7 @@ pub fn record_rows(
                 c.help = "As typed in a terminal".into();
                 c.placeholder = "foot -e htop".into();
                 c.shown = if cmd.is_empty() { "Not set".into() } else { cmd.clone() };
-                c.value = (!cmd.is_empty()).then(|| Value::String(cmd));
+                c.value = (!cmd.is_empty()).then_some(Value::String(cmd));
                 out.push(c);
             }
             for (key, label, f, help) in arg_fields(&action) {
@@ -623,10 +626,9 @@ pub fn reset(store: &mut Store, id: &str) -> Option<Result<(), String>> {
             vec!["input.keyboard.layout", "input.keyboard.variant"],
             "Keyboard layouts",
         )
-    } else if let Some(d) = LISTS.iter().find(|d| d.id == id) {
-        (d.kind, vec![d.key], d.label)
     } else {
-        return None;
+        let d = LISTS.iter().find(|d| d.id == id)?;
+        (d.kind, vec![d.key], d.label)
     };
     store.doc_mut(kind).reload();
     let op = Op::Many(keys.into_iter().map(|k| Op::Remove(KeyPath::parse(k))).collect());
@@ -702,7 +704,7 @@ const ARG_KEYS: &[&str] = &[
     "keyboard_layout",
 ];
 
-fn set_field(store: &mut Store, def: &(&str, Page, Kind, &str), i: usize, key: &str, text: &str) -> Result<(), String> {
+fn set_field(store: &mut Store, def: &Record, i: usize, key: &str, text: &str) -> Result<(), String> {
     store.doc_mut(def.2).reload();
     let doc = store.doc(def.2);
     let list = iface::list(doc, def.3);
@@ -882,12 +884,11 @@ pub fn add(store: &mut Store, id: &str, text: &str) -> Result<(), String> {
         .map_err(|r| refused(d.kind, r))
 }
 
-fn add_record(store: &mut Store, def: &(&str, Page, Kind, &str), json: &str) -> Result<(), String> {
+fn add_record(store: &mut Store, def: &Record, json: &str) -> Result<(), String> {
     let fields = draft(json)?;
     store.doc_mut(def.2).reload();
     let mut entry: Vec<(String, Value)> = Vec::new();
-    let what;
-    if def.0 == "bindings" {
+    let what = if def.0 == "bindings" {
         let chord_text = fields.get("chord").map(|c| c.trim()).unwrap_or("");
         if chord_text.is_empty() {
             return Err("keys are needed".into());
@@ -925,7 +926,7 @@ fn add_record(store: &mut Store, def: &(&str, Page, Kind, &str), json: &str) -> 
                 entry.push(((*k).to_owned(), v));
             }
         }
-        what = format!("Shortcut {}: added", keycaps(&chord));
+        format!("Shortcut {}: added", keycaps(&chord))
     } else {
         for (k, _, f, _) in RULE_MATCH.iter().chain(RULE_DO) {
             let t = fields.get(*k).map_or("", String::as_str);
@@ -942,8 +943,8 @@ fn add_record(store: &mut Store, def: &(&str, Page, Kind, &str), json: &str) -> 
         if !RULE_MATCH.iter().any(|(k, _, _, _)| entry.iter().any(|(e, _)| e == k)) {
             return Err("a rule needs an app id or a title to match (* for every window)".into());
         }
-        what = "Window rule: added".into();
-    }
+        "Window rule: added".to_owned()
+    };
     let doc = store.doc(def.2);
     let push = Op::Push(KeyPath::parse(def.3), entry, None);
     let op = if def.0 == "bindings" {
