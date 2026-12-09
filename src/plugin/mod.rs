@@ -12,6 +12,7 @@
 //! shared ([`crate::package`], [`crate::approvals`]).
 
 pub mod icons;
+pub mod keys;
 pub mod manifest;
 pub mod scan;
 

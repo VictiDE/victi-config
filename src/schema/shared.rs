@@ -228,6 +228,11 @@ pub struct PluginsConfig {
     /// checked against the plugin's schema where it is read.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub options: std::collections::BTreeMap<String, toml::Table>,
+    /// The person's own keys for plugins' shortcuts (`[plugins.keys.ID]`,
+    /// action = chord; "" removes it): over what each proposes
+    /// (`plugin::keys::effective`).
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub keys: crate::plugin::keys::Overrides,
 }
 
 impl PluginsConfig {

@@ -402,6 +402,7 @@ pub fn rows(store: &Store, page: Page, ctx: &Context) -> Vec<Row> {
     out.extend(first);
     if page == Page::Shortcuts {
         out.extend(binding_rows(store));
+        out.extend(plugin_key_rows(store));
     }
     for section in sections(page) {
         for s in catalog::of_page(page).filter(|s| s.section == section) {
@@ -430,6 +431,12 @@ fn owned(mut r: Row, ctx: &Context) -> Row {
 
 /// One row by its id, wherever it is.
 pub fn row(store: &Store, id: &str, ctx: &Context) -> Option<Row> {
+    if id.starts_with("pkey:") {
+        return plugin_key_rows(store)
+            .into_iter()
+            .find(|r| r.id == id)
+            .map(|r| owned(r, ctx));
+    }
     if let Some(found) = crate::options::plugin_option(id) {
         let (owner, schema, key) = found.ok()?;
         return crate::options::row(store, &owner, &schema, &key).ok();
@@ -885,6 +892,101 @@ fn binding_rows(store: &Store) -> Vec<Row> {
     out
 }
 
+/// The enabled plugins' shortcuts (`plugin::keys`), under "Plugins": each
+/// with the plugin's name, its key or "Not set" and why (taken by another
+/// shortcut, removed, none proposed). Its keys go to `[plugins.keys.ID]` of
+/// victi.toml (`set_binding` with a `pkey:ID:ACTION` row).
+pub fn plugin_key_rows(store: &Store) -> Vec<Row> {
+    let cfg: crate::PluginsConfig = store
+        .doc(Kind::Victi)
+        .value_at(&KeyPath::parse("plugins"))
+        .and_then(|v| v.try_into().ok())
+        .unwrap_or_default();
+    let found: Vec<crate::plugin::Plugin> = cfg
+        .enabled
+        .iter()
+        .filter_map(|id| crate::plugin::find(id).ok())
+        .collect();
+    let parts: Vec<(&str, &crate::plugin::keys::KeysPart)> = found.iter().map(|p| (p.id(), &p.manifest.keys)).collect();
+    let taken: Vec<(crate::Chord, String)> = effective_chords(store.doc(Kind::Metator))
+        .into_iter()
+        .map(|c| (c, "another shortcut's".to_owned()))
+        .collect();
+    let mut out = Vec::new();
+    for b in crate::plugin::keys::effective(parts, &cfg.keys, &taken) {
+        let name = found
+            .iter()
+            .find(|p| p.id() == b.plugin)
+            .map_or(b.plugin.clone(), |p| p.manifest.plugin.name.clone());
+        let mut r = Row::new(
+            format!("pkey:{}:{}", b.plugin, b.action),
+            Page::Shortcuts,
+            "Plugins",
+            "binding",
+            format!("{} ({name})", b.label),
+        );
+        r.value = Some(Value::String(b.chord.clone().unwrap_or_default()));
+        r.shown = b.chord.as_deref().map_or_else(|| "Not set".to_owned(), keycaps);
+        r.help = b.note.clone();
+        r.default = b.proposed.clone().map(Value::String);
+        r.modified = cfg.keys.get(&b.plugin).is_some_and(|m| m.contains_key(&b.action));
+        r.file = file_of(Kind::Victi);
+        r.key = format!("plugins.keys.{}.{}", b.plugin, b.action);
+        out.push(r);
+    }
+    out
+}
+
+/// The chords metator.toml binds (its defaults where it has no list).
+fn effective_chords(doc: &Doc) -> Vec<crate::Chord> {
+    list(doc, "bindings")
+        .iter()
+        .filter_map(|b| b.get("chord").and_then(Value::as_str).and_then(|c| c.parse().ok()))
+        .collect()
+}
+
+/// A plugin's shortcut given new keys, or removed (empty): kept in
+/// `[plugins.keys.ID]`. Keys another shortcut has, or the session keeps,
+/// are refused.
+fn set_plugin_key(store: &mut Store, id: &str, text: &str, ctx: &Context) -> Result<Row, String> {
+    let rest = id.strip_prefix("pkey:").ok_or_else(|| format!("no row {id}"))?;
+    let (plugin, action) = rest.rsplit_once(':').ok_or_else(|| format!("no row {id}"))?;
+    let p = crate::plugin::find(plugin)?;
+    let a = p
+        .manifest
+        .keys
+        .action(action)
+        .ok_or_else(|| format!("{plugin} has no shortcut {action}"))?;
+    let t = text.trim();
+    let value = if t.is_empty() {
+        String::new()
+    } else {
+        let chord = crate::plugin::keys::shortcut(t)?;
+        if effective_chords(store.doc(Kind::Metator)).contains(&chord) {
+            return Err(format!(
+                "conflict: {} is already another shortcut's",
+                keycaps(&chord.to_string())
+            ));
+        }
+        chord.to_string()
+    };
+    store.doc_mut(Kind::Victi).reload();
+    let path = KeyPath::parse("plugins").join("keys").join(plugin).join(action);
+    let what = if value.is_empty() {
+        "removed".to_owned()
+    } else {
+        keycaps(&value)
+    };
+    store
+        .apply(
+            Kind::Victi,
+            &Op::Set(path, Value::String(value)),
+            &format!("{}: {what}", a.label),
+        )
+        .map_err(|r| refused(Kind::Victi, r))?;
+    row(store, id, ctx).ok_or_else(|| "the shortcut was not written".into())
+}
+
 /// Which binding of the effective list has `chord`, but `not` (the one
 /// being changed).
 pub fn chord_taken(doc: &Doc, chord: &str, not: Option<usize>) -> Option<usize> {
@@ -1105,7 +1207,7 @@ pub fn set(store: &mut Store, id: &str, text: &str, ctx: &Context) -> Result<Row
             .map_err(|r| refused(Kind::Shell, r))?;
         return row(store, id, ctx).ok_or_else(|| format!("no row {id}"));
     }
-    if id.starts_with("bind:") || id.starts_with("unbound:") {
+    if id.starts_with("bind:") || id.starts_with("unbound:") || id.starts_with("pkey:") {
         return set_binding(store, id, text, false, ctx);
     }
     if let Some(r) = super::lists::set(store, id, text) {
@@ -1139,6 +1241,21 @@ pub fn reset(store: &mut Store, id: &str, ctx: &Context) -> Result<Row, String> 
     }
     if let Some(name) = id.strip_prefix("session_action:") {
         return set(store, id, "on", ctx).map_err(|e| e.replace("session action", name));
+    }
+    // A plugin's shortcut: back to the key it proposes.
+    if let Some((plugin, action)) = id.strip_prefix("pkey:").and_then(|r| r.rsplit_once(':')) {
+        store.doc_mut(Kind::Victi).reload();
+        let path = KeyPath::parse("plugins").join("keys").join(plugin).join(action);
+        if store.doc(Kind::Victi).sets(&path) {
+            store
+                .apply(
+                    Kind::Victi,
+                    &Op::Remove(path),
+                    &format!("{action}: the plugin's own key"),
+                )
+                .map_err(|r| refused(Kind::Victi, r))?;
+        }
+        return row(store, id, ctx).ok_or_else(|| format!("no row {id}"));
     }
     if id.starts_with("bind:") || id.starts_with("unbound:") {
         let r = row(store, id, ctx).ok_or_else(|| format!("no row {id}"))?;
@@ -1176,6 +1293,9 @@ pub fn reset(store: &mut Store, id: &str, ctx: &Context) -> Result<Row, String> 
 /// which, unless `take`: then that one loses them, as in the window.
 /// Empty keys take the shortcut out of the list.
 pub fn set_binding(store: &mut Store, id: &str, text: &str, take: bool, ctx: &Context) -> Result<Row, String> {
+    if id.starts_with("pkey:") {
+        return set_plugin_key(store, id, text, ctx);
+    }
     store.doc_mut(Kind::Metator).reload();
     let doc = store.doc(Kind::Metator);
     let p = KeyPath::parse;

@@ -189,13 +189,29 @@ pub struct Permissions {
     pub notify: bool,
     #[serde(default)]
     pub wm: Vec<String>,
+    /// A keyboard mode for a moment (`[keys.mode]`, keys.rs).
+    #[serde(default)]
+    pub keyboard_mode: bool,
+    /// Remap tables (`[[keys.remap]]`, keys.rs).
+    #[serde(default)]
+    pub remap_keys: bool,
+    /// Live thumbnails of windows, as opaque handles (`victi.screen.thumbnail`).
+    #[serde(default)]
+    pub window_thumbnails: bool,
+    /// A coarse grid of the screen's colours (`victi.screen.colours`).
+    #[serde(default)]
+    pub screen_colour: bool,
     /// One line for each permission, by its name (`network`, `run`, `read`…).
     #[serde(default)]
     pub why: BTreeMap<String, String>,
+    /// The manifest's `[keys]`, copied here so the consent and the
+    /// approvals say its shortcuts too (`Manifest::parse`).
+    #[serde(skip)]
+    pub keys: super::keys::KeysPart,
 }
 
 /// The names `[permissions.why]` may have.
-pub const WHY_KEYS: [&str; 8] = [
+pub const WHY_KEYS: [&str; 13] = [
     "network",
     "run",
     "read",
@@ -204,7 +220,26 @@ pub const WHY_KEYS: [&str; 8] = [
     "clipboard_write",
     "notify",
     "wm",
+    "keys",
+    "keyboard_mode",
+    "remap_keys",
+    "window_thumbnails",
+    "screen_colour",
 ];
+
+/// A window thumbnail's longest side, in pixels, and how many a second at
+/// most, per window.
+pub const THUMBNAIL_SIDE: u32 = 320;
+pub const THUMBNAIL_RATE: f64 = 4.0;
+/// The screen colour grid's side (cells per output) and its fastest rate.
+pub const COLOUR_GRID: u32 = 8;
+pub const COLOUR_RATE: f64 = 10.0;
+
+/// The window thumbnails' permission, as the consent says it.
+pub const THUMBNAILS_WORDS: &str = "SHOWS LIVE PICTURES OF YOUR WINDOWS, small (320 pixels at most, 4 a second, only while its own panel is on screen): it can place them but never read them, and never gets the lock's, a password dialog's, a portal picker's, another user's or one of a window marked secret";
+
+/// The screen colour's permission, as the consent says it.
+pub const COLOUR_WORDS: &str = "READS YOUR SCREEN'S COLOURS: 8 × 8 average colours per monitor, up to 10 times a second while it asks; enough to tell roughly what is on screen (a bright page, a playing video, where a window is), not to read text; windows marked secret are blanked, and at the lock it gets the lock's colours";
 
 impl Permissions {
     /// One line per thing granted, stable: what approvals keep and compare.
@@ -223,6 +258,30 @@ impl Permissions {
         }
         if self.notify {
             out.insert("notify".into());
+        }
+        if self.keyboard_mode {
+            out.insert("keyboard-mode".into());
+        }
+        if self.remap_keys {
+            out.insert("remap-keys".into());
+            for r in &self.keys.remap {
+                out.insert(format!(
+                    "remap {} {} {} {}",
+                    r.layer,
+                    if r.app.is_empty() { "*" } else { &r.app },
+                    r.from,
+                    r.to
+                ));
+            }
+        }
+        if self.window_thumbnails {
+            out.insert("window-thumbnails".into());
+        }
+        if self.screen_colour {
+            out.insert("screen-colour".into());
+        }
+        for a in &self.keys.actions {
+            out.insert(format!("key {} {}", a.name, a.chord.as_deref().unwrap_or("-")));
         }
         out
     }
@@ -261,6 +320,21 @@ impl Permissions {
         if self.notify {
             out.push(("shows notifications".to_owned(), why("notify")));
         }
+        if let Some(w) = super::keys::shortcut_words(&self.keys) {
+            out.push((w, why("keys")));
+        }
+        if let (true, Some(m)) = (self.keyboard_mode, &self.keys.mode) {
+            out.push((super::keys::mode_words(m), why("keyboard_mode")));
+        }
+        if self.remap_keys {
+            out.push((super::keys::remap_words(&self.keys), why("remap_keys")));
+        }
+        if self.window_thumbnails {
+            out.push((THUMBNAILS_WORDS.to_owned(), why("window_thumbnails")));
+        }
+        if self.screen_colour {
+            out.push((COLOUR_WORDS.to_owned(), why("screen_colour")));
+        }
         out
     }
 
@@ -285,6 +359,8 @@ pub struct Manifest {
     pub permissions: Permissions,
     #[serde(default)]
     pub options: Schema,
+    #[serde(default)]
+    pub keys: super::keys::KeysPart,
 }
 
 /// Whether `host` may be listed under `network`: a host name of lower-case
@@ -353,7 +429,8 @@ pub fn valid_program(prog: &str) -> Result<(), String> {
 
 impl Manifest {
     pub fn parse(text: &str) -> Result<Manifest, String> {
-        let m: Manifest = toml::from_str(text).map_err(|e| format!("plugin.toml: {}", e.message()))?;
+        let mut m: Manifest = toml::from_str(text).map_err(|e| format!("plugin.toml: {}", e.message()))?;
+        m.permissions.keys = m.keys.clone();
         m.validate()?;
         Ok(m)
     }
@@ -548,12 +625,24 @@ impl Manifest {
             || !p.control.is_empty()
             || p.clipboard_history
             || p.clipboard_write
-            || p.notify;
+            || p.notify
+            || p.window_thumbnails
+            || p.screen_colour
+            || !self.keys.is_empty();
         if needs_host && self.shell.is_none() {
             return Err(
-                "permissions: network, read, control, clipboard and notify are for a plugin with a [shell] part".into(),
+                "permissions: network, read, control, clipboard, notify, the screen's and keys are for a plugin with a [shell] part".into(),
             );
         }
+        if p.window_thumbnails
+            && !self
+                .shell
+                .as_ref()
+                .is_some_and(|s| s.provides(Provide::Applet) || s.provides(Provide::Widget))
+        {
+            return Err("permissions.window_thumbnails: thumbnails are shown in its popup or its widget: provide \"applet\" or \"widget\"".into());
+        }
+        self.keys.validate(p.keyboard_mode, p.remap_keys)?;
         if !p.run.is_empty() && self.shell.is_none() && !p.wm.iter().any(|w| w == "spawn") {
             return Err("permissions.run: for a [shell] part, or a [metator] part with wm = [\"spawn\"]".into());
         }
