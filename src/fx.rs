@@ -283,13 +283,17 @@ pub fn look_plan(m: &crate::look::manifest::Manifest, dir: &Path, given: Option<
     })
 }
 
+/// A plugin's effects for [`with_plugins`]: its id, its `[effects]`, its
+/// folder, its options' values.
+pub type PluginEffects<'a> = (String, &'a BTreeMap<String, Declared>, &'a Path, BTreeMap<String, toml::Value>);
+
 /// `plan` (a look's, or none) with the effects of plugins granted
 /// `window_effects` (each: its id, its `[effects]`, its folder, its options'
 /// values): a hook the look has no effect for takes the first plugin's that
 /// has one. `None` when nobody gives any.
 pub fn with_plugins(
     plan: Option<Plan>,
-    plugins: &[(String, &BTreeMap<String, Declared>, &Path, BTreeMap<String, toml::Value>)],
+    plugins: &[PluginEffects<'_>],
 ) -> Option<Plan> {
     let mut out = plan.unwrap_or_default();
     for (id, effects, dir, values) in plugins {
