@@ -750,3 +750,60 @@ fn victi_toml_keeps_each_look_s_options() {
     let other = values_in(&c, &Owner::Look("other".into()), &m.options);
     assert_eq!(other["task_titles"], toml::Value::Boolean(true));
 }
+
+#[test]
+fn a_parts_look_declares_places_for_its_parts_only() {
+    const SCENE: &str = "scene Bar {\n    permissions { services: \"clock\" }\n}\n";
+    let root = tempfile::tempdir().unwrap();
+    let d = parts_dir(root.path(), "", SCENE, "");
+    let places = r#"
+format = 1
+[[place]]
+id = "panel"
+part = "bar"
+label = "Panel"
+takes = ["block"]
+default = ["clock"]
+[[item]]
+id = "clock"
+part = "bar"
+label = "Clock"
+kind = "block"
+"#;
+    write(&d, "places.toml", places.as_bytes());
+    let m = Manifest::parse(&parts_manifest("")).unwrap();
+    check_dir(&d, &m).unwrap();
+    // A part it does not replace.
+    write(&d, "places.toml", places.replace("\"bar\"", "\"launcher\"").as_bytes());
+    let e = check_dir(&d, &m).unwrap_err();
+    assert!(e.contains("does not replace the part \"launcher\""), "{e}");
+    // The lock's corners are never places.
+    write(&d, "places.toml", places.replace("\"bar\"", "\"lock\"").as_bytes());
+    let e = check_dir(&d, &m).unwrap_err();
+    assert!(e.contains("never arranged"), "{e}");
+    // The privacy indicator, declared hideable.
+    let weak = format!(
+        "{places}\n[[item]]\nid = \"capture\"\npart = \"bar\"\nlabel = \"Sharing\"\nkind = \"block\"\nhideable = true\n"
+    );
+    write(&d, "places.toml", weak.as_bytes());
+    let e = check_dir(&d, &m).unwrap_err();
+    assert!(e.contains("no look may declare it hideable"), "{e}");
+    // An extension point's file must be there.
+    let ext = format!(
+        "{places}\n[[extension]]\nid = \"clock\"\npart = \"bar\"\nlabel = \"Clock\"\nfile = \"bar/ext/clock.scn\"\ncomponent = \"Clock\"\ninputs = [\"w: number\"]\nversion = 1\nwidth = 80\nheight = 30\n"
+    );
+    write(&d, "places.toml", ext.as_bytes());
+    let e = check_dir(&d, &m).unwrap_err();
+    assert!(e.contains("is not in the look"), "{e}");
+    write(
+        &d,
+        "bar/ext/clock.scn",
+        b"library Ext {\n    component Clock(w: number) {\n    }\n}\n",
+    );
+    check_dir(&d, &m).unwrap();
+    // A style look keeps VictiDE's places.
+    let s = style_dir(root.path());
+    write(&s, "places.toml", places.as_bytes());
+    let e = check_dir(&s, &Manifest::parse(STYLE).unwrap()).unwrap_err();
+    assert!(e.starts_with("places.toml:"), "{e}");
+}

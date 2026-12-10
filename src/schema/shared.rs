@@ -200,6 +200,13 @@ pub struct LookConfig {
     /// look's default.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub options: BTreeMap<String, toml::Table>,
+    /// Each look's arrangement as the person made it
+    /// (`[look.arrangement.ID]`: a list of items per place, `hidden`),
+    /// read by `crate::arrange::Arrangement::from_table`. Kept as written:
+    /// a name the look no longer has is left out where it is worked out,
+    /// not here, so it comes back with a look that has it again.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub arrangement: BTreeMap<String, toml::Table>,
 }
 
 impl Default for LookConfig {
@@ -207,6 +214,7 @@ impl Default for LookConfig {
         LookConfig {
             id: crate::look::DEFAULT_ID.to_owned(),
             options: BTreeMap::new(),
+            arrangement: BTreeMap::new(),
         }
     }
 }

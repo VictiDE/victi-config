@@ -10,6 +10,7 @@
 //! changed.
 
 pub mod actions;
+pub mod arrangement;
 pub mod catalog;
 pub mod edit;
 pub mod iface;

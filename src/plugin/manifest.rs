@@ -187,6 +187,10 @@ pub struct Permissions {
     pub clipboard_write: bool,
     #[serde(default)]
     pub notify: bool,
+    /// Arrange the shell: hide, move and add items of the look's places
+    /// (`victi.arrange`, crate::arrange).
+    #[serde(default)]
+    pub arrange: bool,
     #[serde(default)]
     pub wm: Vec<String>,
     /// Gives the compositor effect shaders (`[effects]`, `crate::fx`).
@@ -198,7 +202,7 @@ pub struct Permissions {
 }
 
 /// The names `[permissions.why]` may have.
-pub const WHY_KEYS: [&str; 9] = [
+pub const WHY_KEYS: [&str; 10] = [
     "network",
     "run",
     "read",
@@ -206,6 +210,7 @@ pub const WHY_KEYS: [&str; 9] = [
     "clipboard_history",
     "clipboard_write",
     "notify",
+    "arrange",
     "wm",
     "window_effects",
 ];
@@ -230,6 +235,9 @@ impl Permissions {
         }
         if self.window_effects {
             out.insert("window-effects".into());
+        }
+        if self.arrange {
+            out.insert("arrange".into());
         }
         out
     }
@@ -274,6 +282,9 @@ impl Permissions {
                 why("window_effects"),
             ));
         }
+        if self.arrange {
+            out.push((ARRANGE_WORDS.to_owned(), why("arrange")));
+        }
         out
     }
 
@@ -285,6 +296,9 @@ impl Permissions {
 /// The clipboard history's permission, said loudly.
 pub const CLIPBOARD_HISTORY_WORDS: &str =
     "CAN READ EVERYTHING YOU COPY while VictiDE keeps it (the clipboard history), passwords marked secret excepted";
+
+/// Arranging the shell, said loudly.
+pub const ARRANGE_WORDS: &str = "CAN HIDE, MOVE AND ADD THINGS IN YOUR PANEL AND MENUS (never the recording or screen-reading indicators, nor Lock); what it changes is undone when it is turned off, and your own arrangement always wins";
 
 /// The whole of `plugin.toml`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]

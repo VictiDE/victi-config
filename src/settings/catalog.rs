@@ -2456,6 +2456,9 @@ pub static STRUCTURED: &[(Kind, &str, Page)] = &[
     (Kind::Victi, "plugins.options", Page::Plugins),
     // The applied look's own options (its `[options]`): rows `look:ID:KEY`.
     (Kind::Victi, "look.options", Page::Appearance),
+    // The person's arrangement of a look's places (Appearance, Arrange):
+    // rows `arrange:PLACE`, while the shell says the look's places.
+    (Kind::Victi, "look.arrangement", Page::Appearance),
 ];
 
 /// Settings a page shows that no part of the desktop reads (yet), by id,

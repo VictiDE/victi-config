@@ -6,10 +6,12 @@
 //! * [`approvals`]: the person's approvals of looks that run logic;
 //! * [`face`]: a look's lock and login screen faces, layout and style only;
 //! * [`suggest`]: settings a look offers;
+//! * [`derived`]: looks made on another look, and the look in effect;
 //! * here: where looks are, finding one by id, the frame palette a look
 //!   gives under the person's own.
 
 pub mod approvals;
+pub mod derived;
 pub mod face;
 pub mod manifest;
 pub mod scan;
@@ -50,6 +52,9 @@ pub struct Look {
     /// Its folder (`None` for the built-in default).
     pub dir: Option<PathBuf>,
     pub origin: Origin,
+    /// A derived look in effect ([`derived::effective`]): what it is made
+    /// of. `None` for any look as it is installed.
+    pub derived: Option<Box<derived::Derived>>,
 }
 
 impl Look {
@@ -66,6 +71,7 @@ impl Look {
             .expect("the built-in look"),
             dir: None,
             origin: Origin::BuiltIn,
+            derived: None,
         }
     }
 
@@ -92,6 +98,7 @@ impl Look {
             manifest,
             dir: Some(dir.to_owned()),
             origin,
+            derived: None,
         })
     }
 
@@ -337,6 +344,21 @@ fn effect_words(hook: &str) -> &str {
 pub fn changes(m: &Manifest) -> Vec<String> {
     let s = &m.style;
     let mut out = Vec::new();
+    if let Some(b) = &m.base {
+        out.push(format!("is made on the look {} ({})", b.id, b.version));
+        if !b.options.is_empty() {
+            out.push(format!(
+                "sets its options {}",
+                b.options.keys().cloned().collect::<Vec<_>>().join(", ")
+            ));
+        }
+        if !m.arrangement.is_empty() {
+            out.push("arranges its panel and menus".into());
+        }
+        for c in m.components.keys() {
+            out.push(scan::describe_line(&format!("component {c}")));
+        }
+    }
     let n = s.tokens.len() + s.glass.len() + s.theme.len() + s.materials.len();
     if n > 0 {
         out.push(format!(
