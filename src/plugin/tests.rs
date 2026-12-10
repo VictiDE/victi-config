@@ -529,7 +529,7 @@ fn a_mode_s_labels_and_keys_are_its_own() {
     assert!(Manifest::parse(&keyed("keyboard_mode = true", &ok)).is_ok());
 }
 
-/// The prompts no plugin's mode, remap or screen grant may touch.
+/// The prompts no plugin's mode may touch.
 #[test]
 fn password_and_polkit_prompts_are_protected() {
     use super::keys::protected_app;
@@ -546,82 +546,27 @@ fn password_and_polkit_prompts_are_protected() {
     }
 }
 
+/// Remap tables, window thumbnails and screen colour are not served in
+/// this release: a manifest that asks for one is refused, at install and
+/// at load, never kept as an inert grant.
 #[test]
-fn remaps_need_their_grant_and_never_take_escape_vt_switching_or_the_panic_combination() {
-    let one = "[[keys.remap]]\nfrom = \"Ctrl+H\"\nto = \"BackSpace\"\n";
-    assert!(parse_err(&keyed("", one)).contains("permissions.remap_keys"));
-    assert!(parse_err(&keyed("remap_keys = true", "")).contains("[[keys.remap]]"));
-    let m = Manifest::parse(&keyed("remap_keys = true", one)).unwrap();
-    let words: Vec<String> = m.permissions.describe().into_iter().map(|(w, _)| w).collect();
-    assert!(
-        words.iter().any(
-            |w| w.starts_with("CHANGES WHAT KEYS DO: 1 of them, in every window") && w.contains(super::keys::PANIC)
+fn grants_not_served_are_refused() {
+    for (grant, keys) in [
+        (
+            "remap_keys = true",
+            "[[keys.remap]]\nfrom = \"Ctrl+H\"\nto = \"BackSpace\"\n",
         ),
-        "{words:?}"
-    );
-    for (from, to) in [
-        ("Escape", "Q"),
-        ("Super+Escape", "Q"),
-        ("Ctrl+Alt+F1", "Q"),
-        ("Q", "Ctrl+Alt+F3"),
-        ("Ctrl+Alt+Delete", "Q"),
-        ("Q", "Ctrl+Alt+BackSpace"),
-        ("Super+L", "Q"),
-        ("Q", "Ctrl+Alt+Shift+Escape"),
-        ("Q", "Q"),
+        ("remap_keys = true", ""),
+        ("", "[[keys.remap]]\nfrom = \"Ctrl+H\"\nto = \"BackSpace\"\n"),
+        ("window_thumbnails = true", ""),
+        ("screen_colour = true", ""),
     ] {
-        let k = format!("[[keys.remap]]\nfrom = \"{from}\"\nto = \"{to}\"\n");
-        assert!(
-            Manifest::parse(&keyed("remap_keys = true", &k)).is_err(),
-            "{from} -> {to}"
-        );
+        let e = parse_err(&keyed(grant, keys));
+        assert!(e.contains("unknown field"), "{grant} {keys}: {e}");
     }
-    // A key may become Escape.
-    let k = "[[keys.remap]]\nfrom = \"Super+C\"\nto = \"Escape\"\n";
-    assert!(Manifest::parse(&keyed("remap_keys = true", k)).is_ok());
-    // Caps: remaps, layers; a remap twice in one layer.
-    let many: String = (0..65)
-        .map(|i| format!("[[keys.remap]]\napp = \"app{i}\"\nfrom = \"Ctrl+H\"\nto = \"BackSpace\"\n"))
-        .collect();
-    assert!(parse_err(&keyed("remap_keys = true", &many)).contains("at most 64 remaps"));
-    let layers: String = (0..5)
-        .map(|i| format!("[[keys.remap]]\nlayer = \"l{i}\"\nfrom = \"Ctrl+H\"\nto = \"BackSpace\"\n"))
-        .collect();
-    assert!(parse_err(&keyed("remap_keys = true", &layers)).contains("at most 4 layers"));
-    let twice = format!("{one}{one}");
-    assert!(parse_err(&keyed("remap_keys = true", &twice)).contains("remapped twice"));
-    let app = "[[keys.remap]]\napp = \"bad app\"\nfrom = \"Ctrl+H\"\nto = \"BackSpace\"\n";
-    assert!(parse_err(&keyed("remap_keys = true", app)).contains("not an app id"));
-}
-
-#[test]
-fn the_screen_grants_are_loud_and_thumbnails_need_a_surface() {
-    let m = Manifest::parse(&keyed("window_thumbnails = true\nscreen_colour = true", "")).unwrap();
-    let words: Vec<String> = m.permissions.describe().into_iter().map(|(w, _)| w).collect();
-    assert!(
-        words
-            .iter()
-            .any(|w| w.starts_with("SHOWS LIVE PICTURES OF YOUR WINDOWS")),
-        "{words:?}"
-    );
-    assert!(
-        words.iter().any(|w| w.starts_with("READS YOUR SCREEN'S COLOURS")),
-        "{words:?}"
-    );
-    let lines = m.permissions.lines();
-    assert!(lines.contains("window-thumbnails") && lines.contains("screen-colour"));
-    // An indicator alone has nowhere to show a thumbnail.
-    let bare = with(
-        WEATHER,
-        "provides = [\"indicator\", \"applet\"]",
-        "provides = [\"indicator\"]",
-    );
-    let e = parse_err(&with(
-        &bare,
-        "[permissions]\n",
-        "[permissions]\nwindow_thumbnails = true\n",
-    ));
-    assert!(e.contains("window_thumbnails"), "{e}");
+    // A shortcut still cannot take the combination kept for key remaps.
+    let k = "[[keys.actions]]\nname = \"x\"\nlabel = \"X\"\nchord = \"Ctrl+Alt+Shift+Escape\"\n";
+    assert!(Manifest::parse(&keyed("", k)).is_err());
 }
 
 #[test]
@@ -668,7 +613,7 @@ fn a_plugin_s_shortcut_never_takes_a_bound_key_and_the_person_s_choice_wins() {
 #[test]
 fn a_hostile_manifest_s_keys_are_refused_whole() {
     for k in [
-        // A mode without its action, a remap without its grant.
+        // A mode without its grant.
         "[keys.mode]\naction = \"x\"\nkeys = { a = \"b\" }\n",
         // Hidden characters in a label shown at consent.
         "[[keys.actions]]\nname = \"x\"\nlabel = \"Safe\u{202E}evil\"\nchord = \"Super+K\"\n",
@@ -682,9 +627,6 @@ fn a_hostile_manifest_s_keys_are_refused_whole() {
             .collect::<String>(),
     ] {
         assert!(Manifest::parse(&keyed("", k)).is_err(), "{k}");
-        assert!(
-            Manifest::parse(&keyed("keyboard_mode = true\nremap_keys = true", k)).is_err(),
-            "{k}"
-        );
+        assert!(Manifest::parse(&keyed("keyboard_mode = true", k)).is_err(), "{k}");
     }
 }

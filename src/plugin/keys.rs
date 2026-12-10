@@ -1,14 +1,15 @@
 //! A plugin's keys (victi-session's docs/plugins.md, "Keys"): the
-//! shortcuts it declares, the keyboard mode it may hold for a moment, the
-//! remap tables it may ask for, and the person's own choices for its
-//! shortcuts (`[plugins.keys]` of victi.toml).
+//! shortcuts it declares, the keyboard mode it may hold for a moment, and
+//! the person's own choices for its shortcuts (`[plugins.keys]` of
+//! victi.toml).
 //!
 //! What is checked here, at install and at every load, is the whole of
 //! what a plugin can ask: a chord the session needs (the lock, the way out
 //! of a window that takes every key, VT switching, the emergency
-//! combinations, the remap panic combination) is refused, as is a remap
-//! that would take Escape away, and every list has a cap. What the
-//! compositor and the window manager are told is built from what passed.
+//! combinations, the combination kept for later key remaps) is refused,
+//! and every list has a cap. What the window manager is told is built from
+//! what passed. Remap tables are not part of this release: a manifest with
+//! `[[keys.remap]]` or `remap_keys` is refused (unknown fields).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -16,17 +17,14 @@ use serde::Deserialize;
 
 use crate::schema::metator::{Chord, Modifiers};
 
-/// The combination that drops every remap at once, whatever a plugin did:
-/// Escape cannot be remapped, so it always reaches the compositor.
+/// The combination kept for dropping every key remap at once, when
+/// remaps come: no shortcut may take it meanwhile.
 pub const PANIC: &str = "Ctrl+Alt+Shift+Escape";
 
 /// How many shortcuts a plugin may declare.
 pub const MAX_ACTIONS: usize = 16;
 /// How many keys a keyboard mode's table may list.
 pub const MAX_MODE_KEYS: usize = 32;
-/// How many remaps a plugin may ask for, and in how many layers.
-pub const MAX_REMAPS: usize = 64;
-pub const MAX_LAYERS: usize = 4;
 /// A keyboard mode's timeout: its default and the hard maximum, in seconds.
 pub const MODE_TIMEOUT: f64 = 10.0;
 pub const MODE_TIMEOUT_MAX: f64 = 60.0;
@@ -90,26 +88,6 @@ fn mode_timeout() -> f64 {
     MODE_TIMEOUT
 }
 
-/// `[[keys.remap]]`: one key made another (grant `remap_keys`).
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Remap {
-    /// For the windows of this app (its app id, as the window rules match
-    /// it); empty: every window.
-    #[serde(default)]
-    pub app: String,
-    /// The layer it belongs to: `base` (the default, on while the plugin
-    /// runs) or one the plugin switches to with an action.
-    #[serde(default = "base_layer")]
-    pub layer: String,
-    pub from: String,
-    pub to: String,
-}
-
-fn base_layer() -> String {
-    "base".into()
-}
-
 /// `[keys]`.
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -118,11 +96,9 @@ pub struct KeysPart {
     pub actions: Vec<KeyAction>,
     #[serde(default)]
     pub mode: Option<ModeSpec>,
-    #[serde(default)]
-    pub remap: Vec<Remap>,
 }
 
-/// Whether `name` may name an action, a layer or a mode's action.
+/// Whether `name` may name an action or a mode's action.
 pub fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 32
@@ -138,7 +114,7 @@ pub fn reserved(chord: &Chord) -> Option<&'static str> {
     let key = chord.key.as_str();
     if key == "Escape" {
         return Some(
-            "Escape always reaches the session (it ends a keyboard mode; with modifiers it is the session menu, the way out of a window that takes every key, and the remap panic combination)",
+            "Escape always reaches the session (it ends a keyboard mode; with modifiers it is the session menu, the way out of a window that takes every key, and the combination kept for key remaps)",
         );
     }
     if ctrl_alt
@@ -163,7 +139,7 @@ pub fn reserved(chord: &Chord) -> Option<&'static str> {
 /// Windows that ask for a secret or a choice only the person may make: the
 /// session's and other desktops' password, polkit and secret-service
 /// prompts. While one is shown no plugin's keyboard mode starts (and one
-/// that runs ends), and plugins' remaps and screen grants never touch it.
+/// that runs ends).
 /// Matched on the window's app id; VictiDE's own dialogs (the polkit
 /// dialog, the portal's pickers, the network agent) are exclusive layer
 /// surfaces, which are refused as a class.
@@ -242,27 +218,15 @@ fn one_line(what: &str, text: &str, max: usize) -> Result<(), String> {
 
 impl KeysPart {
     pub fn is_empty(&self) -> bool {
-        self.actions.is_empty() && self.mode.is_none() && self.remap.is_empty()
+        self.actions.is_empty() && self.mode.is_none()
     }
 
     pub fn action(&self, name: &str) -> Option<&KeyAction> {
         self.actions.iter().find(|a| a.name == name)
     }
 
-    /// The layers its remaps are in, `base` first if it has one.
-    pub fn layers(&self) -> Vec<&str> {
-        let mut out: Vec<&str> = Vec::new();
-        for r in &self.remap {
-            if !out.contains(&r.layer.as_str()) {
-                out.push(&r.layer);
-            }
-        }
-        out.sort_by_key(|l| (*l != "base", *l));
-        out
-    }
-
     /// Every check of `[keys]`, with the grants it needs.
-    pub fn validate(&self, keyboard_mode: bool, remap_keys: bool) -> Result<(), String> {
+    pub fn validate(&self, keyboard_mode: bool) -> Result<(), String> {
         if self.actions.len() > MAX_ACTIONS {
             return Err(format!("keys.actions: at most {MAX_ACTIONS} shortcuts"));
         }
@@ -282,7 +246,7 @@ impl KeysPart {
             if let Some(c) = &a.chord {
                 let c = shortcut(c).map_err(|e| format!("keys.actions \"{}\": {e}", a.name))?;
                 if c.to_string() == PANIC {
-                    return Err(format!("keys.actions \"{}\": {PANIC} drops every remap", a.name));
+                    return Err(format!("keys.actions \"{}\": {PANIC} is kept for key remaps", a.name));
                 }
                 if !chords.insert(c.to_string()) {
                     return Err(format!("keys.actions: \"{c}\" is proposed twice"));
@@ -299,12 +263,7 @@ impl KeysPart {
             (Some(m), true) => self.validate_mode(m)?,
             (None, false) => {}
         }
-        match (self.remap.is_empty(), remap_keys) {
-            (false, false) => return Err("keys.remap: remapping keys needs permissions.remap_keys = true".into()),
-            (true, true) => return Err("permissions.remap_keys: for a plugin with [[keys.remap]]".into()),
-            _ => {}
-        }
-        self.validate_remaps()
+        Ok(())
     }
 
     fn validate_mode(&self, m: &ModeSpec) -> Result<(), String> {
@@ -365,53 +324,6 @@ impl KeysPart {
         }
         Ok(())
     }
-
-    fn validate_remaps(&self) -> Result<(), String> {
-        if self.remap.len() > MAX_REMAPS {
-            return Err(format!("keys.remap: at most {MAX_REMAPS} remaps"));
-        }
-        let layers = self.layers();
-        if layers.len() > MAX_LAYERS {
-            return Err(format!("keys.remap: at most {MAX_LAYERS} layers"));
-        }
-        let mut seen = BTreeSet::new();
-        for r in &self.remap {
-            if !valid_name(&r.layer) {
-                return Err(format!("keys.remap: \"{}\" is not a layer's name", r.layer));
-            }
-            if r.app.len() > 128 || r.app.chars().any(|c| c.is_control() || c.is_whitespace()) {
-                return Err(format!("keys.remap: \"{}\" is not an app id", r.app));
-            }
-            let from: Chord = r.from.parse().map_err(|e| format!("keys.remap: {e}"))?;
-            let to: Chord = r.to.parse().map_err(|e| format!("keys.remap: {e}"))?;
-            for (what, c) in [("from", &from), ("to", &to)] {
-                if let Some(why) = reserved(c) {
-                    // Escape may be what a key becomes; never what goes.
-                    if !(what == "to" && c.key == "Escape" && c.modifiers == Modifiers::NONE) {
-                        return Err(format!("keys.remap: {what} \"{c}\": kept by the session: {why}"));
-                    }
-                }
-            }
-            if from.to_string() == PANIC || to.to_string() == PANIC {
-                return Err(format!("keys.remap: {PANIC} drops every remap; it is never remapped"));
-            }
-            if from == to {
-                return Err(format!("keys.remap: \"{from}\" is remapped to itself"));
-            }
-            if !seen.insert((r.app.as_str(), r.layer.as_str(), from.to_string())) {
-                return Err(format!(
-                    "keys.remap: \"{from}\" is remapped twice in layer \"{}\"{}",
-                    r.layer,
-                    if r.app.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" for {}", r.app)
-                    }
-                ));
-            }
-        }
-        Ok(())
-    }
 }
 
 /// The consent's words for a keyboard mode.
@@ -424,20 +336,6 @@ pub fn mode_words(m: &ModeSpec) -> String {
             Unlisted::Swallow => "swallowing any",
         },
         m.timeout
-    )
-}
-
-/// The consent's words for remap tables.
-pub fn remap_words(k: &KeysPart) -> String {
-    let apps: BTreeSet<&str> = k.remap.iter().map(|r| r.app.as_str()).collect();
-    let whom = if apps.contains("") {
-        "in every window".to_owned()
-    } else {
-        format!("in {}", apps.into_iter().collect::<Vec<_>>().join(", "))
-    };
-    format!(
-        "CHANGES WHAT KEYS DO: {} of them, {whom} (never at the lock screen or in a password dialog; turn it off in Settings, Keyboard, or with {PANIC})",
-        k.remap.len()
     )
 }
 
