@@ -220,6 +220,10 @@ pub struct Context {
     /// and its `[options]` (the schema plugins use, `crate::options`):
     /// rows `look:ID:KEY` of Appearance, under the look's name.
     pub look_options: Option<(String, String, crate::options::Schema)>,
+    /// Plugins whose key remaps and keyboard mode the panic combination
+    /// (Ctrl+Alt+Shift+Escape) turned off for this session: the shell's
+    /// (`msg plugin keys`). Their `pkeys:ID` rows show them off.
+    pub keys_dropped: std::collections::BTreeSet<String>,
 }
 
 impl Context {
@@ -453,6 +457,9 @@ pub fn rows(store: &Store, page: Page, ctx: &Context) -> Vec<Row> {
         out.extend(binding_rows(store));
         out.extend(plugin_key_rows(store));
     }
+    if page == Page::Keyboard {
+        out.extend(plugin_keys_rows(store, ctx));
+    }
     for section in sections(page) {
         for s in catalog::of_page(page).filter(|s| s.section == section) {
             out.push(setting_row(store, s));
@@ -483,6 +490,12 @@ fn owned(mut r: Row, ctx: &Context) -> Row {
 
 /// One row by its id, wherever it is.
 pub fn row(store: &Store, id: &str, ctx: &Context) -> Option<Row> {
+    if id.starts_with("pkeys:") {
+        return plugin_keys_rows(store, ctx)
+            .into_iter()
+            .find(|r| r.id == id)
+            .map(|r| owned(r, ctx));
+    }
     if id.starts_with("pkey:") {
         return plugin_key_rows(store)
             .into_iter()
@@ -989,6 +1002,129 @@ pub fn plugin_key_rows(store: &Store) -> Vec<Row> {
     out
 }
 
+/// The enabled plugins that remap keys or have a keyboard mode (Keyboard,
+/// "Plugins' keys"): a switch each, on unless turned off here
+/// (`[plugins] keys_off` of victi.toml) or for the session by the panic
+/// combination (`ctx.keys_dropped`). Off, the plugin keeps running; its
+/// remaps and its mode do not.
+pub fn plugin_keys_rows(store: &Store, ctx: &Context) -> Vec<Row> {
+    let cfg: crate::PluginsConfig = store
+        .doc(Kind::Victi)
+        .value_at(&KeyPath::parse("plugins"))
+        .and_then(|v| v.try_into().ok())
+        .unwrap_or_default();
+    let mut out = Vec::new();
+    for id in &cfg.enabled {
+        let Ok(p) = crate::plugin::find(id) else {
+            continue;
+        };
+        let perms = &p.manifest.permissions;
+        let keys = &p.manifest.keys;
+        let remaps = perms.remap_keys && !keys.remap.is_empty();
+        let mode = perms.keyboard_mode && keys.mode.is_some();
+        if !remaps && !mode {
+            continue;
+        }
+        let name = &p.manifest.plugin.name;
+        let what = match (remaps, mode) {
+            (true, true) => "key remaps and keyboard mode",
+            (true, false) => "key remaps",
+            _ => "keyboard mode",
+        };
+        let mut r = Row::new(
+            format!("pkeys:{id}"),
+            Page::Keyboard,
+            "Plugins' keys",
+            "toggle",
+            format!("{name}: {what}"),
+        );
+        let off = cfg.keys_off(id);
+        let dropped = ctx.keys_dropped.contains(id);
+        let mut help = Vec::new();
+        if remaps {
+            let n = keys.remap.len();
+            help.push(format!(
+                "{n} key{} remapped{}",
+                if n == 1 { "" } else { "s" },
+                if keys.layers.is_empty() {
+                    String::new()
+                } else {
+                    format!(
+                        ", {} layer{} more",
+                        keys.layers.len(),
+                        if keys.layers.len() == 1 { "" } else { "s" }
+                    )
+                }
+            ));
+        }
+        if dropped && !off {
+            help.push(format!(
+                "off for this session: {} was pressed",
+                crate::plugin::keys::PANIC
+            ));
+        } else if !off {
+            help.push(format!("{} turns it off for the session", crate::plugin::keys::PANIC));
+        }
+        r.help = help.join(" · ");
+        r.value = Some(Value::Boolean(!off && !dropped));
+        r.shown = if !off && !dropped { "On" } else { "Off" }.into();
+        r.default = Some(Value::Boolean(true));
+        r.modified = off;
+        r.file = file_of(Kind::Victi);
+        r.key = "plugins.keys_off".into();
+        r.words = "remap keys keyboard mode plugin panic";
+        out.push(r);
+    }
+    out
+}
+
+/// A plugin's keys turned on or off (`[plugins] keys_off`). Turning them
+/// on also ends what the panic combination did for that plugin, which the
+/// caller (the shell) does: this writes only the file.
+fn set_plugin_keys(store: &mut Store, id: &str, text: &str, ctx: &Context) -> Result<Row, String> {
+    let plugin = id.strip_prefix("pkeys:").ok_or_else(|| format!("no row {id}"))?;
+    if !plugin_keys_rows(store, ctx).iter().any(|r| r.id == id) {
+        return Err(format!(
+            "no row {id}: {plugin} is not on, or neither remaps keys nor has a keyboard mode"
+        ));
+    }
+    let on = match text.trim().to_ascii_lowercase().as_str() {
+        "on" | "true" | "yes" | "1" => true,
+        "off" | "false" | "no" | "0" => false,
+        t => return Err(format!("“{t}” is not on or off")),
+    };
+    store.doc_mut(Kind::Victi).reload();
+    let cfg: crate::PluginsConfig = store
+        .doc(Kind::Victi)
+        .value_at(&KeyPath::parse("plugins"))
+        .and_then(|v| v.try_into().ok())
+        .unwrap_or_default();
+    let mut off = cfg.keys_off.clone();
+    if on {
+        off.retain(|x| x != plugin);
+    } else if !off.iter().any(|x| x == plugin) {
+        off.push(plugin.to_owned());
+    }
+    let path = KeyPath::parse("plugins").join("keys_off");
+    let op = if off.is_empty() {
+        Op::Remove(path)
+    } else {
+        Op::Set(path, Value::Array(off.into_iter().map(Value::String).collect()))
+    };
+    let mut ctx = ctx.clone();
+    if on {
+        ctx.keys_dropped.remove(plugin);
+    }
+    store
+        .apply(
+            Kind::Victi,
+            &op,
+            &format!("{plugin}'s keys: {}", if on { "on" } else { "off" }),
+        )
+        .map_err(|r| refused(Kind::Victi, r))?;
+    row(store, id, &ctx).ok_or_else(|| "the switch was not written".into())
+}
+
 /// The chords metator.toml binds (its defaults where it has no list).
 fn effective_chords(doc: &Doc) -> Vec<crate::Chord> {
     list(doc, "bindings")
@@ -1262,6 +1398,9 @@ pub fn set(store: &mut Store, id: &str, text: &str, ctx: &Context) -> Result<Row
     if id.starts_with("bind:") || id.starts_with("unbound:") || id.starts_with("pkey:") {
         return set_binding(store, id, text, false, ctx);
     }
+    if id.starts_with("pkeys:") {
+        return set_plugin_keys(store, id, text, ctx);
+    }
     if let Some(r) = super::lists::set(store, id, text) {
         r?;
         return row(store, id, ctx).ok_or_else(|| format!("no row {id}"));
@@ -1293,6 +1432,9 @@ pub fn reset(store: &mut Store, id: &str, ctx: &Context) -> Result<Row, String> 
     }
     if let Some(name) = id.strip_prefix("session_action:") {
         return set(store, id, "on", ctx).map_err(|e| e.replace("session action", name));
+    }
+    if id.starts_with("pkeys:") {
+        return set(store, id, "on", ctx);
     }
     // A plugin's shortcut: back to the key it proposes.
     if let Some((plugin, action)) = id.strip_prefix("pkey:").and_then(|r| r.rsplit_once(':')) {

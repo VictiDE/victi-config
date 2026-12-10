@@ -192,6 +192,9 @@ pub struct Permissions {
     /// A keyboard mode for a moment (`[keys.mode]`, keys.rs).
     #[serde(default)]
     pub keyboard_mode: bool,
+    /// Remap tables (`[[keys.remap]]`, remap.rs), applied by the compositor.
+    #[serde(default)]
+    pub remap_keys: bool,
     /// Gives the compositor effect shaders (`[effects]`, `crate::fx`).
     #[serde(default)]
     pub window_effects: bool,
@@ -205,7 +208,7 @@ pub struct Permissions {
 }
 
 /// The names `[permissions.why]` may have.
-pub const WHY_KEYS: [&str; 11] = [
+pub const WHY_KEYS: [&str; 12] = [
     "network",
     "run",
     "read",
@@ -216,6 +219,7 @@ pub const WHY_KEYS: [&str; 11] = [
     "wm",
     "keys",
     "keyboard_mode",
+    "remap_keys",
     "window_effects",
 ];
 
@@ -242,6 +246,10 @@ impl Permissions {
         }
         for a in &self.keys.actions {
             out.insert(format!("key {} {}", a.name, a.chord.as_deref().unwrap_or("-")));
+        }
+        if self.remap_keys {
+            out.insert("remap-keys".into());
+            out.extend(super::remap::lines(&self.keys));
         }
         if self.window_effects {
             out.insert("window-effects".into());
@@ -288,6 +296,9 @@ impl Permissions {
         }
         if let (true, Some(m)) = (self.keyboard_mode, &self.keys.mode) {
             out.push((super::keys::mode_words(m), why("keyboard_mode")));
+        }
+        if self.remap_keys {
+            out.push((super::remap::words(&self.keys), why("remap_keys")));
         }
         if self.window_effects {
             out.push((
@@ -612,7 +623,7 @@ impl Manifest {
                     .into(),
             );
         }
-        self.keys.validate(p.keyboard_mode)?;
+        self.keys.validate(p.keyboard_mode, p.remap_keys)?;
         if !p.run.is_empty() && self.shell.is_none() && !p.wm.iter().any(|w| w == "spawn") {
             return Err("permissions.run: for a [shell] part, or a [metator] part with wm = [\"spawn\"]".into());
         }

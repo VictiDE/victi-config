@@ -1,15 +1,14 @@
 //! A plugin's keys (victi-session's docs/plugins.md, "Keys"): the
-//! shortcuts it declares, the keyboard mode it may hold for a moment, and
-//! the person's own choices for its shortcuts (`[plugins.keys]` of
-//! victi.toml).
+//! shortcuts it declares, the keyboard mode it may hold for a moment, the
+//! remap tables it may ask for (`super::remap`), and the person's own
+//! choices for its shortcuts (`[plugins.keys]` of victi.toml).
 //!
 //! What is checked here, at install and at every load, is the whole of
 //! what a plugin can ask: a chord the session needs (the lock, the way out
 //! of a window that takes every key, VT switching, the emergency
-//! combinations, the combination kept for later key remaps) is refused,
-//! and every list has a cap. What the window manager is told is built from
-//! what passed. Remap tables are not part of this release: a manifest with
-//! `[[keys.remap]]` or `remap_keys` is refused (unknown fields).
+//! combinations, the panic combination that drops remaps and keyboard
+//! modes) is refused, and every list has a cap. What the window manager is
+//! told is built from what passed.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,8 +16,9 @@ use serde::Deserialize;
 
 use crate::schema::metator::{Chord, Modifiers};
 
-/// The combination kept for dropping every key remap at once, when
-/// remaps come: no shortcut may take it meanwhile.
+/// The combination that drops every key remap and keyboard mode of
+/// plugins for the session (limen matches it on the physical keys): no
+/// shortcut or remap may take it.
 pub const PANIC: &str = "Ctrl+Alt+Shift+Escape";
 
 /// How many shortcuts a plugin may declare.
@@ -96,9 +96,16 @@ pub struct KeysPart {
     pub actions: Vec<KeyAction>,
     #[serde(default)]
     pub mode: Option<ModeSpec>,
+    /// `[[keys.remap]]` (grant `remap_keys`, `super::remap`).
+    #[serde(default)]
+    pub remap: Vec<super::remap::Remap>,
+    /// `[keys.layers]`: a named layer of remaps → the declared action that
+    /// switches it on and off.
+    #[serde(default)]
+    pub layers: BTreeMap<String, String>,
 }
 
-/// Whether `name` may name an action or a mode's action.
+/// Whether `name` may name an action, a layer or a mode's action.
 pub fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 32
@@ -114,7 +121,7 @@ pub fn reserved(chord: &Chord) -> Option<&'static str> {
     let key = chord.key.as_str();
     if key == "Escape" {
         return Some(
-            "Escape always reaches the session (it ends a keyboard mode; with modifiers it is the session menu, the way out of a window that takes every key, and the combination kept for key remaps)",
+            "Escape always reaches the session (it ends a keyboard mode; with modifiers it is the session menu, the way out of a window that takes every key, and the panic combination that drops remaps)",
         );
     }
     if ctrl_alt
@@ -139,7 +146,8 @@ pub fn reserved(chord: &Chord) -> Option<&'static str> {
 /// Windows that ask for a secret or a choice only the person may make: the
 /// session's and other desktops' password, polkit and secret-service
 /// prompts. While one is shown no plugin's keyboard mode starts (and one
-/// that runs ends).
+/// that runs ends), no remap applies to it (limen checks the focused
+/// window), and no plugin gets its picture or its colours.
 /// Matched on the window's app id; VictiDE's own dialogs (the polkit
 /// dialog, the portal's pickers, the network agent) are exclusive layer
 /// surfaces, which are refused as a class.
@@ -218,7 +226,7 @@ fn one_line(what: &str, text: &str, max: usize) -> Result<(), String> {
 
 impl KeysPart {
     pub fn is_empty(&self) -> bool {
-        self.actions.is_empty() && self.mode.is_none()
+        self.actions.is_empty() && self.mode.is_none() && self.remap.is_empty() && self.layers.is_empty()
     }
 
     pub fn action(&self, name: &str) -> Option<&KeyAction> {
@@ -226,7 +234,7 @@ impl KeysPart {
     }
 
     /// Every check of `[keys]`, with the grants it needs.
-    pub fn validate(&self, keyboard_mode: bool) -> Result<(), String> {
+    pub fn validate(&self, keyboard_mode: bool, remap_keys: bool) -> Result<(), String> {
         if self.actions.len() > MAX_ACTIONS {
             return Err(format!("keys.actions: at most {MAX_ACTIONS} shortcuts"));
         }
@@ -246,7 +254,10 @@ impl KeysPart {
             if let Some(c) = &a.chord {
                 let c = shortcut(c).map_err(|e| format!("keys.actions \"{}\": {e}", a.name))?;
                 if c.to_string() == PANIC {
-                    return Err(format!("keys.actions \"{}\": {PANIC} is kept for key remaps", a.name));
+                    return Err(format!(
+                        "keys.actions \"{}\": {PANIC} drops every remap and keyboard mode",
+                        a.name
+                    ));
                 }
                 if !chords.insert(c.to_string()) {
                     return Err(format!("keys.actions: \"{c}\" is proposed twice"));
@@ -263,7 +274,7 @@ impl KeysPart {
             (Some(m), true) => self.validate_mode(m)?,
             (None, false) => {}
         }
-        Ok(())
+        super::remap::validate(self, remap_keys)
     }
 
     fn validate_mode(&self, m: &ModeSpec) -> Result<(), String> {

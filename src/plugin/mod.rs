@@ -14,6 +14,7 @@
 pub mod icons;
 pub mod keys;
 pub mod manifest;
+pub mod remap;
 pub mod scan;
 
 use std::collections::BTreeSet;

@@ -546,27 +546,166 @@ fn password_and_polkit_prompts_are_protected() {
     }
 }
 
-/// Remap tables, window thumbnails and screen colour are not served in
-/// this release: a manifest that asks for one is refused, at install and
-/// at load, never kept as an inert grant.
+/// Window thumbnails and screen colour are not served yet: a manifest that
+/// asks for one is refused, at install and at load, never kept as an inert
+/// grant.
 #[test]
 fn grants_not_served_are_refused() {
-    for (grant, keys) in [
-        (
-            "remap_keys = true",
-            "[[keys.remap]]\nfrom = \"Ctrl+H\"\nto = \"BackSpace\"\n",
-        ),
-        ("remap_keys = true", ""),
-        ("", "[[keys.remap]]\nfrom = \"Ctrl+H\"\nto = \"BackSpace\"\n"),
-        ("window_thumbnails = true", ""),
-        ("screen_colour = true", ""),
-    ] {
-        let e = parse_err(&keyed(grant, keys));
-        assert!(e.contains("unknown field"), "{grant} {keys}: {e}");
+    for grant in ["window_thumbnails = true", "screen_colour = true"] {
+        let e = parse_err(&keyed(grant, ""));
+        assert!(e.contains("unknown field"), "{grant}: {e}");
     }
-    // A shortcut still cannot take the combination kept for key remaps.
+    // A shortcut cannot take the panic combination.
     let k = "[[keys.actions]]\nname = \"x\"\nlabel = \"X\"\nchord = \"Ctrl+Alt+Shift+Escape\"\n";
     assert!(Manifest::parse(&keyed("", k)).is_err());
+}
+
+const REMAPS: &str = r#"
+[[keys.actions]]
+name = "nav"
+label = "Navigation keys"
+chord = "Super+N"
+
+[keys.layers]
+nav = "nav"
+
+[[keys.remap]]
+from = "CapsLock"
+to = "Escape"
+
+[[keys.remap]]
+from = "Ctrl+h"
+to = "BackSpace"
+
+[[keys.remap]]
+layer = "nav"
+from = "h"
+to = "Left"
+
+[[keys.remap]]
+app = "org.example.editor"
+from = "F1"
+to = "Ctrl+Tab"
+"#;
+
+/// Remaps need their grant, are shown loudly in the consent with the
+/// panic combination, and every rule is part of what is approved.
+#[test]
+fn remaps_need_their_grant_and_are_shown_and_kept_in_the_approval() {
+    assert!(parse_err(&keyed("", REMAPS)).contains("permissions.remap_keys"));
+    assert!(parse_err(&keyed("remap_keys = true", "")).contains("[[keys.remap]]"));
+    let m = Manifest::parse(&keyed("remap_keys = true", REMAPS)).unwrap();
+    let words: Vec<String> = m.permissions.describe().into_iter().map(|(w, _)| w).collect();
+    let w = words
+        .iter()
+        .find(|w| w.starts_with("CHANGES WHAT KEYS DO"))
+        .expect("said");
+    assert!(w.contains("4 keys remapped in every window, with 1 more layer"), "{w}");
+    assert!(
+        w.contains("Ctrl+Alt+Shift+Escape") && w.contains("never at the lock screen"),
+        "{w}"
+    );
+    let lines = m.permissions.lines();
+    for l in [
+        "remap-keys",
+        "remap base * CapsLock Escape",
+        "remap nav * h Left",
+        "remap base org.example.editor F1 Ctrl+Tab",
+        "remap-layer nav nav",
+    ] {
+        assert!(lines.contains(l), "{l}: {lines:?}");
+    }
+    // A changed rule is another approval.
+    let changed = Manifest::parse(&keyed(
+        "remap_keys = true",
+        &REMAPS.replace("to = \"Left\"", "to = \"Right\""),
+    ))
+    .unwrap();
+    assert_ne!(changed.permissions.lines(), lines);
+}
+
+/// A table that would trap the person, take the session's keys or loop on
+/// the plugin's own shortcut is refused whole.
+#[test]
+fn a_hostile_remap_table_is_refused_whole() {
+    let rule = |from: &str, to: &str| format!("[[keys.remap]]\nfrom = \"{from}\"\nto = \"{to}\"\n");
+    let cases: Vec<(String, &str)> = vec![
+        // Escape and Return swallowed.
+        (rule("Return", "a"), "no key types Return"),
+        (rule("Escape", "a"), "Escape always reaches the session"),
+        (
+            format!("{}{}", rule("Return", "a"), rule("KP_Enter", "b")),
+            "no key types Return",
+        ),
+        // Reserved combinations, taken or made.
+        (rule("Ctrl+Alt+Delete", "a"), "kept by the session"),
+        (rule("a", "Ctrl+Alt+F2"), "kept by the session"),
+        (rule("Super+l", "a"), "kept by the session"),
+        (rule("a", "Super+l"), "kept by the session"),
+        (rule("a", "Shift+Escape"), "kept by the session"),
+        (rule("Ctrl+Alt+Shift+Escape", "a"), "kept by the session"),
+        (rule("Alt+Print", "a"), "kept by the session"),
+        // Modifier keys are the keymap's.
+        (rule("Shift_L", "a"), "modifier key is never remapped"),
+        (rule("a", "Super_L"), "modifier key is never remapped"),
+        (rule("CapsLock", "NumLock"), "modifier key is never remapped"),
+        // Nonsense.
+        (rule("a", "a"), "remapped to itself"),
+        (format!("{}{}", rule("a", "b"), rule("a", "c")), "remapped twice"),
+        (rule("a", "Hyper+b"), "unknown modifier"),
+    ];
+    for (extra, why) in cases {
+        let e = parse_err(&keyed("remap_keys = true", &extra));
+        assert!(e.contains(why), "{extra}: {e}");
+    }
+    // A layer must be switched by its own declared shortcut, not the mode's.
+    let layered = |layers: &str| {
+        format!(
+            "[[keys.actions]]\nname = \"nav\"\nlabel = \"Nav\"\nchord = \"Super+N\"\n{layers}{}",
+            rule("h", "Left")
+        )
+    };
+    assert!(
+        parse_err(&keyed(
+            "remap_keys = true",
+            &layered("[keys.layers]\nnav = \"other\"\n")
+        ))
+        .contains("not one of keys.actions")
+    );
+    assert!(
+        parse_err(&keyed("remap_keys = true", &layered("[keys.layers]\nbase = \"nav\"\n")))
+            .contains("not a layer's name")
+    );
+    let in_layer = "[[keys.remap]]\nlayer = \"other\"\nfrom = \"j\"\nto = \"Down\"\n";
+    assert!(
+        parse_err(&keyed("remap_keys = true", &format!("{}{in_layer}", layered(""))))
+            .contains("not a layer of keys.layers")
+    );
+    // A rule that makes the plugin's own shortcut (a loop of layer switches).
+    let own = format!("{}{}", layered("[keys.layers]\nnav = \"nav\"\n"), rule("j", "Super+n"));
+    assert!(parse_err(&keyed("remap_keys = true", &own)).contains("one of the plugin's own shortcuts"));
+    // Return remapped in a layer only, with nothing making it there.
+    let nav_return = format!(
+        "{}[[keys.remap]]\nlayer = \"nav\"\nfrom = \"Return\"\nto = \"End\"\n",
+        layered("[keys.layers]\nnav = \"nav\"\n")
+    );
+    assert!(parse_err(&keyed("remap_keys = true", &nav_return)).contains("in layer \"nav\" no key types Return"));
+    // ...but fine when another key makes Return there.
+    let made = format!("{nav_return}[[keys.remap]]\nlayer = \"nav\"\nfrom = \"semicolon\"\nto = \"Return\"\n");
+    assert!(Manifest::parse(&keyed("remap_keys = true", &made)).is_ok());
+    // Return remapped for one app only.
+    let app = "[[keys.remap]]\napp = \"org.example.*\"\nfrom = \"Return\"\nto = \"a\"\n";
+    assert!(parse_err(&keyed("remap_keys = true", app)).contains("for org.example.*"));
+    // Caps: 64 rules, 4 layers.
+    let many: String = (0..65)
+        .map(|n| {
+            rule(&format!("F{}", n % 24 + 1), "a").replace("[[keys.remap]]", &format!("[[keys.remap]]\napp = \"x{n}\""))
+        })
+        .collect();
+    assert!(parse_err(&keyed("remap_keys = true", &many)).contains("at most 64"));
+    // A regular expression or spaces in an app's glob.
+    let regex = "[[keys.remap]]\napp = \"/x/\"\nfrom = \"a\"\nto = \"b\"\n";
+    assert!(parse_err(&keyed("remap_keys = true", regex)).contains("app id's glob"));
 }
 
 #[test]
