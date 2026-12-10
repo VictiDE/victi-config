@@ -46,6 +46,8 @@ pub enum Kind {
     Style,
     Parts,
     Shell,
+    /// Made on another look, its base (`[base]`, `super::derived`).
+    Derived,
 }
 
 impl Kind {
@@ -54,6 +56,7 @@ impl Kind {
             Kind::Style => "style",
             Kind::Parts => "parts",
             Kind::Shell => "shell",
+            Kind::Derived => "derived",
         }
     }
 }
@@ -446,6 +449,17 @@ pub struct Manifest {
     /// `[effects.HOOK]`: shaders for the compositor's hooks (`crate::fx`).
     #[serde(default)]
     pub effects: BTreeMap<String, crate::fx::Declared>,
+    /// `[base]`: a derived look's base (`super::derived`).
+    #[serde(default)]
+    pub base: Option<super::derived::Base>,
+    /// `[components.NAME]`: a derived look's scenes for its base's
+    /// extension points.
+    #[serde(default)]
+    pub components: BTreeMap<String, super::derived::Component>,
+    /// `[arrangement]`: a derived look's default arrangement of its base's
+    /// places (`crate::arrange::Arrangement`).
+    #[serde(default)]
+    pub arrangement: toml::Table,
 }
 
 /// Whether `id` is a look id: dot-separated labels of `a-z0-9-`, each
@@ -559,6 +573,7 @@ impl Manifest {
         }
         self.validate_style()?;
         self.validate_kind()?;
+        super::derived::validate(self)?;
         self.validate_options()?;
         if let Some(sh) = &self.shell {
             for (id, page) in &sh.owns {
@@ -865,8 +880,21 @@ impl Manifest {
                     }
                 }
             }
+            // Its rules: super::derived::validate.
+            Kind::Derived => {}
         }
         Ok(())
+    }
+
+    /// Whether applying it needs the person's approval of what it asks: a
+    /// look that runs logic, or a derived look with components of its own
+    /// (one with neither is approved like a style).
+    pub fn needs_approval(&self) -> bool {
+        match self.look.kind {
+            Kind::Style => false,
+            Kind::Derived => !self.components.is_empty(),
+            Kind::Parts | Kind::Shell => true,
+        }
     }
 }
 

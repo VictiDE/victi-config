@@ -627,7 +627,10 @@ fn valid_input(s: &str) -> bool {
     let kind = k.split('=').next().unwrap_or("").trim();
     !n.is_empty()
         && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-        && matches!(kind, "number" | "bool" | "text" | "color" | "image")
+        && matches!(
+            kind,
+            "number" | "bool" | "text" | "color" | "image" | "record" | "event"
+        )
         && s.len() <= 64
 }
 

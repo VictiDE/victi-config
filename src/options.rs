@@ -534,7 +534,8 @@ pub fn plugin_rows(store: &Store, id: &str) -> Result<Vec<Row>, String> {
 pub fn look_option(row_id: &str) -> Option<Result<(Owner, Schema, String), String>> {
     let rest = row_id.strip_prefix("look:")?;
     let (id, key) = rest.rsplit_once(':')?;
-    Some(crate::look::find(id).and_then(|l| {
+    // A derived look's options are its base's, with its defaults.
+    Some(crate::look::derived::find_effective(id).and_then(|l| {
         if l.manifest.options.contains_key(key) {
             Ok((Owner::Look(id.to_owned()), l.manifest.options, key.to_owned()))
         } else {
@@ -550,7 +551,7 @@ pub fn any_option(row_id: &str) -> Option<Result<(Owner, Schema, String), String
 
 /// The rows of an installed look's options, under its name.
 pub fn look_rows(store: &Store, id: &str) -> Result<Vec<Row>, String> {
-    let l = crate::look::find(id)?;
+    let l = crate::look::derived::find_effective(id)?;
     let owner = Owner::Look(id.to_owned());
     let g = given(store, &owner);
     Ok(rows(&owner, &l.manifest.options, g.as_ref(), &l.manifest.look.name))

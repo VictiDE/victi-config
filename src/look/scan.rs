@@ -132,6 +132,9 @@ pub struct Asks {
     pub optional: BTreeSet<String>,
     /// Its logic runs a program whose name is worked out as it runs.
     pub unknown_run: bool,
+    /// A derived look's components: the extension points of its base it
+    /// draws its own way.
+    pub components: BTreeSet<String>,
 }
 
 impl Asks {
@@ -173,6 +176,9 @@ impl Asks {
         }
         if self.unknown_run {
             out.insert("run ?".to_owned());
+        }
+        for c in &self.components {
+            out.insert(format!("component {c}"));
         }
         out
     }
@@ -216,6 +222,9 @@ impl Asks {
         for p in &self.optional {
             out.push(describe_line(&format!("optional {p}")));
         }
+        for c in &self.components {
+            out.push(describe_line(&format!("component {c}")));
+        }
         out
     }
 }
@@ -235,6 +244,7 @@ pub fn describe_line(line: &str) -> String {
         ("network", _) => "uses the network".to_owned(),
         ("settings", _) => "changes VictiDE's settings".to_owned(),
         ("optional", p) => format!("runs {p} where it is installed"),
+        ("component", c) => format!("draws its base's {} its own way", c.replace('_', " ")),
         _ => line.to_owned(),
     }
 }
@@ -524,7 +534,54 @@ pub fn check_dir(dir: &Path, m: &Manifest) -> Result<Findings, String> {
                     }
                 }
             },
+            // What a derived look carries (super::derived): a style's files,
+            // its faces, and its components, which are scenes alone.
+            Kind::Derived => match kind {
+                FileKind::Manifest | FileKind::Picture | FileKind::Font | FileKind::Shader | FileKind::Text => {
+                    if kind == FileKind::Picture && ext(&e.path) == "svg" {
+                        return Err(format!("{}: a derived look carries PNG, JPEG or WebP pictures", e.path));
+                    }
+                }
+                FileKind::Scene => {
+                    let in_face = faces.contains(e.path.as_str())
+                        || face_dirs
+                            .iter()
+                            .any(|d| !d.is_empty() && e.path.starts_with(d.as_str()));
+                    let component = m.components.values().any(|c| c.file == e.path);
+                    if !in_face && !component {
+                        return Err(format!(
+                            "{}: a scene in a derived look that is neither a face nor a component ([components.NAME] file)",
+                            e.path
+                        ));
+                    }
+                    if component {
+                        let text = fs::read_to_string(dir.join(&e.path)).map_err(|err| err.to_string())?;
+                        check_component(&text, &e.path)?;
+                    }
+                }
+                FileKind::Logic => {
+                    return Err(format!(
+                        "{}: logic in a derived look (its components are scenes alone)",
+                        e.path
+                    ));
+                }
+                FileKind::Other => {
+                    if !is_package_file(&e.path) {
+                        return Err(format!("{}: a file a derived look may not carry", e.path));
+                    }
+                }
+            },
             Kind::Parts | Kind::Shell => {}
+        }
+    }
+    if m.look.kind == Kind::Derived {
+        let text = fs::read_to_string(dir.join("look.toml")).map_err(|e| format!("look.toml: {e}"))?;
+        super::derived::check_tables(&text)?;
+        for (name, c) in &m.components {
+            if !has(&c.file) {
+                return Err(format!("components.{name}: \"{}\" is not in the look", c.file));
+            }
+            asks.components.insert(name.clone());
         }
     }
     // A face: its folder whole, as the lock and the login screen check it
@@ -697,6 +754,32 @@ pub fn check_dir(dir: &Path, m: &Manifest) -> Result<Findings, String> {
         asks,
         notes,
     })
+}
+
+/// A derived look's component: one `library` with its components, no
+/// `scene`, no logic, no permissions, no service, no `run:`.
+pub fn check_component(text: &str, path: &str) -> Result<(), String> {
+    let code: String = text
+        .lines()
+        .map(|l| l.split_once("//").map_or(l, |(c, _)| c))
+        .collect::<Vec<_>>()
+        .join("\n");
+    if code.lines().any(|l| l.trim_start().starts_with("scene ")) {
+        return Err(format!("{path}: a component's file is a library, not a scene"));
+    }
+    if !code.lines().any(|l| l.trim_start().starts_with("library ")) {
+        return Err(format!(
+            "{path}: a component's file is one `library Name {{ component … }}`"
+        ));
+    }
+    for word in ["permissions", "service", "include"] {
+        if find_word(&code, word).is_some() {
+            return Err(format!(
+                "{path}: a component has no {word} (it is drawn with what its part hands it)"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// A face's scene: layout and style only ([`super::face::check_scene`]).
