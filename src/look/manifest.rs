@@ -754,8 +754,10 @@ impl Manifest {
         if self.options.is_empty() {
             return Ok(());
         }
-        if self.look.kind == Kind::Style {
-            return Err("a style look has no [options]: nothing of its own would read them".into());
+        // A style look's own effects are the only part of it that reads them
+        // (`params = ["option:KEY"]`).
+        if self.look.kind == Kind::Style && self.effects.is_empty() {
+            return Err("a style look without [effects] has no [options]: nothing of its own would read them".into());
         }
         crate::options::validate(&self.options)
     }

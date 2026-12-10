@@ -718,8 +718,14 @@ fn a_look_s_options_are_the_schema_plugins_use() {
     assert!(
         Manifest::parse(&style)
             .unwrap_err()
-            .contains("style look has no [options]")
+            .contains("style look without [effects] has no [options]")
     );
+    // Its own effects read them.
+    let with_effects = format!(
+        "{STYLE}\n[options.speed]\nkind = \"slider\"\nlabel = \"Speed\"\nmin = 1\nmax = 4\nstep = 1\ndefault = 2\n\
+         [effects.open]\nshader = \"builtin:scale-fade-open\"\nparams = [\"option:speed\"]\n"
+    );
+    Manifest::parse(&with_effects).unwrap();
 }
 
 #[test]
