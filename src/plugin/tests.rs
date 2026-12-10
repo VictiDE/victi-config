@@ -495,6 +495,57 @@ fn a_mode_needs_its_grant_its_own_action_and_a_bounded_table() {
     assert!(parse_err(&keyed("keyboard_mode = true", &big)).contains("1 to 32 keys"));
 }
 
+/// The panel's labels name the mode's own actions only, one line each;
+/// Shift goes with a letter or a named key; a key is listed once.
+#[test]
+fn a_mode_s_labels_and_keys_are_its_own() {
+    let k = format!("{SWITCHER_KEYS}[keys.mode.labels]\nnarrower = \"Narrower\"\nwider = \"Wider\"\n");
+    let m = Manifest::parse(&keyed("keyboard_mode = true", &k)).unwrap();
+    let mode = m.keys.mode.as_ref().unwrap();
+    assert_eq!(mode.label_of("narrower"), "Narrower");
+    assert_eq!(mode.label_of("done"), "done");
+    for (extra, says) in [
+        ("[keys.mode.labels]\nfly = \"Fly\"\n", "none of the mode's actions"),
+        ("[keys.mode.labels]\nwider = \"A\\u202Eb\"\n", "one line"),
+    ] {
+        let e = parse_err(&keyed("keyboard_mode = true", &format!("{SWITCHER_KEYS}{extra}")));
+        assert!(e.contains(says), "{extra}: {e}");
+    }
+    for (from, to, says) in [
+        (
+            "h = \"narrower\"",
+            "\"Shift+1\" = \"narrower\"",
+            "Shift goes with a letter",
+        ),
+        ("h = \"narrower\"", "h = \"narrower\", H = \"again\"", "listed twice"),
+    ] {
+        let e = parse_err(&keyed("keyboard_mode = true", &SWITCHER_KEYS.replace(from, to)));
+        assert!(e.contains(says), "{to}: {e}");
+    }
+    let ok = SWITCHER_KEYS.replace(
+        "h = \"narrower\"",
+        "h = \"narrower\", \"Shift+h\" = \"much-narrower\", \"Shift+Left\" = \"far\"",
+    );
+    assert!(Manifest::parse(&keyed("keyboard_mode = true", &ok)).is_ok());
+}
+
+/// The prompts no plugin's mode, remap or screen grant may touch.
+#[test]
+fn password_and_polkit_prompts_are_protected() {
+    use super::keys::protected_app;
+    for a in [
+        "gcr-prompter",
+        "pinentry-qt",
+        "pinentry-curses-whatever",
+        "org.kde.polkit-kde-authentication-agent-1",
+    ] {
+        assert!(protected_app(a), "{a}");
+    }
+    for a in ["firefox", "org.gnome.Nautilus", ""] {
+        assert!(!protected_app(a), "{a}");
+    }
+}
+
 #[test]
 fn remaps_need_their_grant_and_never_take_escape_vt_switching_or_the_panic_combination() {
     let one = "[[keys.remap]]\nfrom = \"Ctrl+H\"\nto = \"BackSpace\"\n";

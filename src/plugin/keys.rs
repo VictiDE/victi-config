@@ -73,6 +73,17 @@ pub struct ModeSpec {
     pub unlisted: Unlisted,
     /// Key → the action name the plugin hears (`on("mode", name)`).
     pub keys: BTreeMap<String, String>,
+    /// Action name → what the mode's panel calls it (one line of at most
+    /// 40); an action without one is shown by its name.
+    #[serde(default)]
+    pub labels: BTreeMap<String, String>,
+}
+
+impl ModeSpec {
+    /// What the panel says for `action`.
+    pub fn label_of<'a>(&'a self, action: &'a str) -> &'a str {
+        self.labels.get(action).map_or(action, String::as_str)
+    }
 }
 
 fn mode_timeout() -> f64 {
@@ -147,6 +158,45 @@ pub fn reserved(chord: &Chord) -> Option<&'static str> {
         return Some("Super+L locks the session");
     }
     None
+}
+
+/// Windows that ask for a secret or a choice only the person may make: the
+/// session's and other desktops' password, polkit and secret-service
+/// prompts. While one is shown no plugin's keyboard mode starts (and one
+/// that runs ends), and plugins' remaps and screen grants never touch it.
+/// Matched on the window's app id; VictiDE's own dialogs (the polkit
+/// dialog, the portal's pickers, the network agent) are exclusive layer
+/// surfaces, which are refused as a class.
+pub const PROTECTED_APPS: &[&str] = &[
+    "gcr-prompter",
+    "org.gnome.keyring.SystemPrompter",
+    "pinentry",
+    "pinentry-gtk",
+    "pinentry-gtk-2",
+    "pinentry-gnome3",
+    "pinentry-qt",
+    "pinentry-qt5",
+    "org.kde.ksecretd",
+    "org.kde.kwalletd5",
+    "org.kde.kwalletd6",
+    "org.kde.polkit-kde-authentication-agent-1",
+    "polkit-gnome-authentication-agent-1",
+    "lxqt-policykit-agent",
+    "mate-polkit",
+    "xfce-polkit",
+    "hyprpolkitagent",
+    "org.freedesktop.impl.portal.desktop.gtk",
+    "org.freedesktop.impl.portal.desktop.kde",
+    "xdg-desktop-portal-gtk",
+    "xdg-desktop-portal-kde",
+    "xdg-desktop-portal-gnome",
+];
+
+/// Whether a window of `app_id` is one of [`PROTECTED_APPS`] (or a
+/// `pinentry-` of any toolkit).
+pub fn protected_app(app_id: &str) -> bool {
+    let a = app_id.trim();
+    PROTECTED_APPS.iter().any(|p| p.eq_ignore_ascii_case(a)) || a.to_ascii_lowercase().starts_with("pinentry-")
 }
 
 /// Whether a shortcut on `chord` would take a key from typing: a letter,
@@ -286,9 +336,32 @@ impl KeysPart {
             if c.key == "Escape" {
                 return Err("keys.mode.keys: Escape always ends the mode; it cannot be listed".into());
             }
+            // Shift with a digit or a sign is another sign on each layout.
+            let named = c.key.chars().count() > 1;
+            let letter = c.key.chars().all(|ch| ch.is_ascii_alphabetic());
+            if c.modifiers == Modifiers::SHIFT && !(named || letter) {
+                return Err(format!(
+                    "keys.mode.keys: \"{key}\": Shift goes with a letter or a named key (Return, Left, F5…)"
+                ));
+            }
             if !valid_name(action) {
                 return Err(format!("keys.mode.keys: \"{action}\" is not an action's name"));
             }
+        }
+        let keys: BTreeSet<String> = m
+            .keys
+            .keys()
+            .filter_map(|k| k.parse::<Chord>().ok())
+            .map(|c| c.to_string())
+            .collect();
+        if keys.len() != m.keys.len() {
+            return Err("keys.mode.keys: a key is listed twice".into());
+        }
+        for (action, label) in &m.labels {
+            if !m.keys.values().any(|a| a == action) {
+                return Err(format!("keys.mode.labels: \"{action}\" is none of the mode's actions"));
+            }
+            one_line(&format!("keys.mode.labels \"{action}\""), label, 40)?;
         }
         Ok(())
     }
@@ -344,7 +417,7 @@ impl KeysPart {
 /// The consent's words for a keyboard mode.
 pub fn mode_words(m: &ModeSpec) -> String {
     format!(
-        "CAN TAKE THE KEYBOARD FOR A MOMENT (a keyboard mode): after its shortcut, the {} keys it lists go to it instead of your windows, {} other key, until Escape or {} seconds without a key; it is never told what you type, and a bar shows while it lasts",
+        "CAN TAKE THE KEYBOARD FOR A MOMENT (a keyboard mode): after its shortcut, the {} keys it lists go to it instead of your windows, {} other key, until Escape or {} seconds without a key; it is never told what you type, and a panel shows its keys while it lasts",
         m.keys.len(),
         match m.unlisted {
             Unlisted::End => "ended by any",
