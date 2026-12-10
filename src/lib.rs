@@ -58,7 +58,7 @@ pub use schema::metator::{
     Action, Activation, Binding, Chord, ColumnsConfig, FocusConfig, KeyboardLayout, MetatorConfig, Mode, Modifiers,
     PointerAction, PointerBinding, PointerButton, PointerChord, SizeChange,
 };
-pub use schema::rules::{Pattern, Rule, RulePosition, WindowSize};
+pub use schema::rules::{Pattern, Rule, RulePosition, SECRET_APPS, WindowSize, default_rules};
 pub use schema::shared::{Appearance, Color, LookConfig, Palette, PluginsConfig, Scheme, SharedConfig, Theme};
 pub use schema::shell::{
     BAR_GAP, BUILTIN_COMPONENTS, BarConfig, BarModule, BarOutputs, BarPosition, ClockConfig, ComponentConfig,

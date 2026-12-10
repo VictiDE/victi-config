@@ -89,7 +89,7 @@ fn good_file() {
     );
     // The rest of the file keeps its defaults.
     assert_eq!(c.bindings, MetatorConfig::default().bindings);
-    assert!(c.rules.is_empty());
+    assert_eq!(c.rules, victi_config::default_rules());
 }
 
 #[test]

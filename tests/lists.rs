@@ -100,14 +100,18 @@ fn window_rules_are_records_with_a_page_each() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = Store::open(dir.path());
     let ctx = Context::default();
+    // The default rules (the password managers, secret) are listed.
+    let n = victi_config::SECRET_APPS.len();
     let page = iface::rows(&store, Page::Rules, &ctx);
     let r = page.iter().find(|r| r.id == "rules").unwrap();
-    assert_eq!((r.kind, r.record.as_str(), r.items.len()), ("records", "rules", 0));
+    assert_eq!((r.kind, r.record.as_str(), r.items.len()), ("records", "rules", n));
+    assert!(r.items[0].help.contains("Secret"), "{:?}", r.items[0]);
     // A new one: its fields with what is typed so far.
     let draft: BTreeMap<String, String> = lists::draft(r#"{ app_id = "foot", floating = "true" }"#).unwrap();
     let fields = lists::record_rows(&store, "rules:new", &draft, &ctx).unwrap();
     let app = fields.iter().find(|f| f.id == "rules:new:app_id").unwrap();
     assert_eq!(app.value, Some(Value::String("foot".into())));
+    assert!(fields.iter().any(|f| f.id == "rules:new:secret"));
     assert!(
         lists::add(&mut store, "rules", r#"{ floating = "yes" }"#).is_err(),
         "a rule matches something"
@@ -115,29 +119,45 @@ fn window_rules_are_records_with_a_page_each() {
     lists::add(&mut store, "rules", r#"{ app_id = "foot", floating = "yes" }"#).unwrap();
     lists::add(&mut store, "rules", r#"{ title = "*Preferences*", size = "800x600" }"#).unwrap();
     let r = row(&store, "rules");
-    assert_eq!(r.items.len(), 2);
+    // The first change wrote the whole list: the defaults, then the new.
+    assert_eq!(r.items.len(), n + 2);
     assert!(
-        r.items[0].label.contains("foot") && r.items[0].help.contains("Float"),
+        r.items[n].label.contains("foot") && r.items[n].help.contains("Float"),
         "{:?}",
-        r.items[0]
+        r.items[n]
     );
     // A field set on the entry's page, as any row.
-    iface::set(&mut store, "rules:1:workspace", "2", &ctx).unwrap();
-    let f = iface::row(&store, "rules:1:workspace", &ctx).unwrap();
+    iface::set(&mut store, &format!("rules:{}:workspace", n + 1), "2", &ctx).unwrap();
+    let f = iface::row(&store, &format!("rules:{}:workspace", n + 1), &ctx).unwrap();
     assert_eq!(f.value, Some(Value::String("2".into())));
-    assert!(iface::set(&mut store, "rules:1:size", "big", &ctx).is_err());
-    iface::set(&mut store, "rules:1:floating", "Yes", &ctx).unwrap();
-    iface::set(&mut store, "rules:1:floating", "Leave", &ctx).unwrap();
+    assert!(iface::set(&mut store, &format!("rules:{}:size", n + 1), "big", &ctx).is_err());
+    iface::set(&mut store, &format!("rules:{}:floating", n + 1), "Yes", &ctx).unwrap();
+    iface::set(&mut store, &format!("rules:{}:floating", n + 1), "Leave", &ctx).unwrap();
     let text = fs::read_to_string(dir.path().join("metator.toml")).unwrap();
     assert!(
         text.contains("workspace = 2") && text.contains("size = [800, 600]"),
         "{text}"
     );
-    lists::move_to(&mut store, "rules", 1, 0).unwrap();
+    assert_eq!(
+        text.lines().filter(|l| l.trim() == "[[rules]]").count(),
+        n + 2,
+        "{text}"
+    );
+    assert!(text.contains("secret = true"), "{text}");
+    lists::move_to(&mut store, "rules", n + 1, 0).unwrap();
     assert!(row(&store, "rules").items[0].label.contains("Preferences"));
     lists::remove(&mut store, "rules", 0).unwrap();
+    assert_eq!(row(&store, "rules").items.len(), n + 1);
+    // Every rule taken out: none, not the defaults again.
+    for _ in 0..=n {
+        lists::remove(&mut store, "rules", 0).unwrap();
+    }
+    assert_eq!(row(&store, "rules").items.len(), 0);
+    let text = fs::read_to_string(dir.path().join("metator.toml")).unwrap();
+    assert!(text.contains("rules = []"), "{text}");
+    // And one added again goes into it.
+    lists::add(&mut store, "rules", r#"{ app_id = "foot", secret = "yes" }"#).unwrap();
     assert_eq!(row(&store, "rules").items.len(), 1);
-    assert!(text.lines().count() < 20, "only the rules: {text}");
 }
 
 #[test]

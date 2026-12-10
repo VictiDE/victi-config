@@ -424,7 +424,10 @@ fn aot_at<'a>(
     let Some(table) = table_at(doc, &parent.0, make)? else {
         return Ok(None);
     };
-    if table.get(key).is_none() {
+    // An empty list written `key = []` (a list with defaults emptied)
+    // becomes the array of tables an entry goes into.
+    let empty_inline = matches!(table.get(key), Some(Item::Value(toml_edit::Value::Array(a))) if a.is_empty());
+    if table.get(key).is_none() || (make && empty_inline) {
         if !make {
             return Ok(None);
         }

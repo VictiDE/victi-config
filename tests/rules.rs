@@ -34,7 +34,14 @@ fn rule(body: &str) -> Rule {
 #[test]
 fn defaults() {
     let c = MetatorConfig::default();
-    assert!(c.rules.is_empty());
+    // The password managers' windows are secret; nothing else is set.
+    assert_eq!(c.rules.len(), victi_config::SECRET_APPS.len());
+    assert!(c.rules.iter().all(|r| r.secret == Some(true) && r.title.is_none()));
+    assert!(
+        c.rules
+            .iter()
+            .any(|r| r.app_id == Some(Pattern::Glob("org.keepassxc.KeePassXC".into())))
+    );
     assert_eq!(
         c.focus,
         FocusConfig {

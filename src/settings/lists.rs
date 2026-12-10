@@ -757,11 +757,7 @@ fn set_field(store: &mut Store, def: &Record, i: usize, key: &str, text: &str) -
             None => (vec![Op::Remove(at.join(key))], format!("{}: {key} left", def.0)),
         }
     };
-    let op = if def.0 == "bindings" {
-        iface::with_list(doc, "bindings", Op::Many(ops))
-    } else {
-        Op::Many(ops)
-    };
+    let op = iface::with_list(doc, def.3, Op::Many(ops));
     store
         .apply(def.2, &op, &what)
         .map(|_| ())
@@ -950,11 +946,8 @@ fn add_record(store: &mut Store, def: &Record, json: &str) -> Result<(), String>
     };
     let doc = store.doc(def.2);
     let push = Op::Push(KeyPath::parse(def.3), entry, None);
-    let op = if def.0 == "bindings" {
-        iface::with_list(doc, "bindings", push)
-    } else {
-        push
-    };
+    // Both lists have defaults that a list in the file replaces.
+    let op = iface::with_list(doc, def.3, push);
     store
         .apply(def.2, &op, &what)
         .map(|_| ())
@@ -988,12 +981,7 @@ pub fn remove(store: &mut Store, id: &str, n: usize) -> Result<(), String> {
         if n >= iface::list(doc, def.3).len() {
             return Err(format!("{} has no entry {}", def.3, n + 1));
         }
-        let op = Op::RemoveEntry(KeyPath::parse(def.3), n);
-        let op = if def.0 == "bindings" {
-            iface::with_list(doc, "bindings", op)
-        } else {
-            op
-        };
+        let op = iface::with_list(doc, def.3, Op::RemoveEntry(KeyPath::parse(def.3), n));
         return store
             .apply(def.2, &op, &format!("{}: entry {} taken out", def.3, n + 1))
             .map(|_| ())
@@ -1036,12 +1024,7 @@ pub fn move_to(store: &mut Store, id: &str, from: usize, to: usize) -> Result<()
     if let Some(def) = RECORDS.iter().find(|r| r.0 == id) {
         store.doc_mut(def.2).reload();
         let doc = store.doc(def.2);
-        let op = Op::MoveEntry(KeyPath::parse(def.3), from, to);
-        let op = if def.0 == "bindings" {
-            iface::with_list(doc, "bindings", op)
-        } else {
-            op
-        };
+        let op = iface::with_list(doc, def.3, Op::MoveEntry(KeyPath::parse(def.3), from, to));
         return store
             .apply(def.2, &op, &format!("{}: moved", def.3))
             .map(|_| ())

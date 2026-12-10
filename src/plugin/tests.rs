@@ -546,18 +546,49 @@ fn password_and_polkit_prompts_are_protected() {
     }
 }
 
-/// Window thumbnails and screen colour are not served yet: a manifest that
-/// asks for one is refused, at install and at load, never kept as an inert
-/// grant.
+/// Screen colour is not served yet: a manifest that asks for it is
+/// refused, at install and at load, never kept as an inert grant.
 #[test]
 fn grants_not_served_are_refused() {
-    for grant in ["window_thumbnails = true", "screen_colour = true"] {
-        let e = parse_err(&keyed(grant, ""));
-        assert!(e.contains("unknown field"), "{grant}: {e}");
-    }
+    let e = parse_err(&keyed("screen_colour = true", ""));
+    assert!(e.contains("unknown field"), "screen_colour: {e}");
     // A shortcut cannot take the panic combination.
     let k = "[[keys.actions]]\nname = \"x\"\nlabel = \"X\"\nchord = \"Ctrl+Alt+Shift+Escape\"\n";
     assert!(Manifest::parse(&keyed("", k)).is_err());
+}
+
+/// Window thumbnails: said loudly with their limits, kept in the approval,
+/// and only for a plugin with a popup that reads the windows it names.
+#[test]
+fn window_thumbnails_need_a_popup_and_the_windows_read() {
+    let ok = keyed("window_thumbnails = true\nread = [\"windows\"]", "");
+    let m = Manifest::parse(&ok).unwrap();
+    assert!(m.permissions.window_thumbnails);
+    assert!(m.permissions.lines().contains("window-thumbnails"));
+    let words: Vec<String> = m.permissions.describe().into_iter().map(|(w, _)| w).collect();
+    let said = words
+        .iter()
+        .find(|w| w.starts_with("SHOWS LIVE PICTURES OF YOUR WINDOWS"))
+        .expect("said");
+    for limit in [
+        "320 pixels",
+        "4 a second",
+        "only while its popup is open",
+        "never read them",
+        "marked secret",
+    ] {
+        assert!(said.contains(limit), "{said}");
+    }
+    assert!(parse_err(&keyed("window_thumbnails = true", "")).contains("read = [\"windows\"]"));
+    let no_popup = with(
+        &ok,
+        "provides = [\"indicator\", \"applet\"]",
+        "provides = [\"indicator\"]",
+    );
+    assert!(parse_err(&no_popup).contains("provide \"applet\""));
+    // A thumbnail grant added in an update asks again.
+    let before = Manifest::parse(&keyed("read = [\"windows\"]", "")).unwrap();
+    assert!(!before.permissions.lines().contains("window-thumbnails"));
 }
 
 const REMAPS: &str = r#"

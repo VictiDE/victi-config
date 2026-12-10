@@ -195,6 +195,11 @@ pub struct Permissions {
     /// Remap tables (`[[keys.remap]]`, remap.rs), applied by the compositor.
     #[serde(default)]
     pub remap_keys: bool,
+    /// Live pictures of windows in its popup, as opaque handles
+    /// (`kit.thumbnail{window = ID}`): drawn by the shell, never given to
+    /// the plugin.
+    #[serde(default)]
+    pub window_thumbnails: bool,
     /// Gives the compositor effect shaders (`[effects]`, `crate::fx`).
     #[serde(default)]
     pub window_effects: bool,
@@ -208,7 +213,7 @@ pub struct Permissions {
 }
 
 /// The names `[permissions.why]` may have.
-pub const WHY_KEYS: [&str; 12] = [
+pub const WHY_KEYS: [&str; 13] = [
     "network",
     "run",
     "read",
@@ -220,8 +225,19 @@ pub const WHY_KEYS: [&str; 12] = [
     "keys",
     "keyboard_mode",
     "remap_keys",
+    "window_thumbnails",
     "window_effects",
 ];
+
+/// A window thumbnail's longest side, in pixels.
+pub const THUMBNAIL_SIDE: u32 = 320;
+/// The most pictures of one window a second.
+pub const THUMBNAIL_RATE: u32 = 4;
+/// The most thumbnails one popup shows.
+pub const MAX_THUMBNAILS: usize = 8;
+
+/// The window thumbnails' permission, as the consent says it.
+pub const THUMBNAILS_WORDS: &str = "SHOWS LIVE PICTURES OF YOUR WINDOWS in its popup: small (320 pixels at most, 4 a second, only while its popup is open); it can place them but never read them; never of the lock screen, a password, polkit or secret prompt, a portal picker or a window marked secret (Settings, Window rules), which show a blank plate with the app's icon";
 
 impl Permissions {
     /// One line per thing granted, stable: what approvals keep and compare.
@@ -250,6 +266,9 @@ impl Permissions {
         if self.remap_keys {
             out.insert("remap-keys".into());
             out.extend(super::remap::lines(&self.keys));
+        }
+        if self.window_thumbnails {
+            out.insert("window-thumbnails".into());
         }
         if self.window_effects {
             out.insert("window-effects".into());
@@ -299,6 +318,9 @@ impl Permissions {
         }
         if self.remap_keys {
             out.push((super::remap::words(&self.keys), why("remap_keys")));
+        }
+        if self.window_thumbnails {
+            out.push((THUMBNAILS_WORDS.to_owned(), why("window_thumbnails")));
         }
         if self.window_effects {
             out.push((
@@ -616,12 +638,26 @@ impl Manifest {
             || p.clipboard_history
             || p.clipboard_write
             || p.notify
+            || p.window_thumbnails
             || !self.keys.is_empty();
         if needs_host && self.shell.is_none() {
             return Err(
-                "permissions: network, read, control, clipboard, notify and keys are for a plugin with a [shell] part"
+                "permissions: network, read, control, clipboard, notify, thumbnails and keys are for a plugin with a [shell] part"
                     .into(),
             );
+        }
+        if p.window_thumbnails {
+            if !self.shell.as_ref().is_some_and(|s| s.provides(Provide::Applet)) {
+                return Err(
+                    "permissions.window_thumbnails: thumbnails are shown in its popup: provide \"applet\"".into(),
+                );
+            }
+            if !p.read.iter().any(|r| r == "windows") {
+                return Err(
+                    "permissions.window_thumbnails: a thumbnail names a window it reads: add read = [\"windows\"]"
+                        .into(),
+                );
+            }
         }
         self.keys.validate(p.keyboard_mode, p.remap_keys)?;
         if !p.run.is_empty() && self.shell.is_none() && !p.wm.iter().any(|w| w == "spawn") {

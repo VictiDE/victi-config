@@ -830,9 +830,11 @@ action = "move-window"
 chord = "Super+MouseRight"
 action = "resize-window"
 
-# Window rules: none by default. Each [[rules]] applies to a window when it
-# opens, if every matcher it has matches; every matching rule applies, in the
-# order written, and a later one overrides what an earlier one set.
+# Window rules. Each [[rules]] applies to a window when it opens, if every
+# matcher it has matches; every matching rule applies, in the order written,
+# and a later one overrides what an earlier one set. If you write any
+# [[rules]], they replace the default list below as a whole (as [[bindings]]
+# do): keep its entries if you want them.
 #
 # Matchers (at least one is required; use app_id = "*" for every window):
 #   app_id, title: a glob ("*" any run of characters, "?" any one character,
@@ -871,6 +873,12 @@ action = "resize-window"
 #   shader_animated = false    its time runs (frames keep coming while shown)
 #   override_redirect = true   effects on a window that places itself (an X11
 #                              tooltip or menu); none otherwise
+# Plugins (followed at every update, like the effects):
+#   secret = true              never shown to plugins: a plugin's thumbnail of
+#                              it is a blank plate with the app's icon, and it
+#                              is blanked before the screen's colours are
+#                              sampled. Password, polkit and secret prompts
+#                              and the portal's pickers are secret anyway.
 #
 # [[rules]]
 # app_id = "org.gnome.*"
@@ -878,6 +886,35 @@ action = "resize-window"
 # floating = true
 # size = [800, 600]
 # position = "centre"
+#
+# The default list: well-known password managers' windows are secret.
+[[rules]]
+app_id = "org.keepassxc.KeePassXC"
+secret = true
+
+[[rules]]
+app_id = "Bitwarden"
+secret = true
+
+[[rules]]
+app_id = "com.bitwarden.desktop"
+secret = true
+
+[[rules]]
+app_id = "1Password"
+secret = true
+
+[[rules]]
+app_id = "org.gnome.World.Secrets"
+secret = true
+
+[[rules]]
+app_id = "org.gnome.seahorse.Application"
+secret = true
+
+[[rules]]
+app_id = "org.kde.kwalletmanager*"
+secret = true
 
 # Effects over every window, drawn by limen: all off by default (a window looks
 # as its program draws it). A fullscreen window gets none unless fullscreen =
