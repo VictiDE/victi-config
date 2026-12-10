@@ -224,6 +224,10 @@ pub struct Context {
     /// (Ctrl+Alt+Shift+Escape) turned off for this session: the shell's
     /// (`msg plugin keys`). Their `pkeys:ID` rows show them off.
     pub keys_dropped: std::collections::BTreeSet<String>,
+    /// Plugins whose window thumbnails were stopped for this session from
+    /// the bar's screen-sampling item: the shell's (`msg plugin
+    /// sampling-stopped`). Their `psample:ID` rows show them off.
+    pub sampling_stopped: std::collections::BTreeSet<String>,
 }
 
 impl Context {
@@ -460,6 +464,9 @@ pub fn rows(store: &Store, page: Page, ctx: &Context) -> Vec<Row> {
     if page == Page::Keyboard {
         out.extend(plugin_keys_rows(store, ctx));
     }
+    if page == Page::Plugins {
+        out.extend(plugin_sampling_rows(store, ctx));
+    }
     for section in sections(page) {
         for s in catalog::of_page(page).filter(|s| s.section == section) {
             out.push(setting_row(store, s));
@@ -490,6 +497,12 @@ fn owned(mut r: Row, ctx: &Context) -> Row {
 
 /// One row by its id, wherever it is.
 pub fn row(store: &Store, id: &str, ctx: &Context) -> Option<Row> {
+    if id.starts_with("psample:") {
+        return plugin_sampling_rows(store, ctx)
+            .into_iter()
+            .find(|r| r.id == id)
+            .map(|r| owned(r, ctx));
+    }
     if id.starts_with("pkeys:") {
         return plugin_keys_rows(store, ctx)
             .into_iter()
@@ -1078,6 +1091,72 @@ pub fn plugin_keys_rows(store: &Store, ctx: &Context) -> Vec<Row> {
     out
 }
 
+/// The enabled plugins that can see the screen (Plugins, "Screen
+/// sampling"): a switch each, on unless stopped for this session from the
+/// bar's screen-sampling item (`ctx.sampling_stopped`). Nothing is kept in
+/// a file: a stop lasts the session, and turning the switch on (the shell
+/// is told, `msg plugin sampling-on ID`) lets the plugin again.
+pub fn plugin_sampling_rows(store: &Store, ctx: &Context) -> Vec<Row> {
+    let cfg: crate::PluginsConfig = store
+        .doc(Kind::Victi)
+        .value_at(&KeyPath::parse("plugins"))
+        .and_then(|v| v.try_into().ok())
+        .unwrap_or_default();
+    let mut out = Vec::new();
+    for id in &cfg.enabled {
+        let Ok(p) = crate::plugin::find(id) else {
+            continue;
+        };
+        if !p.manifest.permissions.window_thumbnails {
+            continue;
+        }
+        let name = &p.manifest.plugin.name;
+        let mut r = Row::new(
+            format!("psample:{id}"),
+            Page::Plugins,
+            "Screen sampling",
+            "toggle",
+            format!("{name}: window thumbnails"),
+        );
+        let stopped = ctx.sampling_stopped.contains(id);
+        r.help = if stopped {
+            "Off for this session: stopped from the bar. On lets it show live pictures of your windows again".into()
+        } else {
+            "Shows live pictures of your windows in its popup; the bar's screen-sampling item stops it for the session"
+                .into()
+        };
+        r.value = Some(Value::Boolean(!stopped));
+        r.shown = if stopped { "Off" } else { "On" }.into();
+        r.default = Some(Value::Boolean(true));
+        r.modified = stopped;
+        r.words = "screen sampling thumbnails windows pictures plugin stop privacy";
+        out.push(r);
+    }
+    out
+}
+
+/// A plugin's screen sampling on or off for the session: nothing is
+/// written; the caller (the shell, or Settings through it) stops it or
+/// lets it again.
+fn set_plugin_sampling(store: &mut Store, id: &str, text: &str, ctx: &Context) -> Result<Row, String> {
+    let plugin = id.strip_prefix("psample:").ok_or_else(|| format!("no row {id}"))?;
+    if !plugin_sampling_rows(store, ctx).iter().any(|r| r.id == id) {
+        return Err(format!("no row {id}: {plugin} is not on, or cannot see the screen"));
+    }
+    let on = match text.trim().to_ascii_lowercase().as_str() {
+        "on" | "true" | "yes" | "1" => true,
+        "off" | "false" | "no" | "0" => false,
+        t => return Err(format!("“{t}” is not on or off")),
+    };
+    let mut ctx = ctx.clone();
+    if on {
+        ctx.sampling_stopped.remove(plugin);
+    } else {
+        ctx.sampling_stopped.insert(plugin.to_owned());
+    }
+    row(store, id, &ctx).ok_or_else(|| format!("no row {id}"))
+}
+
 /// A plugin's keys turned on or off (`[plugins] keys_off`). Turning them
 /// on also ends what the panic combination did for that plugin, which the
 /// caller (the shell) does: this writes only the file.
@@ -1401,6 +1480,9 @@ pub fn set(store: &mut Store, id: &str, text: &str, ctx: &Context) -> Result<Row
     if id.starts_with("pkeys:") {
         return set_plugin_keys(store, id, text, ctx);
     }
+    if id.starts_with("psample:") {
+        return set_plugin_sampling(store, id, text, ctx);
+    }
     if let Some(r) = super::lists::set(store, id, text) {
         r?;
         return row(store, id, ctx).ok_or_else(|| format!("no row {id}"));
@@ -1433,7 +1515,7 @@ pub fn reset(store: &mut Store, id: &str, ctx: &Context) -> Result<Row, String> 
     if let Some(name) = id.strip_prefix("session_action:") {
         return set(store, id, "on", ctx).map_err(|e| e.replace("session action", name));
     }
-    if id.starts_with("pkeys:") {
+    if id.starts_with("pkeys:") || id.starts_with("psample:") {
         return set(store, id, "on", ctx);
     }
     // A plugin's shortcut: back to the key it proposes.
