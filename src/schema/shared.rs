@@ -244,18 +244,32 @@ pub struct PluginsConfig {
     /// checked against the plugin's schema where it is read.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub options: std::collections::BTreeMap<String, toml::Table>,
+    /// The person's own keys for plugins' shortcuts (`[plugins.keys.ID]`,
+    /// action = chord; "" removes it): over what each proposes
+    /// (`plugin::keys::effective`).
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub keys: crate::plugin::keys::Overrides,
+    /// Plugins whose key remaps and keyboard mode are turned off (Settings,
+    /// Keyboard, "Plugins' keys"), though the plugin stays on.
+    #[serde(deserialize_with = "plugin_ids", skip_serializing_if = "Vec::is_empty")]
+    pub keys_off: Vec<String>,
 }
 
 impl PluginsConfig {
     pub fn is_enabled(&self, id: &str) -> bool {
         self.enabled.iter().any(|e| e == id)
     }
+
+    /// Whether the plugin's remaps and keyboard mode are turned off.
+    pub fn keys_off(&self, id: &str) -> bool {
+        self.keys_off.iter().any(|e| e == id)
+    }
 }
 
 fn plugin_ids<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
     let v = Vec::<String>::deserialize(d)?;
     if v.len() > 256 {
-        return Err(de::Error::custom("plugins.enabled: at most 256 plugins"));
+        return Err(de::Error::custom("plugins: at most 256 plugins in a list"));
     }
     let mut seen = std::collections::BTreeSet::new();
     for id in &v {
@@ -265,7 +279,7 @@ fn plugin_ids<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> 
             )));
         }
         if !seen.insert(id) {
-            return Err(de::Error::custom(format!("plugins.enabled: \"{id}\" is listed twice")));
+            return Err(de::Error::custom(format!("plugins: \"{id}\" is listed twice")));
         }
     }
     Ok(v)

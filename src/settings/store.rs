@@ -317,6 +317,10 @@ impl Doc {
             upgrade_shell_version_1(&mut doc, base);
         }
         self.apply_seeded(&mut doc, op).map_err(|e| Refused::Edit(e.0))?;
+        // An emptied list is made `key = []` first: read without it, the
+        // file would have the defaults, and the list would be dropped as
+        // being them.
+        self.keep_emptied_lists(&mut doc, op).map_err(|e| Refused::Edit(e.0))?;
         self.drop_default_lists(&mut doc, op);
         let text = doc.to_string();
         let parsed = check(self.kind, &self.path, &text).map_err(Refused::Invalid)?;
@@ -372,6 +376,26 @@ impl Doc {
                 let _ = edit::apply(doc, &Op::Remove(path));
             }
         }
+    }
+
+    /// A list of [`EMPTY_STAYS`] that `op` left with no entry is written
+    /// `key = []`: an array of tables with none is not written at all, and
+    /// the defaults would come back (every window rule taken out brings the
+    /// password managers' back).
+    fn keep_emptied_lists(&self, doc: &mut DocumentMut, op: &Op) -> Result<(), edit::EditError> {
+        let mut lists = Vec::new();
+        lists_changed(op, &mut lists);
+        for path in lists {
+            if !EMPTY_STAYS.contains(&(self.kind, path.to_string().as_str())) {
+                continue;
+            }
+            let emptied = matches!(edit::get(doc, &path), Some(toml_edit::Item::ArrayOfTables(a)) if a.is_empty());
+            if emptied {
+                edit::apply(doc, &Op::Remove(path.clone()))?;
+                edit::apply(doc, &Op::Set(path, toml::Value::Array(Vec::new())))?;
+            }
+        }
+        Ok(())
     }
 
     /// Applies `op`, validates it and writes the file. `what` names the
@@ -446,6 +470,10 @@ pub const WRITTEN_BY: &str = "# Written by Settings:";
 /// a default bound again is written at the end): the same entries in
 /// another order are the same list.
 const UNORDERED: [(Kind, &str); 2] = [(Kind::Metator, "bindings"), (Kind::Metator, "pointer_bindings")];
+
+/// The lists with defaults whose last entry taken out leaves them empty
+/// (`key = []`), not the defaults again.
+const EMPTY_STAYS: [(Kind, &str); 1] = [(Kind::Metator, "rules")];
 
 /// The lists `op` changes: the one an entry or an item is added to, taken
 /// from or moved in, and the one a field of an entry belongs to.

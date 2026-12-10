@@ -1826,7 +1826,9 @@ impl PointerBinding {
 /// The whole of `metator.toml`.
 ///
 /// If the file has a `bindings` (or `pointer_bindings`) list it replaces the
-/// default list entirely. `rules` (and `frames.rules`) have no defaults.
+/// default list entirely, and so does a `rules` list the default one (the
+/// password managers made secret: `rules::SECRET_APPS`). `frames.rules`
+/// has no defaults.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct MetatorConfig {
@@ -2246,7 +2248,7 @@ impl Default for MetatorConfig {
                 PointerBinding::new("Super+MouseLeft", PointerAction::MoveWindow),
                 PointerBinding::new("Super+MouseRight", PointerAction::ResizeWindow),
             ],
-            rules: Vec::new(),
+            rules: super::rules::default_rules(),
             frames: FramesConfig::default(),
             hot_corners: super::corners::HotCornersConfig::default(),
             effects: Default::default(),

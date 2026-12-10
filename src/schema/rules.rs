@@ -266,6 +266,40 @@ pub struct Rule {
     /// override-redirect window): none unless this is true.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub override_redirect: Option<bool>,
+    /// Its content is never shown to plugins: a plugin's window thumbnail
+    /// of it is a blank plate with the app's icon, and it is blanked before
+    /// the screen's colours are sampled. Followed at every update (a
+    /// title that changes changes it). The password, polkit and secret
+    /// prompts and the portal's pickers are secret whatever a rule says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub secret: Option<bool>,
+}
+
+/// The app ids of the password managers whose windows are secret by
+/// default (the default `[[rules]]` of metator.toml, one each): a short
+/// list of well-known ones, by the app id their own packages give their
+/// windows. A metator.toml with `[[rules]]` of its own replaces the list
+/// as a whole, as `[[bindings]]` do.
+pub const SECRET_APPS: &[&str] = &[
+    "org.keepassxc.KeePassXC",
+    "Bitwarden",
+    "com.bitwarden.desktop",
+    "1Password",
+    "org.gnome.World.Secrets",
+    "org.gnome.seahorse.Application",
+    "org.kde.kwalletmanager*",
+];
+
+/// The default `[[rules]]`: one per [`SECRET_APPS`], `secret = true`.
+pub fn default_rules() -> Vec<Rule> {
+    SECRET_APPS
+        .iter()
+        .map(|app| Rule {
+            app_id: Some(Pattern::Glob((*app).to_owned())),
+            secret: Some(true),
+            ..Rule::default()
+        })
+        .collect()
 }
 
 fn opt_workspace<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u32>, D::Error> {

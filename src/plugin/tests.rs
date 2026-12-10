@@ -388,3 +388,442 @@ fn a_consent_s_words_cannot_turn_round_or_hide() {
     assert!(Manifest::parse(&with(WEATHER, "name = \"Weather\"", "name = \"מזג אוויר\"")).is_ok());
     assert!(Manifest::parse(&with(WEATHER, "name = \"Weather\"", "name = \"الطقس\"")).is_ok());
 }
+
+// ── keys and the screen (keys.rs; docs/plugins.md, "Keys", "The screen") ──
+
+/// WEATHER with `extra` at the end and `perms` added to its [permissions].
+fn keyed(perms: &str, extra: &str) -> String {
+    format!(
+        "{}\n{extra}\n",
+        with(WEATHER, "[permissions]\n", &format!("[permissions]\n{perms}\n"))
+    )
+}
+
+const SWITCHER_KEYS: &str = r#"
+[[keys.actions]]
+name = "switch"
+label = "Switch windows"
+chord = "Super+grave"
+
+[[keys.actions]]
+name = "resize"
+label = "Resize mode"
+chord = "Super+R"
+
+[keys.mode]
+action = "resize"
+label = "Resize"
+keys = { h = "narrower", l = "wider", Return = "done" }
+"#;
+
+#[test]
+fn declared_shortcuts_and_a_mode_are_shown_in_the_consent_and_kept_in_the_approval() {
+    let m = Manifest::parse(&keyed("keyboard_mode = true", SWITCHER_KEYS)).unwrap();
+    let words: Vec<String> = m.permissions.describe().into_iter().map(|(w, _)| w).collect();
+    assert!(
+        words
+            .iter()
+            .any(|w| w == "adds keyboard shortcuts: Super+grave (Switch windows), Super+R (Resize mode)"),
+        "{words:?}"
+    );
+    assert!(
+        words
+            .iter()
+            .any(|w| w.starts_with("CAN TAKE THE KEYBOARD FOR A MOMENT") && w.contains("10 seconds")),
+        "{words:?}"
+    );
+    let lines = m.permissions.lines();
+    assert!(
+        lines.contains("keyboard-mode") && lines.contains("key switch Super+grave"),
+        "{lines:?}"
+    );
+    // A new shortcut is a new consent: the approval's lines change.
+    let more = SWITCHER_KEYS.replace("chord = \"Super+grave\"", "chord = \"Super+Alt+grave\"");
+    let m2 = Manifest::parse(&keyed("keyboard_mode = true", &more)).unwrap();
+    assert_ne!(m.permissions.lines(), m2.permissions.lines());
+}
+
+#[test]
+fn a_plugin_cannot_take_the_keys_the_session_needs() {
+    for chord in [
+        "Escape",
+        "Super+Escape",
+        "Ctrl+Alt+F2",
+        "Ctrl+Alt+F12",
+        "Ctrl+Alt+Delete",
+        "Ctrl+Alt+BackSpace",
+        "Alt+Print",
+        "Super+L",
+        "Ctrl+Alt+Shift+Escape",
+        "A",
+        "Shift+Q",
+        "Space",
+        "Return",
+    ] {
+        let k = format!("[[keys.actions]]\nname = \"x\"\nlabel = \"X\"\nchord = \"{chord}\"\n");
+        let e = parse_err(&keyed("", &k));
+        assert!(e.contains("keys.actions \"x\""), "{chord}: {e}");
+    }
+    // Function and media keys, and chords with a modifier, are fine.
+    for chord in ["F9", "XF86AudioPlay", "Super+Shift+K", "Ctrl+Alt+F13"] {
+        let k = format!("[[keys.actions]]\nname = \"x\"\nlabel = \"X\"\nchord = \"{chord}\"\n");
+        assert!(Manifest::parse(&keyed("", &k)).is_ok(), "{chord}");
+    }
+}
+
+#[test]
+fn a_mode_needs_its_grant_its_own_action_and_a_bounded_table() {
+    // No grant.
+    assert!(parse_err(&keyed("", SWITCHER_KEYS)).contains("permissions.keyboard_mode"));
+    // The grant without a mode.
+    assert!(parse_err(&keyed("keyboard_mode = true", "")).contains("[keys.mode]"));
+    // Started by an action it does not declare.
+    let other = SWITCHER_KEYS.replace("action = \"resize\"", "action = \"nothing\"");
+    assert!(parse_err(&keyed("keyboard_mode = true", &other)).contains("keys.mode.action"));
+    // Escape listed; a chord with Ctrl; a timeout past the hard maximum.
+    for (from, to, says) in [
+        ("h = \"narrower\"", "Escape = \"stay\"", "Escape always ends the mode"),
+        (
+            "h = \"narrower\"",
+            "\"Ctrl+h\" = \"narrower\"",
+            "a key alone, or with Shift",
+        ),
+        (
+            "label = \"Resize\"",
+            "label = \"Resize\"\ntimeout = 61",
+            "keys.mode.timeout",
+        ),
+        (
+            "label = \"Resize\"",
+            "label = \"Resize\"\ntimeout = 0",
+            "keys.mode.timeout",
+        ),
+    ] {
+        let k = SWITCHER_KEYS.replace(from, to);
+        let e = parse_err(&keyed("keyboard_mode = true", &k));
+        assert!(e.contains(says), "{to}: {e}");
+    }
+    // A table past its cap.
+    let many: Vec<String> = (0..33).map(|i| format!("F{} = \"a{i}\"", i % 24 + 1)).collect();
+    let big = format!(
+        "[[keys.actions]]\nname = \"m\"\nlabel = \"M\"\n[keys.mode]\naction = \"m\"\n[keys.mode.keys]\n{}\n",
+        many.join("\n")
+    );
+    // (F1..F24 repeat: TOML refuses a key twice before the cap is reached.)
+    assert!(Manifest::parse(&keyed("keyboard_mode = true", &big)).is_err());
+    let letters: Vec<String> = ('a'..='z')
+        .chain('0'..='9')
+        .map(|c| format!("\"{c}\" = \"k{c}\""))
+        .collect();
+    let big = format!(
+        "[[keys.actions]]\nname = \"m\"\nlabel = \"M\"\n[keys.mode]\naction = \"m\"\n[keys.mode.keys]\n{}\n",
+        letters.join("\n")
+    );
+    assert!(parse_err(&keyed("keyboard_mode = true", &big)).contains("1 to 32 keys"));
+}
+
+/// The panel's labels name the mode's own actions only, one line each;
+/// Shift goes with a letter or a named key; a key is listed once.
+#[test]
+fn a_mode_s_labels_and_keys_are_its_own() {
+    let k = format!("{SWITCHER_KEYS}[keys.mode.labels]\nnarrower = \"Narrower\"\nwider = \"Wider\"\n");
+    let m = Manifest::parse(&keyed("keyboard_mode = true", &k)).unwrap();
+    let mode = m.keys.mode.as_ref().unwrap();
+    assert_eq!(mode.label_of("narrower"), "Narrower");
+    assert_eq!(mode.label_of("done"), "done");
+    for (extra, says) in [
+        ("[keys.mode.labels]\nfly = \"Fly\"\n", "none of the mode's actions"),
+        ("[keys.mode.labels]\nwider = \"A\\u202Eb\"\n", "one line"),
+    ] {
+        let e = parse_err(&keyed("keyboard_mode = true", &format!("{SWITCHER_KEYS}{extra}")));
+        assert!(e.contains(says), "{extra}: {e}");
+    }
+    for (from, to, says) in [
+        (
+            "h = \"narrower\"",
+            "\"Shift+1\" = \"narrower\"",
+            "Shift goes with a letter",
+        ),
+        ("h = \"narrower\"", "h = \"narrower\", H = \"again\"", "listed twice"),
+    ] {
+        let e = parse_err(&keyed("keyboard_mode = true", &SWITCHER_KEYS.replace(from, to)));
+        assert!(e.contains(says), "{to}: {e}");
+    }
+    let ok = SWITCHER_KEYS.replace(
+        "h = \"narrower\"",
+        "h = \"narrower\", \"Shift+h\" = \"much-narrower\", \"Shift+Left\" = \"far\"",
+    );
+    assert!(Manifest::parse(&keyed("keyboard_mode = true", &ok)).is_ok());
+}
+
+/// The prompts no plugin's mode may touch.
+#[test]
+fn password_and_polkit_prompts_are_protected() {
+    use super::keys::protected_app;
+    for a in [
+        "gcr-prompter",
+        "pinentry-qt",
+        "pinentry-curses-whatever",
+        "org.kde.polkit-kde-authentication-agent-1",
+    ] {
+        assert!(protected_app(a), "{a}");
+    }
+    for a in ["firefox", "org.gnome.Nautilus", ""] {
+        assert!(!protected_app(a), "{a}");
+    }
+}
+
+/// Screen colour is not served yet: a manifest that asks for it is
+/// refused, at install and at load, never kept as an inert grant.
+#[test]
+fn grants_not_served_are_refused() {
+    let e = parse_err(&keyed("screen_colour = true", ""));
+    assert!(e.contains("unknown field"), "screen_colour: {e}");
+    // A shortcut cannot take the panic combination.
+    let k = "[[keys.actions]]\nname = \"x\"\nlabel = \"X\"\nchord = \"Ctrl+Alt+Shift+Escape\"\n";
+    assert!(Manifest::parse(&keyed("", k)).is_err());
+}
+
+/// Window thumbnails: said loudly with their limits, kept in the approval,
+/// and only for a plugin with a popup that reads the windows it names.
+#[test]
+fn window_thumbnails_need_a_popup_and_the_windows_read() {
+    let ok = keyed("window_thumbnails = true\nread = [\"windows\"]", "");
+    let m = Manifest::parse(&ok).unwrap();
+    assert!(m.permissions.window_thumbnails);
+    assert!(m.permissions.lines().contains("window-thumbnails"));
+    let words: Vec<String> = m.permissions.describe().into_iter().map(|(w, _)| w).collect();
+    let said = words
+        .iter()
+        .find(|w| w.starts_with("SHOWS LIVE PICTURES OF YOUR WINDOWS"))
+        .expect("said");
+    for limit in [
+        "320 pixels",
+        "4 a second",
+        "only while its popup is open",
+        "never read them",
+        "marked secret",
+    ] {
+        assert!(said.contains(limit), "{said}");
+    }
+    assert!(parse_err(&keyed("window_thumbnails = true", "")).contains("read = [\"windows\"]"));
+    let no_popup = with(
+        &ok,
+        "provides = [\"indicator\", \"applet\"]",
+        "provides = [\"indicator\"]",
+    );
+    assert!(parse_err(&no_popup).contains("provide \"applet\""));
+    // A thumbnail grant added in an update asks again.
+    let before = Manifest::parse(&keyed("read = [\"windows\"]", "")).unwrap();
+    assert!(!before.permissions.lines().contains("window-thumbnails"));
+}
+
+const REMAPS: &str = r#"
+[[keys.actions]]
+name = "nav"
+label = "Navigation keys"
+chord = "Super+N"
+
+[keys.layers]
+nav = "nav"
+
+[[keys.remap]]
+from = "CapsLock"
+to = "Escape"
+
+[[keys.remap]]
+from = "Ctrl+h"
+to = "BackSpace"
+
+[[keys.remap]]
+layer = "nav"
+from = "h"
+to = "Left"
+
+[[keys.remap]]
+app = "org.example.editor"
+from = "F1"
+to = "Ctrl+Tab"
+"#;
+
+/// Remaps need their grant, are shown loudly in the consent with the
+/// panic combination, and every rule is part of what is approved.
+#[test]
+fn remaps_need_their_grant_and_are_shown_and_kept_in_the_approval() {
+    assert!(parse_err(&keyed("", REMAPS)).contains("permissions.remap_keys"));
+    assert!(parse_err(&keyed("remap_keys = true", "")).contains("[[keys.remap]]"));
+    let m = Manifest::parse(&keyed("remap_keys = true", REMAPS)).unwrap();
+    let words: Vec<String> = m.permissions.describe().into_iter().map(|(w, _)| w).collect();
+    let w = words
+        .iter()
+        .find(|w| w.starts_with("CHANGES WHAT KEYS DO"))
+        .expect("said");
+    assert!(w.contains("4 keys remapped in every window, with 1 more layer"), "{w}");
+    assert!(
+        w.contains("Ctrl+Alt+Shift+Escape") && w.contains("never at the lock screen"),
+        "{w}"
+    );
+    let lines = m.permissions.lines();
+    for l in [
+        "remap-keys",
+        "remap base * CapsLock Escape",
+        "remap nav * h Left",
+        "remap base org.example.editor F1 Ctrl+Tab",
+        "remap-layer nav nav",
+    ] {
+        assert!(lines.contains(l), "{l}: {lines:?}");
+    }
+    // A changed rule is another approval.
+    let changed = Manifest::parse(&keyed(
+        "remap_keys = true",
+        &REMAPS.replace("to = \"Left\"", "to = \"Right\""),
+    ))
+    .unwrap();
+    assert_ne!(changed.permissions.lines(), lines);
+}
+
+/// A table that would trap the person, take the session's keys or loop on
+/// the plugin's own shortcut is refused whole.
+#[test]
+fn a_hostile_remap_table_is_refused_whole() {
+    let rule = |from: &str, to: &str| format!("[[keys.remap]]\nfrom = \"{from}\"\nto = \"{to}\"\n");
+    let cases: Vec<(String, &str)> = vec![
+        // Escape and Return swallowed.
+        (rule("Return", "a"), "no key types Return"),
+        (rule("Escape", "a"), "Escape always reaches the session"),
+        (
+            format!("{}{}", rule("Return", "a"), rule("KP_Enter", "b")),
+            "no key types Return",
+        ),
+        // Reserved combinations, taken or made.
+        (rule("Ctrl+Alt+Delete", "a"), "kept by the session"),
+        (rule("a", "Ctrl+Alt+F2"), "kept by the session"),
+        (rule("Super+l", "a"), "kept by the session"),
+        (rule("a", "Super+l"), "kept by the session"),
+        (rule("a", "Shift+Escape"), "kept by the session"),
+        (rule("Ctrl+Alt+Shift+Escape", "a"), "kept by the session"),
+        (rule("Alt+Print", "a"), "kept by the session"),
+        // Modifier keys are the keymap's.
+        (rule("Shift_L", "a"), "modifier key is never remapped"),
+        (rule("a", "Super_L"), "modifier key is never remapped"),
+        (rule("CapsLock", "NumLock"), "modifier key is never remapped"),
+        // Nonsense.
+        (rule("a", "a"), "remapped to itself"),
+        (format!("{}{}", rule("a", "b"), rule("a", "c")), "remapped twice"),
+        (rule("a", "Hyper+b"), "unknown modifier"),
+    ];
+    for (extra, why) in cases {
+        let e = parse_err(&keyed("remap_keys = true", &extra));
+        assert!(e.contains(why), "{extra}: {e}");
+    }
+    // A layer must be switched by its own declared shortcut, not the mode's.
+    let layered = |layers: &str| {
+        format!(
+            "[[keys.actions]]\nname = \"nav\"\nlabel = \"Nav\"\nchord = \"Super+N\"\n{layers}{}",
+            rule("h", "Left")
+        )
+    };
+    assert!(
+        parse_err(&keyed(
+            "remap_keys = true",
+            &layered("[keys.layers]\nnav = \"other\"\n")
+        ))
+        .contains("not one of keys.actions")
+    );
+    assert!(
+        parse_err(&keyed("remap_keys = true", &layered("[keys.layers]\nbase = \"nav\"\n")))
+            .contains("not a layer's name")
+    );
+    let in_layer = "[[keys.remap]]\nlayer = \"other\"\nfrom = \"j\"\nto = \"Down\"\n";
+    assert!(
+        parse_err(&keyed("remap_keys = true", &format!("{}{in_layer}", layered(""))))
+            .contains("not a layer of keys.layers")
+    );
+    // A rule that makes the plugin's own shortcut (a loop of layer switches).
+    let own = format!("{}{}", layered("[keys.layers]\nnav = \"nav\"\n"), rule("j", "Super+n"));
+    assert!(parse_err(&keyed("remap_keys = true", &own)).contains("one of the plugin's own shortcuts"));
+    // Return remapped in a layer only, with nothing making it there.
+    let nav_return = format!(
+        "{}[[keys.remap]]\nlayer = \"nav\"\nfrom = \"Return\"\nto = \"End\"\n",
+        layered("[keys.layers]\nnav = \"nav\"\n")
+    );
+    assert!(parse_err(&keyed("remap_keys = true", &nav_return)).contains("in layer \"nav\" no key types Return"));
+    // ...but fine when another key makes Return there.
+    let made = format!("{nav_return}[[keys.remap]]\nlayer = \"nav\"\nfrom = \"semicolon\"\nto = \"Return\"\n");
+    assert!(Manifest::parse(&keyed("remap_keys = true", &made)).is_ok());
+    // Return remapped for one app only.
+    let app = "[[keys.remap]]\napp = \"org.example.*\"\nfrom = \"Return\"\nto = \"a\"\n";
+    assert!(parse_err(&keyed("remap_keys = true", app)).contains("for org.example.*"));
+    // Caps: 64 rules, 4 layers.
+    let many: String = (0..65)
+        .map(|n| {
+            rule(&format!("F{}", n % 24 + 1), "a").replace("[[keys.remap]]", &format!("[[keys.remap]]\napp = \"x{n}\""))
+        })
+        .collect();
+    assert!(parse_err(&keyed("remap_keys = true", &many)).contains("at most 64"));
+    // A regular expression or spaces in an app's glob.
+    let regex = "[[keys.remap]]\napp = \"/x/\"\nfrom = \"a\"\nto = \"b\"\n";
+    assert!(parse_err(&keyed("remap_keys = true", regex)).contains("app id's glob"));
+}
+
+#[test]
+fn a_plugin_s_shortcut_never_takes_a_bound_key_and_the_person_s_choice_wins() {
+    use super::keys::{Overrides, effective};
+    let m = Manifest::parse(&keyed("keyboard_mode = true", SWITCHER_KEYS)).unwrap();
+    let other = Manifest::parse(&keyed(
+        "",
+        "[[keys.actions]]\nname = \"grab\"\nlabel = \"Grab\"\nchord = \"Super+grave\"\n",
+    ))
+    .unwrap();
+    let taken = vec![("Super+R".parse().unwrap(), "bound to Resize (metator.toml)".to_owned())];
+    let none = Overrides::new();
+    let b = effective([("a", &m.keys), ("b", &other.keys)], &none, &taken);
+    // The window manager's Super+R wins; the first plugin's Super+grave wins over the second's.
+    assert_eq!(b[0].chord.as_deref(), Some("Super+grave"));
+    assert_eq!(b[1].chord, None);
+    assert!(
+        b[1].note.contains("Super+R is already bound to Resize"),
+        "{}",
+        b[1].note
+    );
+    assert_eq!(b[2].chord, None);
+    assert!(b[2].note.contains("a's \"Switch windows\""), "{}", b[2].note);
+    // The person rebinds one and removes another; a reserved choice is refused.
+    let mut o = Overrides::new();
+    o.entry("a".into())
+        .or_default()
+        .insert("resize".into(), "Super+Alt+R".into());
+    o.entry("a".into()).or_default().insert("switch".into(), String::new());
+    o.entry("b".into())
+        .or_default()
+        .insert("grab".into(), "Ctrl+Alt+F2".into());
+    let b = effective([("a", &m.keys), ("b", &other.keys)], &o, &taken);
+    assert_eq!(b[0].chord, None);
+    assert_eq!(b[0].note, "removed in Settings");
+    assert_eq!(b[1].chord.as_deref(), Some("Super+Alt+R"));
+    assert_eq!(b[2].chord, None);
+    assert!(b[2].note.contains("kept by the session"), "{}", b[2].note);
+}
+
+/// A hostile manifest: every way of asking for more than the grants allow
+/// at once is refused, never partly kept.
+#[test]
+fn a_hostile_manifest_s_keys_are_refused_whole() {
+    for k in [
+        // A mode without its grant.
+        "[keys.mode]\naction = \"x\"\nkeys = { a = \"b\" }\n",
+        // Hidden characters in a label shown at consent.
+        "[[keys.actions]]\nname = \"x\"\nlabel = \"Safe\u{202E}evil\"\nchord = \"Super+K\"\n",
+        // An action name that is not one.
+        "[[keys.actions]]\nname = \"../x\"\nlabel = \"X\"\n",
+        // An unknown field.
+        "[[keys.actions]]\nname = \"x\"\nlabel = \"X\"\nglobal = true\n",
+        // Seventeen shortcuts.
+        &(0..17)
+            .map(|i| format!("[[keys.actions]]\nname = \"a{i}\"\nlabel = \"A\"\n"))
+            .collect::<String>(),
+    ] {
+        assert!(Manifest::parse(&keyed("", k)).is_err(), "{k}");
+        assert!(Manifest::parse(&keyed("keyboard_mode = true", k)).is_err(), "{k}");
+    }
+}

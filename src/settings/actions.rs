@@ -15,6 +15,7 @@ pub const GROUPS: &[&str] = &[
     "Sound and brightness",
     "Screenshots and clipboard",
     "Applications",
+    "Plugins",
 ];
 
 /// The group of a binding, from its table in the file's form: the shell's
