@@ -95,6 +95,24 @@ fn lists_of_values_start_from_their_defaults() {
     assert_eq!(values(&row(&store, "bar_left")), left);
 }
 
+/// A person's own rules (not written by Settings) all taken out: the file
+/// says `rules = []`, and the password managers' defaults do not come back.
+#[test]
+fn the_last_of_a_person_s_own_rules_taken_out_leaves_none() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("metator.toml"),
+        "version = 1\n\n[[rules]]\napp_id = \"mpv\"\nfloating = true\n",
+    )
+    .unwrap();
+    let mut store = Store::open(dir.path());
+    assert_eq!(row(&store, "rules").items.len(), 1);
+    lists::remove(&mut store, "rules", 0).unwrap();
+    assert_eq!(row(&store, "rules").items.len(), 0);
+    let text = fs::read_to_string(dir.path().join("metator.toml")).unwrap();
+    assert!(text.contains("rules = []"), "{text}");
+}
+
 #[test]
 fn window_rules_are_records_with_a_page_each() {
     let dir = tempfile::tempdir().unwrap();

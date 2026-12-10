@@ -317,8 +317,11 @@ impl Doc {
             upgrade_shell_version_1(&mut doc, base);
         }
         self.apply_seeded(&mut doc, op).map_err(|e| Refused::Edit(e.0))?;
-        self.drop_default_lists(&mut doc, op);
+        // An emptied list is made `key = []` first: read without it, the
+        // file would have the defaults, and the list would be dropped as
+        // being them.
         self.keep_emptied_lists(&mut doc, op).map_err(|e| Refused::Edit(e.0))?;
+        self.drop_default_lists(&mut doc, op);
         let text = doc.to_string();
         let parsed = check(self.kind, &self.path, &text).map_err(Refused::Invalid)?;
         Ok((text, parsed))
