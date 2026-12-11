@@ -101,7 +101,7 @@ fn defaults_are_the_shells_built_in_values() {
 #[test]
 fn empty_tables_are_the_defaults() {
     let c = good(
-        "[wallpaper]\n[osd]\n[session]\n[screenshot]\n[clipboard]\n[player]\n[night_light]\n[shell]\n[polkit]\n[network]\n[bluetooth]\n[updates]\n",
+        "[wallpaper]\n[osd]\n[session]\n[screenshot]\n[clipboard]\n[player]\n[night_light]\n[shell]\n[polkit]\n[network]\n[bluetooth]\n[updates]\n[welcome]\n",
     );
     assert_eq!(c, ShellConfig::default());
 }
@@ -554,6 +554,21 @@ fn shell_host() {
     assert!(good("[shell]").shell.host);
     assert!(!good("[shell]\nhost = false").shell.host);
     bad("[shell]\nhost = \"off\"", 2, "invalid type");
+}
+
+#[test]
+fn welcome_tour() {
+    assert!(good("").welcome.show, "shown by default");
+    assert!(good("[welcome]").welcome.show);
+    assert!(!good("[welcome]\nshow = false").welcome.show);
+    bad("[welcome]\nshow = \"no\"", 2, "invalid type");
+    bad("[welcome]\nonce = true", 2, "unknown field `once`");
+    // Turning the tour off is the table's, not a component's.
+    bad(
+        "[components]\nwelcome = { scene = \"w.scn\" }",
+        2,
+        "[welcome] show = false",
+    );
 }
 
 #[test]

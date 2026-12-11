@@ -301,6 +301,14 @@ aur_command = []
 # once pacman ends (its exit status) until a key is pressed.
 action = ["victi-shell", "terminal", "--", "victi-shell", "hold", "--", "sudo", "pacman", "-Syu"]
 
+[welcome]
+# The welcome tour: a short introduction shown once, on the first login (the
+# windows, opening programs, the look, where Settings is). It is not shown
+# again once it was finished or skipped. false: never by itself (a machine
+# set up for someone who needs no introduction); the launcher's "Welcome
+# tour", Settings' About page and `victi-shell msg welcome open` still open it.
+show = true
+
 [widgets]
 # Widgets on the desktop, under the windows: a clock, the calendar, what is
 # playing, the machine's figures... None until one is added: `victi-shell msg

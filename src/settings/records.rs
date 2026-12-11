@@ -101,12 +101,7 @@ pub const RULE_DO: &[(&str, &str, F, &str)] = &[
         F::Tri,
         "X11 tooltips and menus get none otherwise",
     ),
-    (
-        "secret",
-        "Secret",
-        F::Tri,
-        "Never in plugins' window thumbnails",
-    ),
+    ("secret", "Secret", F::Tri, "Never in plugins' window thumbnails"),
 ];
 
 pub const FRAME_FIELDS: &[(&str, &str, F, &str)] = &[

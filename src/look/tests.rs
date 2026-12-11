@@ -168,7 +168,7 @@ fn a_style_may_choose_the_workspace_transition() {
 
 #[test]
 fn the_lock_and_the_dialogs_are_never_replaced() {
-    for name in ["lock", "greeter", "polkit", "netagent", "portal"] {
+    for name in ["lock", "greeter", "polkit", "netagent", "portal", "welcome"] {
         let text = parts_manifest("").replace("[parts.bar]", &format!("[parts.{name}]"));
         let e = Manifest::parse(&text).unwrap_err();
         assert!(e.contains("no look may replace"), "{name}: {e}");

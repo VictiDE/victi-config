@@ -2213,6 +2213,18 @@ pub static SETTINGS: &[Setting] = &[
         "Passwords",
         "polkit agent password administrator authentication pkexec sudo root"
     ),
+    // ── The welcome tour (shell.toml) ────────────────────────────────
+    s!(
+        "welcome_show",
+        Shell,
+        "welcome.show",
+        "Show the welcome tour on the first login",
+        "Shown once, until it is finished or skipped; off: never by itself (it can still be opened here)",
+        Ctl::Toggle,
+        About,
+        "Welcome tour",
+        "welcome tour introduction first login onboarding getting started help"
+    ),
     // ── The network and Bluetooth dialog (shell.toml) ────────────────
     s!(
         "network_agent",

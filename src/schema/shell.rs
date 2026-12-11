@@ -14,6 +14,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use super::features::{
     BluetoothConfig, ClipboardConfig, HostConfig, NetworkConfig, NightLightConfig, NightLightSchedule, OsdConfig,
     PlayerConfig, PolkitConfig, ScreenshotConfig, SessionConfig, UpdatesConfig, WallpaperConfig, WallpaperMode,
+    WelcomeConfig,
 };
 
 // ------------------------------------------------------------------ bar ---
@@ -715,7 +716,7 @@ pub struct ComponentConfig {
 /// `host` a key of `[shell]`, `polkit` the table that holds `agent`,
 /// `netagent` the dialog of `[network] agent` and `[bluetooth] agent`), so none
 /// of them is a name of `[components]`.
-pub const BUILTIN_COMPONENTS: [&str; 10] = [
+pub const BUILTIN_COMPONENTS: [&str; 11] = [
     "wallpaper",
     "osd",
     "session",
@@ -726,6 +727,7 @@ pub const BUILTIN_COMPONENTS: [&str; 10] = [
     "host",
     "polkit",
     "netagent",
+    "welcome",
 ];
 
 // ---------------------------------------------------------------- whole ---
@@ -762,6 +764,8 @@ pub struct ShellConfig {
     pub bluetooth: BluetoothConfig,
     /// The count of pending updates (`[updates]`).
     pub updates: UpdatesConfig,
+    /// The welcome tour on the first login (`[welcome]`).
+    pub welcome: WelcomeConfig,
     /// Extra scenes the supervisor starts, by name.
     pub components: BTreeMap<ComponentName, ComponentConfig>,
     /// What loading read differently from how the file says it, for the
@@ -793,6 +797,7 @@ impl Default for ShellConfig {
             network: NetworkConfig::default(),
             bluetooth: BluetoothConfig::default(),
             updates: UpdatesConfig::default(),
+            welcome: WelcomeConfig::default(),
             components: BTreeMap::new(),
             notices: Vec::new(),
         }
@@ -976,6 +981,8 @@ impl ShellConfig {
                     "[shell] host = false".to_owned()
                 } else if name.as_str() == "polkit" {
                     "[polkit] agent = false".to_owned()
+                } else if name.as_str() == "welcome" {
+                    "[welcome] show = false".to_owned()
                 } else if name.as_str() == "netagent" {
                     "[network] agent = false and [bluetooth] agent = false".to_owned()
                 } else {

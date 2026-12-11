@@ -617,6 +617,26 @@ impl Default for PolkitConfig {
     }
 }
 
+// -------------------------------------------------------------- welcome ---
+
+/// The `[welcome]` table: the welcome tour, the short introduction the shell
+/// shows a person on their first login (victi-shell `welcome/`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct WelcomeConfig {
+    /// Show the tour by itself on the first login (once: it is not shown
+    /// again after it was finished or skipped). false: never by itself, for
+    /// a machine set up for someone who needs no introduction; it can still
+    /// be opened from the launcher, Settings or `victi-shell msg welcome`.
+    pub show: bool,
+}
+
+impl Default for WelcomeConfig {
+    fn default() -> Self {
+        WelcomeConfig { show: true }
+    }
+}
+
 // -------------------------------------------------- network, bluetooth ---
 
 /// The `[network]` table: the shell's NetworkManager secret agent, the
