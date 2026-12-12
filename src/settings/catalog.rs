@@ -1512,6 +1512,103 @@ pub static SETTINGS: &[Setting] = &[
         "hot corner size pixels"
     ),
     s!(
+        "overview_zoom",
+        Metator,
+        "overview.zoom",
+        "Zoom",
+        "How large each workspace is drawn in the overview, a part of the screen",
+        float(0.2, 0.8, 0.05, 2, "", true),
+        Windows,
+        "Overview",
+        "overview zoom size scale workspaces expose"
+    ),
+    s!(
+        "overview_wallpaper",
+        Metator,
+        "overview.wallpaper",
+        "Wallpaper behind",
+        "The workspaces float over the screen's wallpaper; off, over a plain colour",
+        Ctl::Toggle,
+        Windows,
+        "Overview",
+        "overview wallpaper background backdrop behind"
+    ),
+    s!(
+        "overview_backdrop",
+        Metator,
+        "overview.backdrop",
+        "Dim and blur",
+        "Of the wallpaper behind: as the look draws it, or your own below",
+        Ctl::Choice(&[("look", "The look's"), ("own", "My own")]),
+        Windows,
+        "Overview",
+        "overview backdrop dim blur look"
+    ),
+    s!(
+        "overview_dim",
+        Metator,
+        "overview.backdrop_dim",
+        "Backdrop dim",
+        "How much darker the wallpaper behind is, with your own dim and blur; 0 leaves it",
+        Ctl::Int {
+            min: 0,
+            max: 90,
+            step: 5,
+            unit: " %",
+            presets: &[],
+            slider: true
+        },
+        Windows,
+        "Overview",
+        "overview backdrop dim darker"
+    ),
+    s!(
+        "overview_blur",
+        Metator,
+        "overview.backdrop_blur",
+        "Backdrop blur",
+        "How soft the wallpaper behind is, with your own dim and blur; 0 leaves it sharp",
+        Ctl::Int {
+            min: 0,
+            max: 64,
+            step: 2,
+            unit: " px",
+            presets: &[],
+            slider: true
+        },
+        Windows,
+        "Overview",
+        "overview backdrop blur soft frosted"
+    ),
+    s!(
+        "overview_corner",
+        Metator,
+        "overview.hot_corner",
+        "Hot corner",
+        "The corner of every screen that opens the overview when the pointer rests there",
+        Ctl::Choice(&[
+            ("none", "None"),
+            ("top-left", "Top left"),
+            ("top-right", "Top right"),
+            ("bottom-left", "Bottom left"),
+            ("bottom-right", "Bottom right")
+        ]),
+        Windows,
+        "Overview",
+        "overview hot corner activities"
+    ),
+    s!(
+        "overview_fingers",
+        Metator,
+        "overview.gesture_fingers",
+        "Touchpad swipe",
+        "Fingers swiped up to open the overview, down to close it; three takes the place of switching workspaces",
+        Ctl::Choice(&[("four", "Four fingers"), ("three", "Three fingers"), ("off", "Off")]),
+        Windows,
+        "Overview",
+        "overview gesture swipe fingers touchpad"
+    ),
+    s!(
         "effects_inactive_opacity",
         Metator,
         "effects.inactive_opacity",

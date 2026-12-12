@@ -777,8 +777,33 @@ follows_mouse = false
 # focused output and marks it urgent otherwise; "urgent" only marks it.
 on_activation = "smart"
 
+# The overview (toggle-overview, Super+Tab): every workspace of each monitor
+# drawn zoomed out, stacked from top to bottom, live, over the wallpaper.
+[overview]
+# A workspace's size in it, as a part of the monitor (0.2 to 0.8).
+zoom = 0.5
+# The monitor's wallpaper behind the workspaces; false: a plain fill.
+wallpaper = true
+# How the wallpaper behind is darkened and blurred: "look" (the applied
+# look's), or "own" (the two values below).
+backdrop = "look"
+# With "own": darker by this much, in percent (0 to 90; 0 leaves it).
+backdrop_dim = 30
+# With "own": blurred by this much, in pixels (0 to 64; 0 leaves it sharp).
+backdrop_blur = 16
+# The corner of every monitor that opens it when the pointer rests there
+# ("top-left", "top-right", "bottom-left", "bottom-right" or "none"), as a
+# [[hot_corners.corner]] with toggle-overview would; an entry of your own for
+# the same corner takes its place.
+hot_corner = "top-left"
+# The touchpad swipe up that opens it (down closes it): "four" fingers,
+# "three" (a vertical three-finger swipe then no longer switches
+# workspaces) or "off".
+gesture_fingers = "four"
+
 # Hot corners: the pointer resting in a corner of a monitor runs an action.
-# None is set: add a [[hot_corners.corner]] for each corner you want.
+# None is set: add a [[hot_corners.corner]] for each corner you want (the
+# overview's own corner is set in [overview] above).
 [hot_corners]
 # Every corner on or off (the list is kept either way).
 enabled = true

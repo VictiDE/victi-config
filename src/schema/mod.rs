@@ -7,6 +7,7 @@ pub mod frames;
 pub mod layout;
 pub mod limen;
 pub mod metator;
+pub mod overview;
 pub mod rules;
 pub mod shared;
 pub mod shell;

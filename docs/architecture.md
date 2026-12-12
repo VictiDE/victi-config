@@ -178,6 +178,26 @@ inner = false                    # also where another monitor continues past the
 - `HotCornersConfig::delay_of` gives an entry's delay. `corner_name` gives the file's name of a `Corner` (the same enum as the notifications' corner).
 - What metator does with them (when a corner runs, the corners two monitors share, how the pointer reaches it without waking metator on every motion) is in metator's `docs/architecture.md`, "Hot corners".
 
+## The overview in `metator.toml`
+
+`[overview]` (`OverviewConfig`, `src/schema/overview.rs`): the overview `toggle-overview` opens, in which every workspace of each monitor is drawn zoomed out, stacked from top to bottom over the monitor's wallpaper (metator's `docs/architecture.md`, "The overview").
+
+```toml
+[overview]
+zoom = 0.5                 # a workspace's size, a part of the monitor's, 0.2 to 0.8
+wallpaper = true           # the wallpaper behind the workspaces; false: a plain fill
+backdrop = "look"          # "look": the look's dim and blur (ov_backdrop_dim, ov_backdrop_blur); "own": below
+backdrop_dim = 30          # with "own": percent darker, 0 to 90 (0 leaves the wallpaper)
+backdrop_blur = 16         # with "own": blur in logical pixels, 0 to 64 (0 leaves it sharp)
+hot_corner = "top-left"    # "top-left" | "top-right" | "bottom-left" | "bottom-right" | "none"
+gesture_fingers = "four"   # "four" | "three" | "off": the touchpad swipe up that opens it
+```
+
+- **The hot corner** is an entry of `[hot_corners]` with `toggle-overview` that metator adds for every monitor (`[hot_corners] enabled`, `size` and `delay` apply to it as to the others); an entry of the person's own for the same corner (of every monitor, or of one) takes its place there.
+- **The swipe**: with `"three"` a vertical three-finger swipe opens and closes the overview instead of switching workspaces (across, three fingers still scroll the strip).
+- **The backdrop**: a look sets its dim and blur as tokens of `lib/tokens.scn`; `backdrop = "own"` puts the person's values in their place. Both 0 is the wallpaper as the desktop shows it.
+- Settings shows the seven keys in Windows, "Overview" (catalogue ids `overview_*`).
+
 ## Layouts, stacking and named workspaces in `metator.toml`
 
 Same file, same rules: snake_case keys, kebab-case values, `deny_unknown_fields`, errors with file, line and column. Everything has a default, so a file without these tables is metator as it was; `defaults/metator.toml` has them all, commented.

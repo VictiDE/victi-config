@@ -346,7 +346,8 @@ pub enum Action {
     SwitcherNext,
     /// Like `SwitcherNext`, towards the previous window.
     SwitcherPrevious,
-    /// Show or leave the overview of the windows on the focused output.
+    /// Open or leave the overview: every workspace of each monitor zoomed
+    /// out (`[overview]`).
     ToggleOverview,
     /// Show workspace `workspace` (counting from 1) on the focused output.
     FocusWorkspace {
@@ -1857,6 +1858,9 @@ pub struct MetatorConfig {
     /// Hot corners: the pointer resting in a monitor's corner runs an
     /// action. None by default.
     pub hot_corners: super::corners::HotCornersConfig,
+    /// The overview: its zoom, the wallpaper behind it, its hot corner and
+    /// swipe.
+    pub overview: super::overview::OverviewConfig,
     /// Effects over every window (`[effects]`): opacity of the windows
     /// without the focus, blur behind, rounded corners, shadow, dim, a
     /// window shader. All off by default.
@@ -2251,6 +2255,7 @@ impl Default for MetatorConfig {
             rules: super::rules::default_rules(),
             frames: FramesConfig::default(),
             hot_corners: super::corners::HotCornersConfig::default(),
+            overview: super::overview::OverviewConfig::default(),
             effects: Default::default(),
             notices: Vec::new(),
         }
