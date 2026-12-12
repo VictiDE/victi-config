@@ -23,13 +23,17 @@ pub const REPLACEABLE: [&str; 11] = [
 ];
 
 /// What no look ever replaces, with why (said in the refusal).
-pub const NEVER: [(&str, &str); 6] = [
+pub const NEVER: [(&str, &str); 7] = [
     ("lock", "the lock holds the session's security"),
     ("greeter", "the login screen holds the system's security"),
     ("polkit", "the polkit dialog asks for administrator passwords"),
     ("netagent", "the network and Bluetooth dialog handles secrets"),
     ("portal", "the portal's pickers decide what applications may see"),
     ("pickers", "the portal's pickers decide what applications may see"),
+    (
+        "welcome",
+        "the welcome tour changes settings and must stay VictiDE's own",
+    ),
 ];
 
 /// Services no part or shell of a look is ever granted: a second polkit

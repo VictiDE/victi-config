@@ -44,7 +44,7 @@ pub use schema::effects::{EffectsConfig, RuleTint};
 pub use schema::features::{
     BluetoothConfig, ClipboardConfig, HostConfig, NIGHT_LIGHT_KELVIN, NetworkConfig, NightLightConfig,
     NightLightSchedule, OsdConfig, PlayerConfig, PolkitConfig, ScreenshotConfig, SessionAction, SessionConfig,
-    TimeOfDay, UpdatesConfig, WallpaperConfig, WallpaperFit, WallpaperMode, WallpaperOutput,
+    TimeOfDay, UpdatesConfig, WallpaperConfig, WallpaperFit, WallpaperMode, WallpaperOutput, WelcomeConfig,
 };
 pub use schema::frames::{FrameButton, FrameButtons, FrameRule, FramesConfig, TiledFrame};
 pub use schema::layout::{
